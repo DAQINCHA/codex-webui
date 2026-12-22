@@ -1,3 +1,4 @@
+import { historyActions } from "./versions.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
 import { agentMessageText, renderAssistantMarkdown, renderItemImages } from "../rendering.js";
@@ -316,6 +317,7 @@ function upsertItem(item, turnId, root = $('#conversation'), live = true, steeri
   if (item.type === 'userMessage') {
     if (steering !== undefined && steering !== (el.parentElement !== root)) placeUserMessage(el, turnId, root, steering);
     el.querySelector('.user-message').textContent = textFromInput(item.content);
+    if (turnId && turnId !== 'optimistic' && el.parentElement === root) historyActions(el, turnId, item);
   }
   if (item.type === 'agentMessage') {
     const timeline = ensureTurnTimeline(turnId, root), body = el.querySelector('.message-text'), text = agentMessageText(item, body.dataset.raw ?? ''), cwd = imageCwd(item);

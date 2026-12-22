@@ -56,6 +56,7 @@ __STARTUP__
     </div>
     <div class="thread-heading"><span id="threadTitle">新任务</span><span id="threadPath"></span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span></div>
     <div class="top-actions">
+      <button id="sessionMenu" type="button" aria-label="会话选项" hidden>•••</button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
       <button class="icon-button" id="toggleBottomPanel" title="切换底部面板（⌘J / Ctrl+J）" aria-keyshortcuts="Meta+J Control+J" aria-controls="bottomPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelBottom"></span></button>
       <button class="icon-button" id="toggleSummaryPanel" title="切换摘要" aria-controls="summaryPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="info"></span></button>
@@ -241,6 +242,26 @@ __STARTUP__
     <div class="bottom-panel-utility" id="bottomPanelUtility" hidden><span class="icon-slot" id="bottomPanelIcon"></span><div><h2 id="bottomPanelUtilityTitle"></h2><p id="bottomPanelDescription"></p></div><button id="bottomPanelAction" type="button" hidden></button></div>
   </section>
 </div>
+<dialog class="tool-dialog" id="sessionDialog" aria-label="会话选项">
+  <header><strong>会话选项</strong><button type="button" data-dismiss>关闭</button></header>
+  <form id="renameForm" class="tool-row">
+    <input id="sessionName" required maxlength="120" aria-label="会话名称">
+    <button type="submit">改名</button>
+  </form>
+  <div class="tool-row"><button id="pinSession" type="button">置顶</button>
+    <button id="deleteSession" class="destructive" type="button">删除会话</button></div>
+  <div id="sessionVersions"></div>
+</dialog>
+<dialog class="tool-dialog" id="versionDialog" aria-label="重新尝试">
+  <header><strong>从这条消息开始</strong><button type="button" data-dismiss>取消</button></header>
+  <textarea id="editedMessage" rows="6" aria-label="编辑历史消息"></textarea>
+  <p id="versionHint"></p>
+  <div class="tool-row">
+    <button data-fork="branch">在回复后分支</button>
+    <button data-fork="retry">重新生成</button>
+    <button data-fork="edit" class="primary">编辑并发送</button>
+  </div>
+</dialog>
 <dialog class="folder-dialog" id="folderDialog">
   <form method="dialog" class="folder-card">
     <div class="folder-head"><div><strong>项目</strong><span>选择新任务的工作位置。</span></div><button class="icon-button" value="cancel" aria-label="关闭"><span class="icon-slot" data-icon="x"></span></button></div>

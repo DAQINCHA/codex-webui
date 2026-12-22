@@ -824,10 +824,17 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 
 
 /* Conversation actions share the same palette as the transcript. */
-[hidden]:is(#queuePanel,#taskState,#exitPlan,#insertNow) { display:none }
-#taskState button:hover { background:var(--app-hover) }
+[hidden]:is(#sessionMenu,#queuePanel,#taskState,#exitPlan,#insertNow) { display:none }
+#sessionMenu { font:600 14px var(--ui); font-variant-numeric:tabular-nums }
+#sessionMenu { min-width:36px; min-height:32px; border-radius:8px; padding-inline:7px; white-space:nowrap }
+#sessionMenu:hover, #taskState button:hover { background:var(--app-hover) }
 #taskState, .tool-row, #queuePanel>div { display:flex; align-items:center; gap:8px }
 #folderUp:disabled { opacity:.35; cursor:default }
+.user-turn:has(.history-actions) { flex-direction:column; align-items:flex-end; gap:3px }
+.history-actions { color:var(--app-text-tertiary); padding:4px 2px; font-size:12px; line-height:1.4 }
+.history-actions:hover, .history-actions:focus-visible { color:var(--app-link) }
+.thread-item .session-options { font-size:10px; letter-spacing:1px; color:var(--app-text-secondary) }
+.thread-item .session-options:hover { color:var(--app-text) }
 #queuePanel { overflow:auto; max-height:min(20dvh,220px); padding:0 10px 6px; font-size:13px }
 #queuePanel>div { border-bottom:1px solid var(--app-border-default) }
 #queuePanel span, #queuePanel strong { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
@@ -859,7 +866,10 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 }
 .tool-dialog textarea { resize:vertical }
 .tool-row { justify-content:space-between; flex-wrap:wrap; row-gap:4px }
-.plan-questions fieldset button { display:block; width:100% }
+#renameForm input { flex:1 }
+#sessionVersions { border-top:1px solid var(--app-border-default); padding-block:5px }
+#sessionVersions button, .plan-questions fieldset button { display:block; width:100% }
+#sessionVersions button:disabled { background:var(--app-hover); color:var(--app-text) }
 .plan-questions { padding:16px; border-radius:14px; background:var(--app-panel); color:var(--app-text) }
 .plan-questions fieldset { margin:0 0 12px; padding:0; border:0; min-width:0 }
 .plan-questions legend { padding:4px 0; font-weight:550; line-height:1.5 }

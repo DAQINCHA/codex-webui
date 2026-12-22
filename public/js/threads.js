@@ -1,4 +1,5 @@
 import { renderQueue } from "./queue.js";
+import { renderSessionMenu, sessionOptions } from "./versions.js";
 import { refreshThreadList, resetActiveThreadSync, resizePrompt, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
@@ -174,6 +175,7 @@ function updateSidebarThreadActivity(method, params) {
 }
 
 function renderThreads() {
+  renderSessionMenu();
   renderQueue();
   const list = $('#threadList'), q = $('#threadSearch').value.trim().toLowerCase(), groups = new Map;
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
@@ -182,14 +184,14 @@ function renderThreads() {
   list.innerHTML = '';
   for (const thread of state.threads) {
     if (q && !titleOf(thread).toLowerCase().includes(q) && !thread.cwd?.toLowerCase().includes(q) && !thread.sidebarProject?.name?.toLowerCase().includes(q)) continue;
-    const key = sidebarProjectKey(thread), group = groups.get(key) || {key, name: thread.sidebarProject?.name, threads: [], recency: 0};
+    const key = state.library.pins.includes(thread.id) ? "__pinned__" : sidebarProjectKey(thread), group = groups.get(key) || {key, name: key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads: [], recency: 0};
     group.threads.push(thread);
     group.recency = Math.max(group.recency, Number(thread.recencyAt || thread.updatedAt) || 0);
     groups.set(key, group)
   }
-  const currentKey = currentSidebarProjectKey(), ordered = [...groups.values()].sort((a, b) => (a.key === currentKey ? -1 : b.key === currentKey ? 1 : b.recency-a.recency));
+  const currentKey = currentSidebarProjectKey(), ordered = [...groups.values()].sort((a, b) => (a.key === '__pinned__' ? -1 : b.key === '__pinned__' ? 1 : a.key === currentKey ? -1 : b.key === currentKey ? 1 : b.recency-a.recency));
   for (const group of ordered) {
-    const containsActive = group.threads.some(thread => thread.id === state.active?.id), expanded = Boolean(q) || (Object.hasOwn(sidebarProjectExpansion, group.key) ? sidebarProjectExpansion[group.key] : containsActive || group.key === currentKey), section = document.createElement('section');
+    const containsActive = group.threads.some(thread => thread.id === state.active?.id), expanded = Boolean(q) || (Object.hasOwn(sidebarProjectExpansion, group.key) ? sidebarProjectExpansion[group.key] : containsActive || group.key === "__pinned__" || group.key === currentKey), section = document.createElement('section');
     section.className = 'sidebar-project-group';
     section.dataset.project = group.key;
     const heading = document.createElement('button');
@@ -228,13 +230,13 @@ function renderThreads() {
       meta.append(time);
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.className = 'thread-delete';
-      remove.setAttribute('aria-label', '删除会话 · '+titleOf(thread));
-      remove.innerHTML = codexIcon('trash');
+      remove.className = 'thread-delete session-options';
+      remove.setAttribute('aria-label', '会话选项 · '+titleOf(thread));
+      remove.textContent = '•••';
       remove.onkeydown = event => event.stopPropagation();
       remove.onclick = event => {
         event.stopPropagation();
-        deleteThread(thread)
+        sessionOptions(thread)
       };
       const spinner = document.createElement('span');
       spinner.className = 'turn-working-spinner thread-working-spinner';

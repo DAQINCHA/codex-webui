@@ -16,6 +16,7 @@ import { renderContextUsage } from "./models.js";
 import { setMobileSidebarOpen } from "./panels.js";
 import { renderChanges, resetReviewState } from "./review.js";
 import {
+  addStartedThread,
   clearConversationRuntime,
   rememberActiveThread,
   renderHeader,
@@ -260,6 +261,19 @@ $('#conversation').addEventListener('scroll', event => {
   if (top < state.historyScrollTop && top < 240 && history && !history.retryRequired) void loadOlderTurns(history);
   state.historyScrollTop = top;
 }, {passive: true});
+
+// A first-turn fork has no saved transcript until its first message.
+export function openBranch(thread) {
+  threadNavigationRequestGate.next();
+  resetActiveThreadSync();
+  prepareThread(addStartedThread({...thread, canAcceptDirectInput: true}));
+  rememberActiveThread(thread.id);
+  renderHeader();
+  renderThreads();
+  if (thread.turns?.length) paintReadHistory(thread, $('#conversation'));
+  scrollOpenedThreadToBottom();
+  scheduleActiveThreadSync();
+}
 
 async function openThread(id, fallbackSummary = null) {
   finishConversationRead();
