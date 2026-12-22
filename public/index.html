@@ -285,9 +285,11 @@ __STARTUP__
   <form method="dialog" class="folder-card">
     <div class="folder-head"><div><strong>项目</strong><span>选择新任务的工作位置。</span></div><button class="icon-button" value="cancel" aria-label="关闭"><span class="icon-slot" data-icon="x"></span></button></div>
     <button type="button" class="projectless-option" id="projectlessOption"><span class="icon-slot" data-icon="messageSquare"></span><span><strong>无</strong><small>不在项目中工作</small></span><span class="projectless-check icon-slot" data-icon="check"></span></button>
+    <nav id="folderFavorites" aria-label="收藏的文件夹" hidden></nav>
     <div class="folder-path-row"><button type="button" class="icon-button" id="folderUp" title="上一级文件夹"><span class="icon-slot" data-icon="arrowUp"></span></button><input id="folderPathInput" aria-label="文件夹路径" placeholder="可浏览的位置" spellcheck="false" autocomplete="off"><button type="button" class="folder-go" id="folderGo">前往</button></div>
     <div class="folder-list" id="folderList"><div class="list-state">正在加载文件夹…</div></div>
     <div class="folder-actions">
+      <button type="button" class="icon-button" id="folderFavorite" aria-label="收藏文件夹" aria-pressed="false" disabled><span class="icon-slot" data-icon="star"></span></button>
       <span id="folderSelection">尚未选择文件夹</span>
       <button value="cancel" class="folder-cancel">取消</button>
       <button type="button" class="folder-confirm" id="folderConfirm" disabled>使用此文件夹</button>

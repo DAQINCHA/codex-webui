@@ -72,6 +72,7 @@ import {
   refreshComposerPlaceholder,
   setProjectless,
   setWorkspace,
+  toggleFolderFavorite,
   useProjectless,
   useSelectedFolder
 } from "./js/workspace.js";
@@ -138,6 +139,7 @@ $('#folderPathInput').onkeydown = e => {
   }
 };
 $('#folderUp').onclick = () => loadFolders(folderBrowse.parent);
+$('#folderFavorite').onclick = toggleFolderFavorite;
 $('#folderConfirm').onclick = useSelectedFolder;
 $('#toggleSummaryPanel').onclick = () => setSummaryPanelOpen($('#summaryPanel').hidden);
 $('#closeImageViewer').onclick = closeImageViewer;

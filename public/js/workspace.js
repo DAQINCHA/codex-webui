@@ -9,11 +9,92 @@ import { shortPath, showEmpty, startNewTask } from "./threads.js";
 let folderBrowse = {path: '~', parent: null, selected: null};
 const workspaceContextRequestGate = createLatestRequestGate();
 let folderListRequest = 0;
+const favoritesKey = 'codex-webui-folder-favorites';
+let favorites = new Set();
+
+function folderName(path) {
+  return path === state.config.home ? '主目录' : path.split('/').pop() || path;
+}
+
 function selectFolder(path) {
   folderBrowse.selected = path;
   $('#folderSelection').textContent = path || '尚未选择文件夹';
   $('#folderConfirm').disabled = !path;
+  const star = $('#folderFavorite');
+  const saved = favorites.has(path);
+  star.disabled = !path;
+  star.title = saved ? '取消收藏' : '收藏文件夹';
+  star.setAttribute('aria-label', star.title + (path ? ' ' + path : ''));
+  star.setAttribute('aria-pressed', String(saved));
 }
+
+function renderFavorites() {
+  const list = $('#folderFavorites');
+  list.replaceChildren();
+  list.hidden = !favorites.size;
+  const names = new Set();
+  const duplicates = new Set();
+  for (const path of favorites) {
+    const name = folderName(path);
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
+  for (const path of favorites) {
+    const item = document.createElement('span');
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.title = path;
+    const name = folderName(path);
+    open.textContent = duplicates.has(name) ? shortPath(path) : name;
+    open.onclick = () => loadFolders(path);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.title = '取消收藏 ' + path;
+    remove.setAttribute('aria-label', remove.title);
+    remove.innerHTML = codexIcon('x');
+    remove.onclick = () => saveFavorite(path, false);
+    item.append(open, remove);
+    list.append(item);
+  }
+}
+
+function readFavorites() {
+  let paths;
+  try {
+    paths = JSON.parse(localStorage.getItem(favoritesKey) || '[]');
+  } catch {
+    paths = [];
+  }
+  favorites = new Set(Array.isArray(paths) ? paths.filter(path => typeof path === 'string' && path.startsWith('/')) : []);
+  renderFavorites();
+}
+
+function saveFavorite(path, add) {
+  const next = new Set(favorites);
+  if (add) next.add(path);
+  else next.delete(path);
+  try {
+    localStorage.setItem(favoritesKey, JSON.stringify([...next]));
+  } catch {
+    alert('无法保存收藏，请检查浏览器是否允许此网站存储数据。');
+    return;
+  }
+  favorites = next;
+  renderFavorites();
+  selectFolder(folderBrowse.selected);
+}
+
+function toggleFolderFavorite() {
+  const path = folderBrowse.selected;
+  if (path) saveFavorite(path, !favorites.has(path));
+}
+
+window.addEventListener('storage', event => {
+  if ($('#folderDialog').open && (event.key === favoritesKey || event.key === null)) {
+    readFavorites();
+    selectFolder(folderBrowse.selected);
+  }
+});
 
 async function folderListing(path) {
   // 顶层只展示服务端提供的位置，不请求它们共同的上级目录。
@@ -78,6 +159,7 @@ async function loadFolders(path = folderBrowse.path) {
 }
 
 function openFolderPicker() {
+  readFavorites();
   $('#folderPathInput').oninput = event => {
     const current = !$('#folderList').hasAttribute('aria-busy') && event.target.value === folderBrowse.path;
     selectFolder(current ? folderBrowse.path : null);
@@ -178,6 +260,7 @@ export {
   setProjectless,
   setWorkspace,
   syncProjectControl,
+  toggleFolderFavorite,
   useProjectless,
   useSelectedFolder
 };

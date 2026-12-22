@@ -827,9 +827,29 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 [hidden]:is(#sessionMenu,#queuePanel,#taskState,#exitPlan,#insertNow,#templateForm,#removeTemplate) { display:none }
 #sessionMenu { font:600 14px var(--ui); font-variant-numeric:tabular-nums }
 #sessionMenu { min-width:36px; min-height:32px; border-radius:8px; padding-inline:7px; white-space:nowrap }
-#sessionMenu:hover, #taskState button:hover { background:var(--app-hover) }
+#sessionMenu:hover, #folderFavorites button:hover, #taskState button:hover { background:var(--app-hover) }
 #taskState, .tool-row, #queuePanel>div { display:flex; align-items:center; gap:8px }
-#folderUp:disabled { opacity:.35; cursor:default }
+#folderFavorites:not([hidden]) {
+  display:flex; flex:none; gap:8px; padding:4px 14px; overflow-x:auto; scrollbar-width:thin;
+}
+#folderFavorites>span {
+  display:flex; flex:none; max-width:100%; border-radius:9px; background:var(--app-input);
+}
+#folderFavorites button { min-height:32px; border-radius:8px }
+#folderFavorites button:first-child {
+  min-width:0; padding:0 6px 0 11px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-weight:500;
+}
+#folderFavorites button:last-child { flex:none; width:32px; display:grid; place-items:center; color:var(--app-text-secondary) }
+@media (hover:hover) and (pointer:fine) {
+  #folderFavorites>span:not(:hover)>button:last-child:not(:focus-visible) {
+    opacity:0;
+    pointer-events:none;
+  }
+}
+#folderFavorites .icon-slot svg { width:14px; height:14px }
+#folderFavorite[aria-pressed=true] { color:var(--app-text) }
+#folderFavorite[aria-pressed=true] svg { fill:currentColor }
+#folderFavorite:disabled, #folderUp:disabled { opacity:.35; cursor:default }
 .user-turn:has(.history-actions) { flex-direction:column; align-items:flex-end; gap:3px }
 .history-actions { color:var(--app-text-tertiary); padding:4px 2px; font-size:12px; line-height:1.4 }
 .history-actions:hover, .history-actions:focus-visible { color:var(--app-link) }
