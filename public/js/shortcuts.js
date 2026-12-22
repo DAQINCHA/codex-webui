@@ -1,0 +1,121 @@
+import { setMobileSidebarOpen } from "./panels.js";
+import { $, state } from "./context.js";
+import { rpc } from "./bridge.js";
+import { resizePrompt } from "./sync.js";
+import { setPlanMode, currentComposerCwd, renderContextTray } from "./composer.js";
+import { createLatestRequestGate } from "../ui-core.js";
+
+export function customCommands() {
+  return state.library.templates.filter(row => row.command).map(row => ({
+    id:row.command, title:'/' + row.command + ' · ' + row.title,
+    description:row.text.slice(0, 80), template:row, icon:'file'
+  }));
+}
+
+function append(text) {
+  const input = $('#prompt');
+  input.value += (input.value ? '\n' : '') + text;
+  resizePrompt();
+  input.focus();
+}
+
+function editTemplate(item = {}) {
+  const form = $('#templateForm');
+  form.hidden = false;
+  form.dataset.id = item.id || '';
+  $('#templateTitle').value = item.title || '';
+  $('#templateCommand').value = item.command || '';
+  $('#templateText').value = item.text || '';
+  $('#removeTemplate').hidden = !item.id;
+  $('#templateTitle').focus();
+}
+
+function renderTemplates() {
+  const list = $('#templateList');
+  list.replaceChildren();
+  for (const item of state.library.templates) {
+    const row = document.createElement('div');
+    row.className = 'tool-row';
+    const use = document.createElement('button');
+    use.textContent = item.title + (item.command ? '  /' + item.command : '');
+    use.title = item.text;
+    use.onclick = () => {
+      $('#taskDialog').close();
+      append(item.text);
+    };
+    const edit = document.createElement('button');
+    edit.textContent = '编辑';
+    edit.onclick = () => editTemplate(item);
+    row.append(use, edit);
+    list.append(row);
+  }
+}
+
+async function changeTemplate(action) {
+  const form = $('#templateForm');
+  const id = form.dataset.id;
+  if (action === 'remove' && !confirm('删除这条模板和对应的快捷命令？')) return;
+  try {
+    await rpc('host/library', {action, id, title:$('#templateTitle').value,
+      text:$('#templateText').value, command:$('#templateCommand').value});
+    form.hidden = true;
+    $('#taskError').textContent = '';
+  } catch (error) { $('#taskError').textContent = error.message }
+}
+
+const skillRequests = createLatestRequestGate();
+
+export async function openSkills() {
+  const dialog = $('#skillDialog');
+  const list = $('#skillList');
+  const request = skillRequests.next();
+  const cwd = currentComposerCwd() || state.config.home;
+  const isCurrent = () => dialog.open && skillRequests.isCurrent(request) &&
+    (currentComposerCwd() || state.config.home) === cwd;
+  list.textContent = '正在读取技能…';
+  dialog.showModal();
+  try {
+    const skills = await rpc('host/skills', {cwd});
+    if (!isCurrent()) return;
+    list.textContent = skills.length ? '' : '当前工作区未找到可用技能';
+    for (const {name, path, description} of skills) {
+      const button = document.createElement('button');
+      button.textContent = '$' + name;
+      const detail = document.createElement('small');
+      detail.textContent = description;
+      button.append(detail);
+      button.onclick = () => {
+        dialog.close();
+        const id = 'skill:' + path;
+        if (!state.composerMentions.some(item => item.id === id)) {
+          state.composerMentions.push({id, source:'skill', name, path, title:name, icon:'wrench'});
+          renderContextTray();
+          append('$' + name + ' ');
+        }
+      };
+      list.append(button);
+    }
+  } catch (error) {
+    if (isCurrent()) list.textContent = error.message;
+  }
+}
+
+function openTemplates() {
+  $('#taskError').textContent = '';
+  $('#templateForm').hidden = true;
+  renderTemplates();
+  $('#taskDialog').showModal();
+}
+
+export function initShortcuts() {
+  $('#manageTasks').onclick = () => {
+    setMobileSidebarOpen(false);
+    openTemplates();
+  };
+  $('#exitPlan').onclick = () => setPlanMode(false);
+  $('#addTemplate').onclick = () => editTemplate();
+  $('#cancelTemplate').onclick = () => { $('#templateForm').hidden = true };
+  $('#templateForm').onsubmit = event => { event.preventDefault(); changeTemplate('save') };
+  $('#removeTemplate').onclick = () => changeTemplate('remove');
+  document.addEventListener('librarychange', renderTemplates);
+}

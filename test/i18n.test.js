@@ -5,10 +5,11 @@ import { codexIconSvg } from "../public/codex-icons.js";
 import { formatAge, themeButtonState, uiError } from "../public/i18n.js";
 
 describe("简体中文界面", () => {
-  test("主界面只有一个主题按钮", () => {
+  test("主界面只有一个主题按钮，模板可直接打开", () => {
     const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
     assert.match(html, /<html lang="zh-CN">/);
     assert.equal(html.match(/id="cycleTheme"/g)?.length, 1);
+    assert.match(html, /id="manageTasks"/);
     assert.doesNotMatch(html, /settingsDialog|webui-simple|webui-font|webui-language/);
   });
 

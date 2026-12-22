@@ -1,4 +1,5 @@
 import { compactBlockReason, currentQueue, renderQueue, syncCompactHint } from "./queue.js";
+import { customCommands, openSkills } from "./shortcuts.js";
 import {
   activeThreadSyncGeneration,
   activeTurnId,
@@ -34,6 +35,7 @@ import { openFolderPicker, refreshComposerPlaceholder } from "./workspace.js";
 
 const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: ''};
 const slashCommandCatalog = [
+  {id: 'skills', title: '技能', description: '从当前工作区选择技能', icon: 'wrench'},
   {id: 'plan', title: '计划模式', description: '开启计划模式', icon: 'list'},
   {id: 'compact', title: '压缩上下文', description: '压缩当前会话的上下文', icon: 'compress'},
 ];
@@ -157,7 +159,7 @@ function updateComposerAutocomplete() {
   if (match.type === 'slash') {
     autocompleteState.requestId++;
     const query = match.query.trim().toLowerCase();
-    autocompleteState.items = slashCommandCatalog.filter(item =>
+    autocompleteState.items = [...slashCommandCatalog, ...customCommands()].filter(item =>
       item.id.includes(query) || item.title.toLowerCase().includes(query));
     autocompleteState.message = '';
     renderComposerAutocomplete();
@@ -220,9 +222,9 @@ function selectComposerAutocomplete(index = autocompleteState.selected) {
     if (!state.composerMentions.some(mention => mention.id === item.id)) state.composerMentions.push({...item});
     renderContextTray();
   } else {
-    $('#prompt').value = '';
+    $('#prompt').value = item.template?.text || '';
     resizePrompt();
-    runCommand(item.id);
+    if (!item.template) runCommand(item.id);
   }
 }
 
@@ -231,6 +233,7 @@ function runCommand(id) {
   if (id === 'model' || id === 'reasoning') openModelMenu();
   if (id === 'project') openFolderPicker();
   if (id === 'compact') compactThread();
+  if (id === 'skills') openSkills();
 }
 
 function handlePromptInput() {
@@ -445,7 +448,10 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
   if (command) {
     const id = command[1].toLowerCase();
-    if (id === 'plan' && command[2]) {
+    const shortcut = customCommands().find(item => item.id === id);
+    if (shortcut) {
+      text = [shortcut.template.text, command[2]].filter(Boolean).join('\n');
+    } else if (id === 'plan' && command[2]) {
       setPlanMode(true);
       text = command[2];
     } else if (directCommands.has(id) || slashCommandCatalog.some(item => item.id === id)) {
@@ -465,7 +471,10 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
   const draft = composerDraftId;
   const raw = field.value;
-  const input = [{type: 'text', text}, ...attachments];
+  const mentions = state.composerMentions;
+  const skills = mentions.filter(item => item.source === 'skill' && text.includes('$' + item.name))
+  .map(({name, path}) => ({type: 'skill', name, path}));
+  const input = [{type: 'text', text}, ...skills, ...attachments];
   const cwd = currentComposerCwd() || state.config.home;
   const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
   const queue = Boolean(turnId || currentQueue()?.items.length);

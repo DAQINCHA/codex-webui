@@ -68,6 +68,7 @@ __STARTUP__
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-top">
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
+      <button type="button" class="sidebar-row" id="manageTasks"><span class="icon-slot" data-icon="list"></span><span>任务模板</span></button>
     </div>
     <div class="sidebar-scroll">
       <span id="projectName" hidden>codex-webui</span><span id="projectPath" hidden>~/projects/codex-webui</span>
@@ -242,6 +243,24 @@ __STARTUP__
     <div class="bottom-panel-utility" id="bottomPanelUtility" hidden><span class="icon-slot" id="bottomPanelIcon"></span><div><h2 id="bottomPanelUtilityTitle"></h2><p id="bottomPanelDescription"></p></div><button id="bottomPanelAction" type="button" hidden></button></div>
   </section>
 </div>
+<dialog class="tool-dialog" id="skillDialog" aria-labelledby="skillTitle">
+  <header><strong id="skillTitle">技能</strong><button type="button" data-dismiss>关闭</button></header>
+  <section id="skillList"></section>
+</dialog>
+<dialog class="tool-dialog" id="taskDialog" aria-labelledby="taskTitle">
+  <header><strong id="taskTitle">任务模板</strong><button type="button" data-dismiss>关闭</button></header>
+  <div class="tool-row"><h3>模板与快捷命令</h3><button id="addTemplate">新建</button></div>
+  <form id="templateForm" hidden>
+    <input id="templateTitle" placeholder="模板名称" aria-label="模板名称" required maxlength="60">
+    <input id="templateCommand" placeholder="/快捷命令（可选）" aria-label="快捷命令" maxlength="33">
+    <textarea id="templateText" placeholder="填写重复使用的指令" aria-label="模板内容" required maxlength="16000" rows="5"></textarea>
+    <div class="tool-row"><button type="button" id="removeTemplate" class="destructive">删除</button>
+      <button type="button" id="cancelTemplate">取消</button><button type="submit" class="primary">保存</button>
+    </div>
+  </form>
+  <div id="templateList"></div>
+  <p id="taskError" role="alert"></p>
+</dialog>
 <dialog class="tool-dialog" id="sessionDialog" aria-label="会话选项">
   <header><strong>会话选项</strong><button type="button" data-dismiss>关闭</button></header>
   <form id="renameForm" class="tool-row">

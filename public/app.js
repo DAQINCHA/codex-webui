@@ -1,3 +1,4 @@
+import { initShortcuts } from "./js/shortcuts.js";
 import {
   activeThreadSyncTimer,
   scheduleActiveThreadSync,
@@ -10,7 +11,7 @@ import {
 import { codexInterfaceMark } from "./codex-brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
 import { connect, loadInitial, rpc, setStatus } from "./js/bridge.js";
-import { handlePromptInput, handlePromptKeydown, setPlanMode, submitPrompt } from "./js/composer.js";
+import { handlePromptInput, handlePromptKeydown, submitPrompt } from "./js/composer.js";
 import { $, state, toast } from "./js/context.js";
 import { onNotification, onServerRequest } from "./js/events.js";
 import { openThread } from "./js/history.js";
@@ -79,7 +80,7 @@ import { filterAppModels } from "./ui-core.js";
 for (const button of document.querySelectorAll('[data-dismiss]')) {
   button.onclick = () => button.closest('dialog').close();
 }
-$('#exitPlan').onclick = () => setPlanMode(false);
+initShortcuts();
 initAppearance();
 hydrateCodexIcons();
 $('#emptyCodexMark').innerHTML = codexInterfaceMark('empty-codex-mark');
@@ -228,7 +229,7 @@ document.addEventListener('visibilitychange', () => {
   scheduleActiveThreadSync(0)
 });
 addEventListener('keydown', e => {
-  if ($('#filePreview').open) return;
+  if ($('#filePreview').open || $('#skillDialog').open || $('#taskDialog').open) return;
   if (e.key === 'Escape') {
     if ($('#imageViewer').open) {
       e.preventDefault();

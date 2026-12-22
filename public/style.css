@@ -824,7 +824,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 
 
 /* Conversation actions share the same palette as the transcript. */
-[hidden]:is(#sessionMenu,#queuePanel,#taskState,#exitPlan,#insertNow) { display:none }
+[hidden]:is(#sessionMenu,#queuePanel,#taskState,#exitPlan,#insertNow,#templateForm,#removeTemplate) { display:none }
 #sessionMenu { font:600 14px var(--ui); font-variant-numeric:tabular-nums }
 #sessionMenu { min-width:36px; min-height:32px; border-radius:8px; padding-inline:7px; white-space:nowrap }
 #sessionMenu:hover, #taskState button:hover { background:var(--app-hover) }
@@ -859,17 +859,20 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .tool-dialog button:hover, .plan-questions button:hover { background:var(--app-hover) }
 .tool-dialog button:disabled { color:var(--app-text-tertiary) }
 .tool-dialog button.primary, .plan-questions [type=submit] { color:var(--app-main); background:var(--app-text) }
-.tool-dialog button.destructive { color:var(--app-danger) }
+.tool-dialog button.destructive, .tool-dialog #taskError { color:var(--app-danger) }
 .tool-dialog input, .tool-dialog textarea, .plan-questions input {
   width:100%; min-width:0; margin:4px 0; border:1px solid var(--app-border-default); border-radius:9px;
   background:var(--app-input); color:var(--app-text); padding:10px; font:15px/1.5 var(--ui)
 }
 .tool-dialog textarea { resize:vertical }
 .tool-row { justify-content:space-between; flex-wrap:wrap; row-gap:4px }
-#renameForm input { flex:1 }
-#sessionVersions { border-top:1px solid var(--app-border-default); padding-block:5px }
-#sessionVersions button, .plan-questions fieldset button { display:block; width:100% }
+#renameForm input, #templateList .tool-row>button:first-child { flex:1 }
+#templateList .tool-row, #sessionVersions, #skillList { border-top:1px solid var(--app-border-default); padding-block:5px }
+#templateList .tool-row>button:first-child, #skillList button { color:var(--app-text) }
+#sessionVersions button, #skillList button, .plan-questions fieldset button { display:block; width:100% }
 #sessionVersions button:disabled { background:var(--app-hover); color:var(--app-text) }
+#skillList { max-height:min(60dvh,560px); overflow:auto }
+#skillList small { display:block; color:var(--app-text-secondary) }
 .plan-questions { padding:16px; border-radius:14px; background:var(--app-panel); color:var(--app-text) }
 .plan-questions fieldset { margin:0 0 12px; padding:0; border:0; min-width:0 }
 .plan-questions legend { padding:4px 0; font-weight:550; line-height:1.5 }
