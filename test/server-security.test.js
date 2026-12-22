@@ -1,4 +1,5 @@
 import { createTaskQueue } from "../lib/task-queue.js";
+import { createLibrary } from "../lib/library.js";
 import { setImmediate as nextTick } from "node:timers/promises";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -157,5 +158,21 @@ describe("WebUI task policy and history", () => {
     tasks.notify("thread/compacted", {threadId});
     assert.deepEqual(calls, ["thread/compact/start"]);
     assert.deepEqual(tasks.snapshot(), []);
+  });
+
+  test("revision forks before the selected turn and refuses an unbounded copy", async () => {
+    const calls = [];
+    const source = {id:"source",turns:[{id:"first"},{id:"second"}]};
+    const library = createLibrary({
+      dataDir:join(tmpdir(), "unused-"+process.pid), workspace:() => tmpdir(), broadcast:() => {},
+      request:async (method, params) => {
+        calls.push({method,params});
+        return {thread:method === "thread/read" ? source : {...source,id:"child"}};
+      }
+    });
+    await assert.rejects(library.fork({threadId:"source", turnId:"second", kind:"retry"}), /原会话未修改/);
+    assert.deepEqual(calls.map(call => call.method), ["thread/read","thread/fork"]);
+    assert.equal(calls[1].params.lastTurnId, "first");
+    assert.deepEqual(library.snapshot().branches, []);
   });
 });
