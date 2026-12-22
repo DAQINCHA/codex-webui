@@ -1,3 +1,5 @@
+import { createTaskQueue } from "../lib/task-queue.js";
+import { setImmediate as nextTick } from "node:timers/promises";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -81,5 +83,79 @@ describe("WebUI server security boundary", () => {
     assert.equal(isRequestAuthorized({ remoteAddress: "192.168.2.40", hostHeader: "192.168.2.10:8899", authorization: null, accessToken: "correct horse", cookie, now: 1_700_000_030_000 }), true);
     assert.equal(isRequestAuthorized({ remoteAddress: "192.168.2.40", hostHeader: "192.168.2.10:8899", authorization: null, accessToken: "correct horse", cookie, now: 1_700_000_060_001 }), false);
     assert.equal(isRequestAuthorized({ remoteAddress: "192.168.2.40", hostHeader: "192.168.2.10:8899", authorization: null, accessToken: "correct horse", cookie, origin: "https://evil.example", now: 1_700_000_030_000 }), false);
+  });
+});
+
+describe("WebUI task policy and history", () => {
+  test("Plan overrides a full-access profile, with no execution fallback on rejection", async () => {
+    const calls = [];
+    const tasks = createTaskQueue({
+      approvals:new Map(), workspace:() => tmpdir(), broadcast:() => {},
+      request:async (method, params) => {
+        calls.push({method, params});
+        throw new Error("Plan unsupported");
+      }
+    });
+    const params = {
+      threadId:"main", input:[{type:"text", text:"plan"}], permissions:"unrestricted",
+      sandboxPolicy:{type:"dangerFullAccess"}, collaborationMode:{mode:"plan",settings:{model:"test"}}
+    };
+    await assert.rejects(tasks.rpc("turn/start", params), /Plan unsupported/);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].method, "turn/start");
+    assert.equal(calls[0].params.collaborationMode.mode, "plan");
+    assert.equal(calls[0].params.permissions, null);
+    assert.equal(calls[0].params.approvalPolicy, "never");
+    assert.deepEqual(calls[0].params.sandboxPolicy, {type:"readOnly",networkAccess:false});
+  });
+
+  test("queue is isolated, supports cancel and steer, pauses after failure and resumes in order", async () => {
+    const calls = [];
+    const tasks = createTaskQueue({
+      approvals:new Map(), workspace:() => tmpdir(), broadcast:() => {},
+      request:async (method, params) => {
+        if (method === "thread/resume") return {thread:{status:{type:"idle"}}};
+        calls.push([method, params.input[0].text]);
+        return {turn:{id:"next"}};
+      }
+    });
+    const threadId = "main";
+    const control = (action, id) => tasks.rpc("host/queue", {threadId, action, id, expectedTurnId:"first"});
+    tasks.notify("turn/started", {threadId, turn:{id:"first"}});
+    for (const text of ["a","b","c","d"]) {
+      await tasks.rpc("host/queue", {threadId, action:"add", turn:{input:[{type:"text",text}]}});
+    }
+    const [a, b] = tasks.snapshot()[0].items;
+    await control("pause");
+    await control("cancel", a.id);
+    await control("insert", b.id);
+    assert.deepEqual(calls, [["turn/steer","b"]]);
+    await control("resume");
+    tasks.notify("turn/completed", {threadId:"other", turn:{id:"other",status:"completed"}});
+    tasks.notify("turn/completed", {threadId, turn:{id:"first",status:"failed"}});
+    await nextTick();
+    assert.ok(tasks.snapshot()[0].paused);
+    assert.equal(calls.length, 1);
+    await control("resume");
+    await nextTick();
+    assert.deepEqual(calls.at(-1), ["turn/start","c"]);
+    tasks.notify("turn/completed", {threadId, turn:{id:"next",status:"completed"}});
+    await nextTick();
+    assert.deepEqual(calls.at(-1), ["turn/start","d"]);
+    assert.equal(tasks.snapshot().length, 0);
+  });
+
+  test("compact requests reach Codex and cannot overlap a turn", async () => {
+    const calls = [];
+    const tasks = createTaskQueue({
+      approvals:new Map(), workspace:() => tmpdir(), broadcast:() => {},
+      request:async method => { calls.push(method); return {} }
+    });
+    const threadId = "compact";
+    await tasks.rpc({threadId});
+    await assert.rejects(tasks.rpc("turn/start", {threadId}), /当前会话/);
+    tasks.notify("thread/compacted", {threadId});
+    assert.deepEqual(calls, ["thread/compact/start"]);
+    assert.deepEqual(tasks.snapshot(), []);
   });
 });
