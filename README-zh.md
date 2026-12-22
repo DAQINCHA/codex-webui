@@ -14,7 +14,6 @@
   <a href="./LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/lezi-fun/codex-webui?style=flat-square"></a>
   <a href="https://github.com/lezi-fun/codex-webui/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/lezi-fun/codex-webui?style=flat-square"></a>
   <a href="https://github.com/lezi-fun/codex-webui/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/lezi-fun/codex-webui?style=flat-square"></a>
-  <a href="https://bun.sh/"><img alt="Bun 1.3 或更高版本" src="https://img.shields.io/badge/Bun-1.3%2B-fbf0df?style=flat-square&amp;logo=bun&amp;logoColor=000"></a>
 </p>
 
 > [!IMPORTANT]
@@ -26,19 +25,21 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 
 ## 主要功能
 
-- 通过 WebSocket 桥接真实 `codex app-server --stdio`
+- 通过 HTTP + SSE 桥接真实 `codex app-server --stdio`
 - 真实模型目录、推理强度、历史 Thread 和流式 Turn
+- 输入 `/` 查看命令，`/skills` 选择技能。打开已有会话后，等任务和队列结束，输入 `/compact` 压缩上下文。侧栏「新对话」下方的「任务模板」可管理模板和快捷命令。
+- 界面固定为简体中文，手机自动使用简洁布局。侧栏底部的主题按钮依次切换跟随系统、浅色和深色。支持通知的安全环境下，可点铃铛开关任务完成通知。
+- 点击侧栏底部的 ⓘ 查看剩余额度和重置时间。打开已有会话后，这里还会显示上下文用量和会话编号。
 - 命令、文件修改、网络和权限审批框
 - 支持 **Allow once**、**Allow similar commands** 和会话级授权
 - 工具动画和执行状态由真实 item/turn 通知驱动
 - Unified / Split Diff、自动换行、全部展开/收起、Undo 和 Reapply
-- 安全的 Markdown、GFM、代码块、链接和 KaTeX
+- 常用 Markdown 排版、表格、代码块和链接，数学公式保留原文
 - 带目录边界检查的项目文件夹选择器
 - Codex 风格的侧栏账号身份，支持姓名、同源代理头像 fallback 和套餐
 - Codex Desktop 风格的 46px 顶栏，分别提供 Bottom Panel、Summary 和 Task Side Panel 控制；Bottom Panel 打开官方式 New tab 启动页
-- 基于 xterm.js 的真实 Bottom Panel PTY 终端，支持 256 色 ANSI、窗口尺寸同步，以及 Vim/控制键交互
 - 默认收起的 Summary 面板，对齐原生 Environment、Scheduled、Computer Use、Plan、Side tasks 和 Sources 区块；app-server 可提供的数据会真实展示，仅原生 store 可提供的区块使用明确的不可用或空状态，不会伪造内容
-- 默认收起的 Task Side Panel，复刻官方 New tab 启动页：Review 打开真实 Diff，Files opens the [active project tree](./README.md#highlights)；其中仅原生桥接支持的 Terminal、Browser 和 Side task 会明确提示当前不可用，不会伪造工具界面
+- 右侧面板保留变更审查、文件浏览、网页及子任务入口
 - 使用统一 Codex 风格 token 的浅色/深色界面，以及灰色透明背景的单色 Codex Knot
 - 长会话先显示最近 5 轮。向上滚动到顶部附近，或点击「加载更早的消息」，每次再加载 5 轮并保持阅读位置。
 - 桌面与移动端响应式布局，手机端使用全屏 Summary 与 Task Side Panel 抽屉
@@ -47,8 +48,7 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 
 ## 环境要求
 
-- [Bun](https://bun.sh/) 1.3 或更高版本
-- Node.js 20 或更高版本，用于原生 PTY worker
+- Node.js 24 或更高版本，WebUI 无需安装 npm 依赖或打包
 - 已安装并完成登录的 [OpenAI Codex CLI](https://www.npmjs.com/package/@openai/codex)
 - Git，用于 Review 的 Undo/Reapply
 - 推荐 macOS 或 Linux；Windows 尚未完整测试
@@ -65,10 +65,7 @@ codex
 ## 快速开始
 
 ```bash
-git clone https://github.com/lezi-fun/codex-webui.git
-cd codex-webui
-bun install
-bun run start
+node server.js
 ```
 
 本机打开：
@@ -79,27 +76,38 @@ http://127.0.0.1:8899
 
 默认只监听 localhost。点击 Composer 或侧栏中的文件夹按钮，即可选择 Codex 的工作目录。
 
-[File uploads, previews, pasting images, account usage, and the sidebar](./README.md#quick-start)
+单个附件上限为 25 MiB，支持粘贴图片。上传的文件保存在 `data/uploads/`，可以在聊天里预览图片和文本或下载原文件。
 
 ### 局域网密码
+
+如需同时开放局域网和 Tailscale，请将下方两个示例地址换成本机对应的 IPv4 地址，局域网前缀长度按实际网络填写。
+
+```bash
+CODEX_WEBUI_LISTEN=192.168.1.20/24,100.90.80.70/10 \
+CODEX_WEBUI_SETUP_HOST=100.90.80.70 node server.js
+```
+
+此模式保留本机入口。每个外部地址只接收对应网段的连接，请通过 IP 地址访问。首次设置只能在指定的 Tailscale 地址完成，任何能直连该地址的设备均可抢先设置。设好后两个网络共用密码。局域网直连使用明文 HTTP，仅在可信网络使用。
 
 未配置认证变量时，可以直接监听局域网：
 
 ```bash
-HOST=0.0.0.0 bun run start
+HOST=0.0.0.0 node server.js
 ```
 
-首个通过局域网访问的浏览器会看到密码设置页。确认至少 12 个字符的密码后，Codex WebUI 只把加盐后的 `scrypt` 凭据保存在 `~/.codex/codex-webui-auth.json`，并立即登录当前浏览器；服务重启后会显示普通登录页。由于第一个可访问该地址的局域网客户端拥有初始化权，请只在可信网络中完成首次设置。
+首个通过局域网访问的浏览器会看到密码设置页。确认至少 12 个字符的密码后，Codex WebUI 只把加盐后的 `scrypt` 凭据保存在 `data/codex-webui-auth.json`，并立即登录当前浏览器；服务重启后会显示普通登录页。由于第一个可访问该地址的局域网客户端拥有初始化权，请只在可信网络中完成首次设置。
 
 无人值守部署也可以在启动时直接指定密码：
 
 ```bash
-HOST=0.0.0.0 CODEX_WEBUI_PASSWORD='use-a-long-random-password' bun run start
+HOST=0.0.0.0 CODEX_WEBUI_PASSWORD='use-a-long-random-password' node server.js
 ```
 
-localhost 仍可直接访问。局域网客户端在设置或输入密码前，无法访问应用 Bundle、HTTP API 和 WebSocket bridge。认证成功后使用签名的 `HttpOnly`、`SameSite=Strict` 会话 Cookie。
+localhost 仍可直接访问。局域网客户端在设置或输入密码前，无法访问应用模块、HTTP API 和事件流。认证成功后使用签名的 `HttpOnly`、`SameSite=Strict` 会话 Cookie。
 
 ## 配置
+
+升级时沿用原有的 `$CODEX_HOME/codex-webui-auth.json`，不移动文件。显式指定的凭据路径优先。
 
 可复制示例配置：
 
@@ -107,7 +115,7 @@ localhost 仍可直接访问。局域网客户端在设置或输入密码前，�
 cp .env.example .env
 ```
 
-为了避免不同运行环境对 `.env` 加载方式的差异，推荐显式导出变量：
+已有配置文件时可用 `node --env-file=.env server.js` 启动，也可以显式导出变量。
 
 ```bash
 export HOST=0.0.0.0
@@ -115,34 +123,35 @@ export PORT=8899
 export CODEX_WEBUI_ACCESS_TOKEN="$(openssl rand -hex 32)"
 export CODEX_WEBUI_CWD="$HOME/projects/my-project"
 export CODEX_WEBUI_REVIEW_ROOT="$HOME/projects/my-project"
-bun run start
+node server.js
 ```
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `HOST` | `127.0.0.1` | HTTP/WebSocket 监听地址 |
-| `PORT` | `8899` | HTTP/WebSocket 端口 |
+| `HOST` | `127.0.0.1` | HTTP 监听地址 |
+| `PORT` | `8899` | HTTP 端口 |
 | `CODEX_WEBUI_PASSWORD` | 未设置 | 可选的局域网浏览器登录密码；设置后跳过首次初始化页 |
-| `CODEX_WEBUI_AUTH_STORE` | `$CODEX_HOME/codex-webui-auth.json` | 首次初始化生成的加盐密码凭据文件 |
+| `CODEX_WEBUI_DATA_DIR` | `data/` | 新凭据与附件的存放目录 |
+| `CODEX_WEBUI_AUTH_STORE` | `data/codex-webui-auth.json` | 首次初始化生成的加盐密码凭据文件 |
 | `CODEX_WEBUI_ACCESS_TOKEN` | 未设置 | Basic/Bearer 客户端兼容密钥；未配置密码时也可用于浏览器登录，用户名为 `codex` |
 | `CODEX_WEBUI_CWD` | 仓库目录 | Codex 初始工作目录 |
+| `CODEX_WEBUI_WORKSPACE_ROOTS` | 自动识别 | 附加工作区，用冒号分隔。上级目录名为 `services` 时默认包含它和同级存在的 `blender`、`comfyui`。空串关闭附加目录，保留主目录和初始工作目录。设为 `/` 可从系统根目录浏览，登录设备也能搜索和下载服务账号可读的文件，敏感路径过滤仍生效。 |
 | `CODEX_WEBUI_REVIEW_ROOT` | 与 `CODEX_WEBUI_CWD` 相同 | 允许 Undo/Reapply 的精确 Git 根目录 |
 | `CODEX_HOME` | `~/.codex` | 包含 `auth.json` 的 Codex 状态目录 |
 | `CODEX_AUTH_PATH` | `$CODEX_HOME/auth.json` | 可选的 Codex 认证文件精确路径 |
-| `PLAYWRIGHT_EXECUTABLE_PATH` | 自动检测 | 浏览器测试可选的 Chrome/Edge 路径 |
 
 ## 安全模型
 
 Codex WebUI 可以在本机批准执行命令和修改文件，应把它视为拥有 Shell 能力的本地开发工具。
 
 - 不要把 `8899` 端口直接暴露到公网。
-- 默认只监听 `127.0.0.1`。监听非 localhost 地址时，必须先完成首次密码设置，或配置 `CODEX_WEBUI_PASSWORD` / `CODEX_WEBUI_ACCESS_TOKEN`，受保护的 HTTP 与 WebSocket 请求才会放行。
-- 浏览器 RPC 使用明确白名单，无法调用 app-server 的 `fs/*`、`config/*` 或账号方法。
-- 静态文件使用资源白名单，并拒绝所有符号链接。
-- 文件夹浏览会 canonicalize 路径，拒绝通过 symlink 逃逸用户 Home 目录。
+- 默认只监听 `127.0.0.1`。监听非 localhost 地址时，必须先完成首次密码设置，或配置 `CODEX_WEBUI_PASSWORD` / `CODEX_WEBUI_ACCESS_TOKEN`，受保护的 HTTP 请求才会放行。
+- 浏览器 RPC 使用明确白名单，不直接开放 `fs/*`、`config/*` 和 `account/read`。
+- 静态文件只从 `public/` 提供，拒绝隐藏路径和符号链接。
+- 文件夹浏览会 canonicalize 路径，拒绝通过 symlink 逃逸允许的工作区。
 - Review Undo/Reapply 只使用服务端持有的 app-server Diff，拒绝客户端提交 `cwd`/Diff、符号链接补丁和 `.git`、`.env`、`node_modules` 等敏感目标。
 - 允许命令前认真阅读审批内容。
-- 账号身份由 app-server 的 `account/read` 与 Codex 已登录的 profile endpoint 聚合，仅允许本机 localhost 直接访问；LAN 客户端显示中性的 Settings fallback。邮箱和原始头像 URL 不会暴露，头像经同源白名单代理加载，`auth.json` token 始终只留在服务端。
+- 局域网及 Tailscale 登录后只返回账号类型和额度窗口。姓名、头像和退出 Codex 限本机直接访问。只显示 Codex 提供的额度窗口。优先使用 Codex 推送及近期会话中的额度快照，标明快照时间。记录超过 5 分钟时会尝试向 Codex 刷新，超过 24 小时或已过期的快照不会显示。
 - 不要在 Issue、截图或公开日志中提交凭据。
 
 漏洞报告方式见 [SECURITY.md](./SECURITY.md)。
@@ -165,16 +174,14 @@ Review 数据来自 `turn/diff/updated`。聚合 Unified Diff 会被解析为文
 
 Undo/Reapply 被严格限制在配置的仓库根目录中。
 
-界面按 Codex Desktop 结构拆分为独立的 Bottom Panel、Summary 和 Task Side Panel。Bottom Panel 提供受现有认证保护的真实本地 PTY 终端，app-server 桥接则提供 Review 流程和受限的本地项目选择；Task Side Panel 中仅原生 Desktop 支持的 Terminal、内嵌 Browser 和 Side task 入口仍保留结构一致性，但会明确提示不可用，不会伪造对应功能。
+工具状态使用 CSS 动画。网页不提供交互式终端，Codex 仍可在授权范围内执行命令。
 
 ## 架构
 
 ```mermaid
 flowchart LR
-    Browser[浏览器 UI] <-->|WebSocket JSON-RPC| Server[Bun HTTP + WS 服务]
+    Browser[浏览器 UI] <-->|HTTP POST + SSE| Server[Node.js HTTP 服务]
     Server <-->|stdio JSON-RPC| Codex[codex app-server]
-    Browser <-->|受认证保护的终端 WebSocket| PTY[Node PTY worker]
-    PTY <-->|xterm-256color| Shell[本地登录 Shell]
     Browser -->|目录 API| Server
     Browser -->|Review Patch API| Server
     Server -->|git apply / reverse| Repo[本地 Git 仓库]
@@ -184,68 +191,34 @@ flowchart LR
 
 | 路径 | 职责 |
 | --- | --- |
-| `server.ts` | HTTP、WebSocket、app-server 进程、目录/配置/Review API |
-| `public/app.js` | 浏览器状态、RPC、Thread、审批、Activity、Review、目录切换 |
+| `server.js` | HTTP、SSE 消息推送、app-server 进程、目录/配置/Review API |
+| `public/app.js`、`public/js/` | 浏览器入口、会话、输入、审批、显示和同步模块 |
+| `lib/task-queue.js`、`lib/library.js` | 队列、计划和压缩、技能、会话分支和模板 |
 | `public/codex-surfaces.js` | 审批模型、Diff 解析、Split 对齐、Activity 摘要 |
-| `public/rendering.js` | 安全 Markdown 和 KaTeX 渲染 |
-| `folder-service.js` | 受限目录浏览 |
-| `review-service.js` | 经过校验的 Git Undo/Reapply |
-| `tests/` | 单元、集成、浏览器、移动端和真实审批测试 |
+| `public/markdown.js` | 基于 easy-pi 的分段解析和流式更新 |
+| `public/rendering.js` | 文件引用、图片和 Markdown 排版 |
+| `lib/folder-service.js` | 受限目录浏览 |
+| `lib/review-service.js` | 经过校验的 Git Undo/Reapply |
+| `test/` | Node.js 单元和集成测试 |
 
-`public/app.bundle.js` 会在服务启动时自动生成，不提交到 Git。
+刷新页面即可加载新的前端模块。开发时可用 `node --watch server.js` 监听后端改动。
 
-开发时使用 `bun run dev` 会同时监听 `server.ts` 和以 `public/app.js` 为入口的浏览器依赖图。后端变化会重启服务，前端变化会重建 `public/app.bundle.js`；刷新网页即可加载新 Bundle。
-
-生成可直接运行的浏览器 Bundle 和 `dist/server.js`：
-
-```bash
-bun run build
-bun dist/server.js
-```
-
-## 测试
-
-如果本机没有兼容的 Chrome/Edge，可安装 Playwright Chromium：
+## 检查与测试
 
 ```bash
-bunx playwright install chromium
+npm run check
+npm test
 ```
 
-运行可移植单元测试：
-
-```bash
-bun run test:unit
-```
-
-检查后端和浏览器 Bundle：
-
-```bash
-bun run check
-```
-
-服务运行时执行浏览器测试：
-
-```bash
-bun run test:browser
-```
-
-以下测试需要可用且已登录的 Codex：
-
-```bash
-bun run test:integration
-bun run test:e2e
-```
-
-真实审批 E2E 会让 Codex 请求执行一条无害命令，等待真实审批框，点击 **Allow once**，验证执行结果并清理临时文件。
+默认只跑本地单元测试。`test/e2e-*.mjs` 需单独运行，前置条件见文件头。`node test/e2e-app-server.mjs` 需要已登录的 Codex。只有加上 `--send-prompt` 才会发送真实提示词。
 
 ## Codex 视觉资源
 
-为了复刻 Codex Desktop 体验，仓库当前包含从本地 Codex.app 安装中提取的品牌和动画资源。来源和状态记录在 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 中。这些资源不属于仓库 MIT License 的授权范围；如果相关权利人提出要求，将移除或替换。
+为了复刻 Codex Desktop 体验，仓库当前包含从本地 Codex.app 安装中提取的品牌资源。来源和状态记录在 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) 中。这些资源不属于仓库 MIT License 的授权范围；如果相关权利人提出要求，将移除或替换。
 
 ## 已知限制
 
 - Codex app-server 协议仍在演进，不同 CLI 版本之间可能出现变化。
-- 浏览器测试需要兼容的 Chromium 浏览器。
 - Undo/Reapply 当前作用于完整聚合 Diff，尚不支持逐 Hunk 操作。
 - 项目有意不提供公网部署认证系统。
 
