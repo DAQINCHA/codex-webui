@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -13,10 +14,10 @@ describe("local agent file download boundary", () => {
       mkdirSync(folder);
       writeFileSync(file, "download me");
       const canonicalFile = realpathSync(file);
-      expect(resolveLocalFile(file, { cwd: root, home: root, allowedRoots: [root] })).toMatchObject({ path: canonicalFile, filename: "report.txt", size: 11 });
-      expect(resolveLocalFile("./generated%20files/report.txt", { cwd: root, home: root, allowedRoots: [root] }).path).toBe(canonicalFile);
-      expect(resolveLocalFile(new URL(`file://${file}`).href, { cwd: root, home: root, allowedRoots: [root] }).path).toBe(canonicalFile);
-      expect(resolveLocalFile(`sandbox:${file.replaceAll(" ", "%20")}`, { cwd: root, home: root, allowedRoots: [root] }).path).toBe(canonicalFile);
+      assert.partialDeepStrictEqual(resolveLocalFile(file, { cwd: root, home: root, allowedRoots: [root] }), { path: canonicalFile, filename: "report.txt", size: 11 });
+      assert.equal(resolveLocalFile("./generated%20files/report.txt", { cwd: root, home: root, allowedRoots: [root] }).path, canonicalFile);
+      assert.equal(resolveLocalFile(new URL(`file://${file}`).href, { cwd: root, home: root, allowedRoots: [root] }).path, canonicalFile);
+      assert.equal(resolveLocalFile(`sandbox:${file.replaceAll(" ", "%20")}`, { cwd: root, home: root, allowedRoots: [root] }).path, canonicalFile);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -32,12 +33,12 @@ describe("local agent file download boundary", () => {
       writeFileSync(localFile, Buffer.alloc(8));
       symlinkSync(outsideFile, join(root, "linked.txt"));
 
-      expect(() => resolveLocalFile(outsideFile, { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalFile(root, { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalFile(join(root, "linked.txt"), { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalFile(localFile, { cwd: root, home: root, allowedRoots: [root], maxBytes: 4 })).toThrow();
-      expect(() => resolveLocalFile("bad\0path", { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalFile("a".repeat(8193), { cwd: root, home: root, allowedRoots: [root] })).toThrow();
+      assert.throws(() => resolveLocalFile(outsideFile, { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalFile(root, { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalFile(join(root, "linked.txt"), { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalFile(localFile, { cwd: root, home: root, allowedRoots: [root], maxBytes: 4 }));
+      assert.throws(() => resolveLocalFile("bad\0path", { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalFile("a".repeat(8193), { cwd: root, home: root, allowedRoots: [root] }));
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(outside, { recursive: true, force: true });

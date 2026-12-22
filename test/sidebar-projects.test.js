@@ -1,26 +1,27 @@
-import { expect, test } from 'bun:test';
+import { test } from "node:test";
+import assert from "node:assert/strict";
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createSidebarProjects } from '../lib/sidebar-projects.js';
 
-const project = (id: string, ...paths: string[]) => ({id, name: id, roots: paths.map(path => ({path}))});
+const project = (id, ...paths) => ({id, name: id, roots: paths.map(path => ({path}))});
 
 test('groups a linked worktree with its project without changing the execution directory', async () => {
   const home = mkdtempSync(join(tmpdir(), 'webui-projects-'));
   const main = join(home, 'shop'), tree = join(home, 'worktrees', 'mobile', 'shop');
-  const git = (...args: string[]) => execFileSync('git', args, {cwd: home, stdio: 'ignore'});
+  const git = (...args) => execFileSync('git', args, {cwd: home, stdio: 'ignore'});
   try {
     git('init', main);
-    git('-C', main, '-c', 'user.email=test@example.org', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'initial');
+    git('-C', main, '-c', 'user.email=121076223+DAQINCHA@users.noreply.github.com', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'initial');
     git('-C', main, 'worktree', 'add', '--detach', tree);
     const service = createSidebarProjects(async () => ({data: [project('Store', main)]}));
     const threads = [main, tree].map((cwd, id) => ({cwd, id}));
     const grouped = await service.group(threads, home);
-    expect(grouped.map(t => t.sidebarProject.name)).toEqual(['Store', 'Store']);
-    expect(grouped.map(t => t.cwd)).toEqual([main, tree]);
-    expect(threads[1]).not.toHaveProperty('sidebarProject');
+    assert.deepEqual(grouped.map(t => t.sidebarProject.name), ['Store', 'Store']);
+    assert.deepEqual(grouped.map(t => t.cwd), [main, tree]);
+    assert.equal(Object.hasOwn(threads[1], 'sidebarProject'), false);
   } finally {
     rmSync(home, {recursive: true, force: true});
   }
@@ -30,17 +31,17 @@ test('groups a worktree by its shared Git directory even when another clone matc
   const home = mkdtempSync(join(tmpdir(), 'webui-projects-'));
   const shop = join(home, 'shop'), mobile = join(home, 'mobile');
   const tree = join(home, 'worktrees', 'abcd', 'mobile');
-  const git = (...args: string[]) => execFileSync('git', args, {cwd: home, stdio: 'ignore'});
+  const git = (...args) => execFileSync('git', args, {cwd: home, stdio: 'ignore'});
   try {
     git('init', 'source');
-    git('-C', 'source', '-c', 'user.email=test@example.org', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'initial');
+    git('-C', 'source', '-c', 'user.email=121076223+DAQINCHA@users.noreply.github.com', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'initial');
     git('clone', 'source', shop);
     git('clone', 'source', mobile);
     git('-C', shop, 'worktree', 'add', '--detach', tree);
     const service = createSidebarProjects(async () => ({data: [project('Mobile', mobile), project('Shop', shop)]}));
     const [chat] = await service.group([{id: 'chat', cwd: tree}], home);
-    expect(chat.sidebarProject.id).toBe('Shop');
-    expect(chat.cwd).toBe(tree);
+    assert.equal(chat.sidebarProject.id, 'Shop');
+    assert.equal(chat.cwd, tree);
   } finally {
     rmSync(home, {recursive: true, force: true});
   }
@@ -53,7 +54,7 @@ test('respects explicit assignments, registered worktrees, and projectless chats
     {cwd: tree, projectId: 'Store'}, {cwd: tree}, {cwd: '/second'}, {cwd: '/shop', workspaceKind: 'projectless'},
     {cwd: '/other/shop'}
   ], '/home');
-  expect(result.map(t => t.sidebarProject?.id)).toEqual(['Store', 'Mobile', 'Store', undefined, undefined]);
+  assert.deepEqual(result.map(t => t.sidebarProject?.id), ['Store', 'Mobile', 'Store', undefined, undefined]);
 });
 
 test('matches repository-relative project roots and caches metadata across list polls', async () => {
@@ -68,19 +69,19 @@ test('matches repository-relative project roots and caches metadata across list 
   const threads = ['mobile/shop/ui', 'mobile/shop/ui', 'other/shop'].map((path, id) => ({id, cwd: '/home/worktrees/'+path}));
   for (let i = 0; i < 2; i++) {
     const grouped = await service.group(threads, '/home');
-    expect(grouped.map(t => t.sidebarProject?.id)).toEqual(['UI', 'UI', undefined]);
+    assert.deepEqual(grouped.map(t => t.sidebarProject?.id), ['UI', 'UI', undefined]);
   }
-  expect(reads).toBe(4);
-  expect(requests).toBe(2);
+  assert.equal(reads, 4);
+  assert.equal(requests, 2);
   service.invalidate();
   await service.group(threads, '/home');
-  expect(requests).toBe(4);
+  assert.equal(requests, 4);
 });
 
 test('keeps directory grouping when the app server lacks project/list', async () => {
   const threads = [{cwd: '/home/worktrees/topic/shop'}];
   const service = createSidebarProjects(async () => { throw new Error('unsupported'); });
-  expect(await service.group(threads, '/home')).toEqual(threads);
+  assert.deepEqual(await service.group(threads, '/home'), threads);
 });
 
 test('uses origin for a managed checkout and keeps the last match if it is removed', async () => {
@@ -88,12 +89,12 @@ test('uses origin for a managed checkout and keeps the last match if it is remov
   const service = createSidebarProjects(async () => ({data: [project('Shop', '/shop')]}), async path =>
     path.endsWith('deleted') ? null : {origin: 'example/shop', common: path, subdir: '', folder: 'shop'});
   const [first] = await service.group([{id: 'one', cwd}], home);
-  expect(first.sidebarProject.id).toBe('Shop');
+  assert.equal(first.sidebarProject.id, 'Shop');
   const [missing, other] = await service.group([
     {id: 'one', cwd: cwd+'/deleted'}, {id: 'two', cwd: cwd+'/deleted'}
   ], home);
-  expect(missing.sidebarProject.id).toBe('Shop');
-  expect(other.sidebarProject).toBeUndefined();
+  assert.equal(missing.sidebarProject.id, 'Shop');
+  assert.equal(other.sidebarProject, undefined);
 });
 
 test('prefers the main checkout, then a registered sibling worktree, then a matching origin', async () => {
@@ -101,7 +102,7 @@ test('prefers the main checkout, then a registered sibling worktree, then a matc
   const main = project('Main', '/store');
   const sibling = project('Sibling', '/home/worktrees/mobile/shop');
   const clone = project('Clone', '/shop');
-  const readRepo = async (path: string) => ({
+  const readRepo = async (path) => ({
     common: path === '/shop' ? '/shop/.git' : '/store/.git',
     origin: 'example/shop', folder: path.split('/').at(-1), subdir: ''
   });
@@ -110,11 +111,11 @@ test('prefers the main checkout, then a registered sibling worktree, then a matc
     [[clone, sibling], 'Sibling'],
     [[clone, sibling, main], 'Main'],
     [[clone], 'Clone']
-  ] as const) {
+  ]) {
     const service = createSidebarProjects(async () => ({data}), readRepo);
     const [chat] = await service.group([{id: 'chat', cwd}], home);
-    expect(chat.sidebarProject.id).toBe(expected);
-    expect(chat.cwd).toBe(cwd);
+    assert.equal(chat.sidebarProject.id, expected);
+    assert.equal(chat.cwd, cwd);
   }
 });
 
@@ -125,5 +126,5 @@ test('leaves ambiguous sibling projects ungrouped and excludes managed roots fro
     origin: 'example/shop', folder: 'shop', subdir: ''
   }));
   const threads = ['topic', 'clone'].map(id => ({id, cwd: '/home/worktrees/'+id+'/shop'}));
-  expect(await service.group(threads, '/home')).toEqual(threads);
+  assert.deepEqual(await service.group(threads, '/home'), threads);
 });

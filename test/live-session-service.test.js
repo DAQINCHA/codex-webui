@@ -1,10 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { LiveSessionStore, parseRollout } from "../lib/live-session-service.js";
 
-const line = (type: string, payload: any, timestamp = "2026-08-11T06:26:25.000Z") => JSON.stringify({ timestamp, type, payload }) + "\n";
+const line = (type, payload, timestamp = "2026-08-11T06:26:25.000Z") => JSON.stringify({ timestamp, type, payload }) + "\n";
 
 describe("Desktop-style live session reader", () => {
   test("reconstructs an active CLI command and its available output", () => {
@@ -30,14 +31,12 @@ describe("Desktop-style live session reader", () => {
       }),
     ].join("");
     const state = parseRollout(input);
-    expect(state.active).toBe(true);
-    expect(state.turn.status).toBe("inProgress");
-    expect(state.turn.items.find((item: any) => item.type === "agentMessage")).toMatchObject({ text: "Running now.", phase: "commentary" });
-    expect(state.turn.items.find((item: any) => item.type === "commandExecution")).toMatchObject({ command: "for i in 1 2; do echo $i; done", status: "inProgress", aggregatedOutput: "1\n" });
-    expect(state.turn.items.filter((item: any) => item.type === "userMessage")).toEqual([
-      expect.objectContaining({ content: [{ type: "text", text: "Also check the stylesheet." }] }),
-    ]);
-    expect(state.turn.items.find((item: any) => item.type === "fileChange")).toMatchObject({
+    assert.equal(state.active, true);
+    assert.equal(state.turn.status, "inProgress");
+    assert.partialDeepStrictEqual(state.turn.items.find((item) => item.type === "agentMessage"), { text: "Running now.", phase: "commentary" });
+    assert.partialDeepStrictEqual(state.turn.items.find((item) => item.type === "commandExecution"), { command: "for i in 1 2; do echo $i; done", status: "inProgress", aggregatedOutput: "1\n" });
+    assert.deepEqual(state.turn.items.filter((item) => item.type === "userMessage").map(({content}) => ({content})), [{ content: [{ type: "text", text: "Also check the stylesheet." }] }]);
+    assert.partialDeepStrictEqual(state.turn.items.find((item) => item.type === "fileChange"), {
       status: "completed",
       changes: [{
         path: "/tmp/app.css",
@@ -56,12 +55,12 @@ describe("Desktop-style live session reader", () => {
     const path = join(directory, "rollout.jsonl");
     const store = new LiveSessionStore();
     try {
-      writeFileSync(path, line("event_msg", { type: "task_started", turn_id: "turn-2", started_at: 20 }) + line("response_item", { type: "custom_tool_call", id: "tool-2", call_id: "call-2", name: "exec", input: 'const r=await tools.exec_command({cmd:"bun test"}); text(r);' }));
-      expect(store.read(path).turn.items[0]).toMatchObject({ command: "bun test", status: "inProgress" });
+      writeFileSync(path, line("event_msg", { type: "task_started", turn_id: "turn-2", started_at: 20 }) + line("response_item", { type: "custom_tool_call", id: "tool-2", call_id: "call-2", name: "exec", input: 'const r=await tools.exec_command({cmd:"node --test"}); text(r);' }));
+      assert.partialDeepStrictEqual(store.read(path).turn.items[0], { command: "node --test", status: "inProgress" });
       appendFileSync(path, line("response_item", { type: "custom_tool_call_output", call_id: "call-2", output: [{ type: "input_text", text: "Script completed\nWall time 1.0 seconds\nOutput:\n" }, { type: "input_text", text: '{"exit_code":0,"output":"2 pass\\n"}' }] }));
-      expect(store.read(path).turn.items[0]).toMatchObject({ status: "completed", aggregatedOutput: "2 pass\n", exitCode: 0 });
+      assert.partialDeepStrictEqual(store.read(path).turn.items[0], { status: "completed", aggregatedOutput: "2 pass\n", exitCode: 0 });
       appendFileSync(path, line("event_msg", { type: "task_complete", turn_id: "turn-2", completed_at: 22 }));
-      expect(store.read(path)).toMatchObject({ active: false, turn: null });
+      assert.partialDeepStrictEqual(store.read(path), { active: false, turn: null });
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
@@ -72,16 +71,16 @@ describe("Desktop-style live session reader", () => {
       line("event_msg", { type: "turn_aborted", turn_id: "turn-aborted", reason: "interrupted", completed_at: 42 }),
     ].join("");
     const state = parseRollout(input);
-    expect(state.active).toBe(false);
-    expect(state.turn).toMatchObject({ id: "turn-aborted", status: "interrupted", completedAt: 42 });
-    expect(state.turn.items[0]).toMatchObject({ status: "interrupted" });
+    assert.equal(state.active, false);
+    assert.partialDeepStrictEqual(state.turn, { id: "turn-aborted", status: "interrupted", completedAt: 42 });
+    assert.partialDeepStrictEqual(state.turn.items[0], { status: "interrupted" });
 
     const directory = mkdtempSync(join(tmpdir(), "codex-live-session-"));
     const path = join(directory, "rollout.jsonl");
     const store = new LiveSessionStore();
     try {
       writeFileSync(path, input);
-      expect(store.read(path)).toMatchObject({ active: false, turn: null });
+      assert.partialDeepStrictEqual(store.read(path), { active: false, turn: null });
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
@@ -93,8 +92,8 @@ describe("Desktop-style live session reader", () => {
       writeFileSync(path,
         line("event_msg", { type: "task_started", turn_id: "turn-3", started_at: 30 })
         + line("event_msg", { type: "user_message", message: "Initial prompt" }),
-      );
-      expect(store.read(path).turn.items).toHaveLength(0);
+);
+      assert.equal(store.read(path).turn.items.length, 0);
 
       appendFileSync(path,
         line("event_msg", { type: "user_message", message: "Steer the active task" }, "2026-08-11T06:26:26.000Z")
@@ -105,25 +104,25 @@ describe("Desktop-style live session reader", () => {
           status: "completed",
           changes: { "/tmp/live.ts": { type: "update", unified_diff: "@@ -1 +1 @@\n-a\n+b\n", move_path: null } },
         }, "2026-08-11T06:26:27.000Z"),
-      );
+);
       const updated = store.read(path).turn;
-      expect(updated.items).toHaveLength(2);
-      expect(updated.items[0]).toMatchObject({
+      assert.equal(updated.items.length, 2);
+      assert.partialDeepStrictEqual(updated.items[0], {
         id: "host-user-turn-3-2",
         type: "userMessage",
         content: [{ type: "text", text: "Steer the active task" }],
       });
-      expect(updated.items[1]).toMatchObject({
+      assert.partialDeepStrictEqual(updated.items[1], {
         id: "host-patch-turn-3-1",
         type: "fileChange",
         changes: [{ path: "/tmp/live.ts", diff: "@@ -1 +1 @@\n-a\n+b\n" }],
       });
-      expect(store.read(path).turn.items).toHaveLength(2);
+      assert.equal(store.read(path).turn.items.length, 2);
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 
   test("replays completed user items with the app-server IDs and preserves repeated steers", () => {
-    const userItem = (id: string, text: string, turnId = "turn-live") =>
+    const userItem = (id, text, turnId = "turn-live") =>
       line("event_msg", {
         type: "item_completed",
         turn_id: turnId,
@@ -141,10 +140,10 @@ describe("Desktop-style live session reader", () => {
       userItem("steer-item-two", "Continue"),
     ].join("");
     const { turn } = parseRollout(input);
-    expect(turn.items.map((item: any) => item.id)).toEqual([
+    assert.deepEqual(turn.items.map((item) => item.id), [
       "opening-item", "commentary-item", "steer-item-one", "steer-item-two",
     ]);
-    expect(turn.items[2]).toMatchObject({
+    assert.partialDeepStrictEqual(turn.items[2], {
       type: "userMessage", content: [{ type: "text", text: "Continue" }], status: "completed",
     });
   });
@@ -156,9 +155,9 @@ describe("Desktop-style live session reader", () => {
       line("event_msg", { type: "turn_aborted", reason: "interrupted", completed_at: 52 }),
     ].join("");
     const state = parseRollout(input);
-    expect(state.active).toBe(false);
-    expect(state.turn).toMatchObject({ id: "turn-aborted-no-id", status: "interrupted", completedAt: 52 });
-    expect(state.turn.items[0]).toMatchObject({ status: "interrupted" });
+    assert.equal(state.active, false);
+    assert.partialDeepStrictEqual(state.turn, { id: "turn-aborted-no-id", status: "interrupted", completedAt: 52 });
+    assert.partialDeepStrictEqual(state.turn.items[0], { status: "interrupted" });
   });
 
   test("keeps the live turn when an abort names a different turn", () => {
@@ -167,7 +166,7 @@ describe("Desktop-style live session reader", () => {
       line("event_msg", { type: "turn_aborted", turn_id: "turn-previous", reason: "interrupted", completed_at: 61 }),
     ].join("");
     const state = parseRollout(input);
-    expect(state.active).toBe(true);
-    expect(state.turn).toMatchObject({ id: "turn-current", status: "inProgress" });
+    assert.equal(state.active, true);
+    assert.partialDeepStrictEqual(state.turn, { id: "turn-current", status: "inProgress" });
   });
 });

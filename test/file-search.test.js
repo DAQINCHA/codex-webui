@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { searchWorkspaceFiles } from "../lib/file-search.js";
 
-const roots: string[] = [];
-afterEach(async () => { while (roots.length) await rm(roots.pop()!, { recursive: true, force: true }); });
+const roots = [];
+afterEach(async () => { while (roots.length) await rm(roots.pop() , { recursive: true, force: true }); });
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "codex-webui-files-"));
@@ -23,15 +24,17 @@ async function fixture() {
 describe("workspace file mention search", () => {
   test("returns matching relative files while skipping generated and hidden directories", async () => {
     const root = await fixture();
-    expect(await searchWorkspaceFiles(root, "pack", { allowedRoots: [root] })).toEqual([
+    const expected = [
       { path: "package.json", kind: "file" },
       { path: "src/package-helper.ts", kind: "file" },
-    ]);
+    ];
+    assert.deepEqual(await searchWorkspaceFiles(root, "pack", { allowedRoots: [root] }), expected);
+    assert.deepEqual(await searchWorkspaceFiles(root, "pack", { allowedRoots: ["/"] }), expected);
   });
 
   test("rejects roots outside the configured boundary", async () => {
     const root = await fixture();
-    await expect(searchWorkspaceFiles(tmpdir(), "pack", { allowedRoots: [root] })).rejects.toThrow("outside allowed roots");
+    await assert.rejects(searchWorkspaceFiles(tmpdir(), "pack", { allowedRoots: [root] }), /outside allowed roots/);
   });
 
   test("does not follow symlinks outside the workspace", async () => {
@@ -41,6 +44,6 @@ describe("workspace file mention search", () => {
     await writeFile(join(outside, "package-secret.txt"), "secret");
     await symlink(outside, join(root, "external"));
     const paths = (await searchWorkspaceFiles(root, "package", { allowedRoots: [root] })).map(item => item.path);
-    expect(paths).not.toContain("external/package-secret.txt");
+    assert.ok(!paths.includes("external/package-secret.txt"));
   });
 });

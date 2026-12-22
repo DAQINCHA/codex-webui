@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -11,9 +12,9 @@ describe("local agent image boundary", () => {
     try {
       writeFileSync(image, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
       const canonicalImage = realpathSync(image);
-      expect(resolveLocalImage(image, { cwd: root, home: root, allowedRoots: [root] })).toMatchObject({ path: canonicalImage, contentType: "image/png", size: 4 });
-      expect(resolveLocalImage("./preview.png", { cwd: root, home: root, allowedRoots: [root] }).path).toBe(canonicalImage);
-      expect(resolveLocalImage(new URL(`file://${image}`).href, { cwd: root, home: root, allowedRoots: [root] }).path).toBe(canonicalImage);
+      assert.partialDeepStrictEqual(resolveLocalImage(image, { cwd: root, home: root, allowedRoots: [root] }), { path: canonicalImage, contentType: "image/png", size: 4 });
+      assert.equal(resolveLocalImage("./preview.png", { cwd: root, home: root, allowedRoots: [root] }).path, canonicalImage);
+      assert.equal(resolveLocalImage(new URL(`file://${image}`).href, { cwd: root, home: root, allowedRoots: [root] }).path, canonicalImage);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -29,10 +30,10 @@ describe("local agent image boundary", () => {
       writeFileSync(join(root, "large.png"), Buffer.alloc(8));
       symlinkSync(outsideImage, join(root, "linked.png"));
 
-      expect(() => resolveLocalImage(outsideImage, { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalImage(join(root, "linked.png"), { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalImage(join(root, "notes.txt"), { cwd: root, home: root, allowedRoots: [root] })).toThrow();
-      expect(() => resolveLocalImage(join(root, "large.png"), { cwd: root, home: root, allowedRoots: [root], maxBytes: 4 })).toThrow();
+      assert.throws(() => resolveLocalImage(outsideImage, { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalImage(join(root, "linked.png"), { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalImage(join(root, "notes.txt"), { cwd: root, home: root, allowedRoots: [root] }));
+      assert.throws(() => resolveLocalImage(join(root, "large.png"), { cwd: root, home: root, allowedRoots: [root], maxBytes: 4 }));
     } finally {
       rmSync(root, { recursive: true, force: true });
       rmSync(outside, { recursive: true, force: true });
