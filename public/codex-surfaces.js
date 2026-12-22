@@ -17,8 +17,8 @@ export function buildApprovalModel(request) {
     reason: params.reason || null,
     cwd: params.cwd || null,
     command: params.command || null,
-    primary: { label: "Allow once", decision: "accept" },
-    deny: { label: "Deny", decision: "decline" },
+    primary: { label: "仅允许一次", decision: "accept" },
+    deny: { label: "拒绝", decision: "decline" },
     cancel: null,
     leading: null,
     scoped: null,
@@ -26,11 +26,11 @@ export function buildApprovalModel(request) {
 
   if (method === "item/commandExecution/requestApproval") {
     let scoped = hasDecision(available, "acceptForSession")
-      ? { label: "Allow this conversation", decision: "acceptForSession" }
+      ? { label: "本次对话中允许", decision: "acceptForSession" }
       : null;
     if (params.proposedExecpolicyAmendment?.length && params.proposedExecpolicyAmendment.every((line) => !/[\r\n]/.test(line))) {
       scoped = {
-        label: "Allow similar commands",
+        label: "允许类似命令",
         decision: { acceptWithExecpolicyAmendment: { execpolicy_amendment: params.proposedExecpolicyAmendment } },
       };
     }
@@ -38,25 +38,25 @@ export function buildApprovalModel(request) {
     if (params.proposedNetworkPolicyAmendments?.length && hasDecision(available, "applyNetworkPolicyAmendment")) {
       const amendment = params.proposedNetworkPolicyAmendments.find((entry) => entry.action === "allow") || params.proposedNetworkPolicyAmendments[0];
       const leading = {
-        label: amendment?.host ? `Always allow ${amendment.host}` : "Always allow",
+        label: amendment?.host ? `始终允许 ${amendment.host}` : "始终允许",
         decision: { applyNetworkPolicyAmendment: { network_policy_amendment: amendment } },
       };
       return {
         ...base,
         kind: "network",
-        identity: "Internet access",
-        title: `Allow ChatGPT to connect to ${network?.host || amendment?.host || "the internet"}?`,
-        subtitle: `${network?.host || amendment?.host} isn't on the current network allowlist`,
-        scoped: hasDecision(available, "acceptForSession") ? { label: "Allow this conversation", decision: "acceptForSession" } : null,
+        identity: "网络访问",
+        title: `允许 Codex 连接 ${network?.host || amendment?.host || "互联网"} 吗？`,
+        subtitle: `${network?.host || amendment?.host} 不在当前网络允许列表中`,
+        scoped: hasDecision(available, "acceptForSession") ? { label: "本次对话中允许", decision: "acceptForSession" } : null,
         leading,
       };
     }
     return {
       ...base,
       kind: network ? "network" : "exec",
-      identity: network ? "Internet access" : "Terminal",
-      title: network ? `Allow ChatGPT to connect to ${network.host || "the internet"}?` : "Allow ChatGPT to run this command?",
-      subtitle: network?.host ? `${network.host} isn't on the current network allowlist` : params.cwd || null,
+      identity: network ? "网络访问" : "终端",
+      title: network ? `允许 Codex 连接 ${network.host || "互联网"} 吗？` : "允许 Codex 运行这条命令吗？",
+      subtitle: network?.host ? `${network.host} 不在当前网络允许列表中` : params.cwd || null,
       scoped,
     };
   }
@@ -65,11 +65,11 @@ export function buildApprovalModel(request) {
     return {
       ...base,
       kind: "patch",
-      identity: "Edit files",
-      title: `Allow ChatGPT to edit the following ${params.fileCount === 1 ? "file" : "files"}?`,
+      identity: "编辑文件",
+      title: "允许 Codex 编辑以下文件吗？",
       subtitle: params.grantRoot || null,
       scoped: hasDecision(available, "acceptForSession")
-        ? { label: "Allow all edits", decision: "acceptForSession" }
+        ? { label: "允许所有编辑", decision: "acceptForSession" }
         : null,
     };
   }
@@ -78,29 +78,29 @@ export function buildApprovalModel(request) {
     const permissions = params.permissions || {};
     const rows = permissionRows(permissions);
     const network = permissions.network?.enabled;
-    const reads = rows.filter((row) => row.label === "Read").map((row) => row.value);
-    const writes = rows.filter((row) => row.label === "Write").map((row) => row.value);
+    const reads = rows.filter((row) => row.label === "读取").map((row) => row.value);
+    const writes = rows.filter((row) => row.label === "写入").map((row) => row.value);
     const paths = [...new Set([...reads, ...writes])].join(", ");
-    let action = network ? "connect to the internet" : "";
-    const fileAction = reads.length && writes.length ? `view and edit the contents of ${paths}` : writes.length ? `edit the contents of ${paths}` : reads.length ? `view the contents of ${paths}` : "";
-    if (action && fileAction) action += ` and ${fileAction}`; else action ||= fileAction || "use additional permissions";
+    let action = network ? "访问互联网" : "";
+    const fileAction = reads.length && writes.length ? `查看并编辑 ${paths} 的内容` : writes.length ? `编辑 ${paths} 的内容` : reads.length ? `查看 ${paths} 的内容` : "";
+    if (action && fileAction) action += `并${fileAction}`; else action ||= fileAction || "使用额外权限";
     const decision = (scope) => ({ permissions, scope, strictAutoReview: false });
     return {
       ...base,
       kind: "permission",
-      identity: network && !fileAction ? "Internet access" : "Permissions",
-      title: `Allow ChatGPT to ${action}?`,
+      identity: network && !fileAction ? "网络访问" : "权限",
+      title: `允许 Codex ${action}吗？`,
       subtitle: params.reason || null,
       reason: null,
-      primary: { label: "Allow once", decision: decision("turn") },
-      scoped: { label: "Allow this conversation", decision: decision("session") },
-      deny: { label: "Deny", decision: { permissions: {}, scope: "turn" } },
+      primary: { label: "仅允许一次", decision: decision("turn") },
+      scoped: { label: "本次对话中允许", decision: decision("session") },
+      deny: { label: "拒绝", decision: { permissions: {}, scope: "turn" } },
       cancel: null,
       permissions,
     };
   }
 
-  throw new Error(`Unsupported approval request: ${method}`);
+  throw new Error(`不支持的审批请求：${method}`);
 }
 
 function cleanDiffPath(value = "") {
@@ -197,17 +197,17 @@ function explorationCommand(command = "") {
   if (name === "find" && hasOption(["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"])) return null;
   if (name === "fd" && hasOption(["-x", "-X", "--exec", "--exec-batch"])) return null;
   if (["cat", "head", "tail", "bat", "less"].includes(name)) {
-    const target = [...words.slice(1)].reverse().find((word) => !word.startsWith("-")) || "file";
-    return { category: "read", detail: target, activeLabel: "Reading", completedLabel: "Read", animation: "local-context" };
+    const target = [...words.slice(1)].reverse().find((word) => !word.startsWith("-")) || "文件";
+    return { category: "read", detail: target, activeLabel: "正在读取", completedLabel: "已读取", animation: "local-context" };
   }
   if (["rg", "grep", "ag", "ack"].includes(name)) {
     const values = words.slice(1).filter((word) => !word.startsWith("-"));
     const query = values[0];
-    return { category: "search", detail: query ? `for ${query}` : "files", activeLabel: "Searching", completedLabel: "Searched", animation: "searching" };
+    return { category: "search", detail: query || "文件", activeLabel: "正在搜索", completedLabel: "已搜索", animation: "searching" };
   }
   if (["ls", "find", "fd"].includes(name)) {
-    const target = words.slice(1).find((word) => !word.startsWith("-")) || "files";
-    return { category: "list", detail: target === "files" ? "files" : `files in ${target}`, activeLabel: "Listing", completedLabel: "Listed", animation: "local-context" };
+    const target = words.slice(1).find((word) => !word.startsWith("-"));
+    return { category: "list", detail: target ? `${target} 中的文件` : "文件", activeLabel: "正在列出", completedLabel: "已列出", animation: "local-context" };
   }
   return null;
 }
@@ -220,8 +220,8 @@ export function summarizeActivity(item) {
     const paths = item.imagePaths || [];
     const count = paths.length;
     return {
-      label: active ? "Viewing images" : failed ? "Image view failed" : count === 1 ? "Viewed image" : "Viewed images",
-      detail: count === 1 ? paths[0] : count ? `${count} images` : "",
+      label: active ? "正在查看图片" : failed ? "图片查看失败" : count === 1 ? "已查看图片" : "已查看图片",
+      detail: count === 1 ? paths[0] : count ? `${count} 张图片` : "",
       category: "image",
       animation: "local-context",
       active,
@@ -240,7 +240,7 @@ export function summarizeActivity(item) {
       tone: active ? "active" : "success",
     };
     return {
-      label: active ? "Running command" : failed ? "Command failed" : "Ran command",
+      label: active ? "正在运行命令" : failed ? "命令运行失败" : "已运行命令",
       detail: command || "",
       category: "command",
       animation: "run-command",
@@ -251,7 +251,7 @@ export function summarizeActivity(item) {
   if (item.type === "fileChange") {
     const count = item.changes?.length || 0;
     return {
-      label: active ? "Editing files" : failed ? "File edit failed" : count === 1 ? "Edited a file" : "Edited files",
+      label: active ? "正在编辑文件" : failed ? "文件编辑失败" : count === 1 ? "已编辑 1 个文件" : "已编辑文件",
       detail: (item.changes || []).map((change) => change.path || change.filePath).filter(Boolean).join(", "),
       animation: "edit-files",
       active,
@@ -262,16 +262,16 @@ export function summarizeActivity(item) {
     const receivers = item.receiverThreadIds || [];
     const count = receivers.length;
     const labels = {
-      spawnAgent: ["Starting side task", "Started side task"],
-      sendInput: ["Sending input to side task", "Sent input to side task"],
-      resumeAgent: ["Resuming side task", "Resumed side task"],
-      wait: ["Waiting for side tasks", "Waited for side tasks"],
-      closeAgent: ["Closing side task", "Closed side task"],
+      spawnAgent: ["正在启动子任务", "已启动子任务"],
+      sendInput: ["正在向子任务发送消息", "已向子任务发送消息"],
+      resumeAgent: ["正在恢复子任务", "已恢复子任务"],
+      wait: ["正在等待子任务", "已等待子任务"],
+      closeAgent: ["正在关闭子任务", "已关闭子任务"],
     };
-    const [activeLabel, completedLabel] = labels[item.tool] || ["Updating side task", "Updated side task"];
+    const [activeLabel, completedLabel] = labels[item.tool] || ["正在更新子任务", "已更新子任务"];
     return {
-      label: active ? activeLabel : failed ? "Side task failed" : completedLabel,
-      detail: item.prompt || (count ? `${count} side task${count === 1 ? "" : "s"}` : ""),
+      label: active ? activeLabel : failed ? "子任务失败" : completedLabel,
+      detail: item.prompt || (count ? `${count} 个子任务` : ""),
       category: "side-task",
       animation: "local-context",
       active,
@@ -279,7 +279,7 @@ export function summarizeActivity(item) {
     };
   }
   if (item.type === "subAgentActivity") return {
-    label: item.kind === "interrupted" ? "Side task interrupted" : item.kind === "interacted" ? "Side task active" : "Side task started",
+    label: item.kind === "interrupted" ? "子任务已中断" : item.kind === "interacted" ? "子任务正在运行" : "子任务已启动",
     detail: item.agentPath || item.agentThreadId || "",
     category: "side-task",
     animation: "local-context",
@@ -287,14 +287,14 @@ export function summarizeActivity(item) {
     tone: item.kind === "interrupted" ? "error" : active ? "active" : "success",
   };
   if (item.type === "webSearch") return {
-    label: active ? "Searching the web" : failed ? "Search failed" : "Searched the web",
+    label: active ? "正在搜索网页" : failed ? "搜索失败" : "已搜索网页",
     detail: item.query || "",
     animation: "searching",
     active,
     tone: failed ? "error" : active ? "active" : "success",
   };
-  if (item.type === "reasoning") return { label: active ? "Thinking" : "Thought", detail: "", animation: "local-context", active, tone: failed ? "error" : active ? "active" : "success" };
-  return { label: active ? "Working" : failed ? "Tool failed" : "Completed", detail: item.tool || item.type || "", animation: "local-context", active, tone: failed ? "error" : active ? "active" : "success" };
+  if (item.type === "reasoning") return { label: active ? "思考中" : "已思考", detail: "", animation: "local-context", active, tone: failed ? "error" : active ? "active" : "success" };
+  return { label: active ? "正在处理" : failed ? "工具调用失败" : "已完成", detail: item.tool || item.type || "", animation: "local-context", active, tone: failed ? "error" : active ? "active" : "success" };
 }
 
 export function createReviewPreferences(value = {}) {
@@ -327,13 +327,13 @@ export function splitDiffHunk(hunk = { lines: [] }) {
 
 export function permissionRows(permissions = {}) {
   const rows = [];
-  if (permissions.network?.enabled) rows.push({ label: "Network", value: "Allow network access" });
+  if (permissions.network?.enabled) rows.push({ label: "网络", value: "允许访问网络" });
   const fs = permissions.fileSystem || {};
-  for (const path of fs.read || []) rows.push({ label: "Read", value: path });
-  for (const path of fs.write || []) rows.push({ label: "Write", value: path });
+  for (const path of fs.read || []) rows.push({ label: "读取", value: path });
+  for (const path of fs.write || []) rows.push({ label: "写入", value: path });
   for (const entry of fs.entries || []) {
-    const path = entry.path?.path || entry.path?.pattern || entry.path?.value?.kind || "File system";
-    rows.push({ label: entry.access?.[0]?.toUpperCase() + entry.access?.slice(1) || "Access", value: path });
+    const path = entry.path?.path || entry.path?.pattern || entry.path?.value?.kind || "文件系统";
+    rows.push({ label: ({read: "读取", write: "写入", deny: "禁止"})[entry.access] || entry.access || "访问", value: path });
   }
   return rows;
 }

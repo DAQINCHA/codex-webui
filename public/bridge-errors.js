@@ -2,7 +2,7 @@ export const THREAD_ACTIVE_WRITER = "thread_active_writer";
 export const THREAD_NOT_FOUND = "thread_not_found";
 export const NO_ACTIVE_TURN = "no_active_turn";
 
-export function bridgeErrorMessage(value, fallback = "Codex request failed") {
+export function bridgeErrorMessage(value, fallback = "请求 Codex 失败") {
   if (value instanceof Error && value.message) return value.message;
   if (typeof value === "string" && value.trim()) return value.trim();
   if (value && typeof value === "object" && typeof value.message === "string" && value.message.trim()) return value.message.trim();
@@ -35,8 +35,8 @@ export function rpcErrorPayload(id, value) {
 
 export function threadInputErrorMessage(value) {
   const code = bridgeErrorCode(value);
-  if (code === THREAD_ACTIVE_WRITER) return "This task is currently running in another Codex app or CLI. Close it there, then try again.";
-  if (code === THREAD_NOT_FOUND) return "This task could not be found. Refresh the task list and try again.";
-  if (code === NO_ACTIVE_TURN) return "The previous turn already finished. Try sending again.";
+  if (code === THREAD_ACTIVE_WRITER) return "此任务正在另一个 Codex 应用或 CLI 中运行。请先在那里关闭或结束任务，然后重试。";
+  if (code === THREAD_NOT_FOUND) return "找不到此任务。请刷新任务列表后重试。";
+  if (code === NO_ACTIVE_TURN) return "上一轮已结束，请重新发送。";
   return bridgeErrorMessage(value);
 }

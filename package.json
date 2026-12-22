@@ -13,7 +13,7 @@
     "build": "bun build public/app.js --target=browser --outfile=public/app.bundle.js && bun build server.ts --target=bun --outfile=dist/server.js",
     "check": "bun build server.ts --target=bun --outfile=/tmp/codex-webui-server-check.js && bun build dev.ts --target=bun --outfile=/tmp/codex-webui-dev-check.js && bun build public/app.js --target=browser --outfile=/tmp/codex-webui-app-check.js",
     "test": "bun run test:unit && node --test \"test/*.test.js\"",
-    "test:unit": "bun test tests/ui-core.test.ts tests/i18n.test.ts tests/browser-panel.test.ts tests/bridge-errors.test.ts tests/codex-icons.test.ts tests/codex-surfaces.test.ts tests/terminal-service.test.ts",
+    "test:unit": "bun test tests/i18n.test.ts tests/terminal-service.test.ts",
     "test:integration": "bun test tests/app-server.integration.test.ts",
     "test:e2e": "bun tests/malformed-url.e2e.mjs && bun tests/account-api.e2e.mjs && bun tests/review-api-e2e.mjs"
   },

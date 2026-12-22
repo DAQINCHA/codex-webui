@@ -43,24 +43,24 @@ export function resolveComposerPlaceholder({
   placeholderText,
   isHome = false,
 } = {}) {
-  if (isGoalModeActive) return "Describe your goal, define measurable outcomes for best results";
-  if (isPlanModeActive) return "Describe your task to generate a plan...";
+  if (isGoalModeActive) return "描述你的目标和具体的完成标准";
+  if (isPlanModeActive) return "描述任务，让 Codex 制定计划…";
   if (placeholderText != null) return placeholderText;
   if (followUpType === "cloud") {
-    if (composerMode === "local") return "Create a new local task that references this cloud task";
-    if (cloudStartingState === "working-tree") return "Create a new cloud task that includes your current code and will reference this task";
-    return "Follow-up to this cloud task";
+    if (composerMode === "local") return "创建本地任务并引用此云端任务";
+    if (cloudStartingState === "working-tree") return "创建云端任务，包含当前代码并引用此任务";
+    return "继续此云端任务";
   }
   if (followUpType === "local") {
-    if (composerMode === "cloud") return "Follow-up in a new cloud task";
+    if (composerMode === "cloud") return "在新云端任务中继续";
     return isBackgroundSubagentsPanelVisible
-      ? "Ask for follow up changes or @ to tag an agent"
-      : "Ask for follow-up changes";
+      ? "补充要求，或输入 @ 提及助手"
+      : "补充修改要求";
   }
-  if (isHome && composerMode === "local") return "Do anything";
+  if (isHome && composerMode === "local") return "交给 Codex 处理";
   return composerMode === "cloud"
-    ? "Ask Codex to do anything in the cloud"
-    : "Ask ChatGPT anything. @ to use plugins or mention files";
+    ? "让 Codex 在云端执行任务"
+    : "输入问题，或输入 @ 使用插件、引用文件";
 }
 
 export function getComposerAutocomplete(text, cursor = text.length) {
