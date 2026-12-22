@@ -1,0 +1,528 @@
+import { compactBlockReason, currentQueue, renderQueue, syncCompactHint } from "./queue.js";
+import {
+  activeThreadSyncGeneration,
+  activeTurnId,
+  resetActiveThreadSync,
+  resizePrompt,
+  scheduleActiveThreadSync,
+  setActiveTurnId
+} from "./sync.js";
+import { NO_ACTIVE_TURN, bridgeErrorCode, threadInputErrorMessage } from "../bridge-errors.js";
+import { codexIcon } from "../codex-icons.js";
+import { applyComposerSuggestion, getComposerAutocomplete } from "../ui-core.js";
+import { beginPending, endPending } from "../ui-motion.js";
+import { $, escapeHtml, state, toast } from "./context.js";
+import { rpc } from "./bridge.js";
+import {
+  closePermissionMenu,
+  openModelMenu,
+  permissionThreadPolicy,
+  permissionTurnPolicy,
+  renderContextUsage,
+  syncPermissionControl
+} from "./models.js";
+import {
+  addStartedThread,
+  rememberActiveThread,
+  renderHeader,
+  renderThreads,
+  shortPath,
+  titleOf
+} from "./threads.js";
+import { upsertItem } from "./timeline.js";
+import { openFolderPicker, refreshComposerPlaceholder } from "./workspace.js";
+
+const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: ''};
+const slashCommandCatalog = [
+  {id: 'plan', title: '计划模式', description: '开启计划模式', icon: 'list'},
+  {id: 'compact', title: '压缩上下文', description: '压缩当前会话的上下文', icon: 'compress'},
+];
+// 保留手动输入的命令，避免旧快捷指令被当作普通消息发送。
+const directCommands = new Set(['model', 'project', 'reasoning']);
+
+function closeComposerAutocomplete() {
+  const menu = $('#composerAutocomplete');
+  autocompleteState.requestId++;
+  menu.hidden = true;
+  menu.replaceChildren();
+  delete menu.dataset.type;
+  autocompleteState.match = null;
+  autocompleteState.items = [];
+  autocompleteState.selected = 0;
+  autocompleteState.message = ''
+}
+
+function renderComposerAutocomplete() {
+  const menu = $('#composerAutocomplete'), items = autocompleteState.items;
+  menu.innerHTML = '';
+  menu.dataset.type = autocompleteState.match?.type || '';
+  menu.setAttribute('aria-label', autocompleteState.match?.type === 'slash' ? '斜杠命令菜单' : '引用菜单');
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'autocomplete-empty';
+    empty.textContent = autocompleteState.message || (autocompleteState.match?.type === 'mention' ? '输入文件名进行搜索' : '没有匹配的命令');
+    menu.append(empty)
+  } else for (const[index, item]of items.entries()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'autocomplete-item'+(index === autocompleteState.selected ? ' selected' : '');
+    button.dataset.autocompleteId = item.id;
+    button.role = 'option';
+    button.setAttribute('aria-selected', String(index === autocompleteState.selected));
+    button.innerHTML = `${codexIcon(item.icon || 'file')}<span class="autocomplete-copy"><strong class="autocomplete-title">${escapeHtml(item.title)}</strong><small class="autocomplete-description">${escapeHtml(item.description)}</small></span>`;
+    button.onpointerdown = event => event.preventDefault();
+    button.onclick = () => selectComposerAutocomplete(index);
+    menu.append(button)
+  }
+  if (menu.dataset.type === 'slash') syncCompactHint();
+  menu.hidden = false;
+}
+
+function currentComposerCwd() {
+  if (state.projectless && !state.active) return'';
+  const path = state.active?.cwd || $('#projectPath').textContent || state.config.defaultCwd;
+  return path.startsWith('~') ? state.config.home+path.slice(1) : path
+}
+
+async function searchMentionSuggestions(match) {
+  const query = match.query.trim(), requestId = ++autocompleteState.requestId;
+  if (!query) {
+    autocompleteState.items = [];
+    autocompleteState.message = state.projectless && !state.active ? '先选择项目，再引用文件' : '输入文件名进行搜索';
+    renderComposerAutocomplete();
+    return
+  }
+  const tasks = state.threads.filter(thread => titleOf(thread).toLowerCase().includes(query.toLowerCase())).slice(0, 5).map(thread => ({
+    id: `task:${thread.id}`,
+    source: 'task',
+    threadId: thread.id,
+    title: titleOf(thread),
+    description: `任务 · ${shortPath(thread.cwd)}`,
+    icon: 'messageSquare'
+  })), cwd = currentComposerCwd();
+  if (!cwd) {
+    autocompleteState.items = [
+      {
+        id: 'choose-project',
+        source: 'action',
+        title: '选择项目',
+        description: '选择项目后即可引用文件',
+        icon: 'folderOpen'
+      },
+      ...tasks
+    ];
+    autocompleteState.selected = 0;
+    autocompleteState.message = '';
+    renderComposerAutocomplete();
+    return
+  }
+  autocompleteState.items = [];
+  autocompleteState.message = '正在搜索文件…';
+  renderComposerAutocomplete();
+  try {
+    const response = await fetch(`/api/files/search?cwd=${encodeURIComponent(cwd)}&query=${encodeURIComponent(query)}`, {cache: 'no-store'}), data = await response.json();
+    if (!response.ok) throw new Error(data.error || '文件搜索暂不可用');
+    if (requestId !== autocompleteState.requestId || autocompleteState.match?.type !== 'mention' || autocompleteState.match.query !== match.query) return;
+    const files = (data.items || []).map(item => {
+      const parts = item.path.split('/');
+      return{
+        id: `${item.kind}:${item.path}`,
+        source: item.kind,
+        path: item.path,
+        title: parts.at(-1),
+        description: parts.length > 1 ? parts.slice(0, -1).join('/') : (item.kind === 'folder' ? '文件夹' : '文件'),
+        icon: item.kind === 'folder' ? 'folderOpen' : 'file'
+      }
+    });
+    autocompleteState.items = [...files, ...tasks];
+    autocompleteState.selected = 0;
+    autocompleteState.message = autocompleteState.items.length ? '' : '未找到文件或任务';
+    renderComposerAutocomplete()
+  } catch (error) {
+    if (requestId !== autocompleteState.requestId) return;
+    autocompleteState.items = tasks;
+    autocompleteState.message = tasks.length ? '' : error.message;
+    renderComposerAutocomplete()
+  }
+}
+
+function updateComposerAutocomplete() {
+  const input = $('#prompt'), match = getComposerAutocomplete(input.value, input.selectionStart ?? input.value.length);
+  if (!match) {
+    closeComposerAutocomplete();
+    return
+  }
+  autocompleteState.match = match;
+  autocompleteState.selected = 0;
+  if (match.type === 'slash') {
+    autocompleteState.requestId++;
+    const query = match.query.trim().toLowerCase();
+    autocompleteState.items = slashCommandCatalog.filter(item =>
+      item.id.includes(query) || item.title.toLowerCase().includes(query));
+    autocompleteState.message = '';
+    renderComposerAutocomplete();
+    return
+  }
+  searchMentionSuggestions(match)
+}
+
+function moveComposerAutocomplete(delta) {
+  if (!autocompleteState.items.length) return;
+  autocompleteState.selected = (autocompleteState.selected+delta+autocompleteState.items.length)%autocompleteState.items.length;
+  renderComposerAutocomplete()
+}
+
+function setPlanMode(active) {
+  state.planMode = Boolean(active);
+  localStorage.setItem('webui-plan', String(state.planMode));
+  refreshComposerPlaceholder();
+  syncPermissionControl();
+  renderQueue()
+}
+
+function applyAutocompleteToken(match, replacement) {
+  const input = $('#prompt'), result = applyComposerSuggestion(input.value, match, replacement);
+  input.value = result.text;
+  input.setSelectionRange(result.cursor, result.cursor);
+  resizePrompt()
+}
+
+function renderContextTray() {
+  const tray = $('#composerContextTray');
+  tray.innerHTML = '';
+  for (const mention of state.composerMentions) {
+    const chip = document.createElement('div');
+    chip.className = 'composer-context-chip';
+    chip.dataset.contextId = mention.id;
+    chip.innerHTML = `${codexIcon(mention.icon || 'file')}<span>${escapeHtml(mention.title)}</span><button type="button" aria-label="移除 ${escapeHtml(mention.title)}">${codexIcon('x')}</button>`;
+    chip.querySelector('button').onclick = () => {
+      if (mention.source === 'skill') $('#prompt').value = $('#prompt').value.replace('$'+mention.name, '').trimStart();
+      state.composerMentions = state.composerMentions.filter(item => item.id !== mention.id);
+      renderContextTray()
+    };
+    tray.append(chip)
+  }
+  tray.hidden = !state.composerMentions.length
+}
+
+function selectComposerAutocomplete(index = autocompleteState.selected) {
+  const item = autocompleteState.items[index];
+  const match = autocompleteState.match;
+  if (!item || !match) return;
+  if (item.id === 'compact' && compactBlockReason()) {
+    syncCompactHint();
+    return;
+  }
+  closeComposerAutocomplete();
+  if (item.source === 'action') return openFolderPicker();
+  if (item.source) {
+    applyAutocompleteToken(match, '@' + (item.source === 'task' ? item.title : item.path));
+    if (!state.composerMentions.some(mention => mention.id === item.id)) state.composerMentions.push({...item});
+    renderContextTray();
+  } else {
+    $('#prompt').value = '';
+    resizePrompt();
+    runCommand(item.id);
+  }
+}
+
+function runCommand(id) {
+  if (id === 'plan') setPlanMode(!state.planMode);
+  if (id === 'model' || id === 'reasoning') openModelMenu();
+  if (id === 'project') openFolderPicker();
+  if (id === 'compact') compactThread();
+}
+
+function handlePromptInput() {
+  resizePrompt();
+  updateComposerAutocomplete()
+}
+
+function handlePromptKeydown(event) {
+  // Some browsers report an IME key as 229 at the composition boundary.
+  if (event.isComposing || event.keyCode === 229) return;
+  if (!$('#composerAutocomplete').hidden && autocompleteState.items.length) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveComposerAutocomplete(event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+      event.preventDefault();
+      selectComposerAutocomplete();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeComposerAutocomplete();
+      return;
+    }
+  }
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    $('#composer').requestSubmit();
+  }
+}
+
+async function resumeActiveThread() {
+  if (!state.active) return null;
+  const threadId = state.active.id, generation = activeThreadSyncGeneration;
+  const resumed = await rpc('thread/resume', {threadId, excludeTurns: true});
+  if (generation !== activeThreadSyncGeneration || threadId !== state.active?.id) return null;
+  state.active = {...state.active, ...resumed.thread, turns: state.active.turns};
+  renderHeader();
+  return resumed;
+}
+const attachmentButton = document.querySelector('[data-composer-control="add"]');
+const attachmentInput = $('#composerFileInput');
+let attachmentUploadQueue = Promise.resolve();
+let pendingAttachmentUploads = 0;
+let composerDraftId = 0;
+let activeUploadController = null;
+
+function beginComposerDraft() {
+  composerDraftId++;
+  activeUploadController?.abort();
+}
+
+function syncAttachmentUploadControls() {
+  const uploading = pendingAttachmentUploads > 0;
+  attachmentButton.disabled = uploading;
+  if (uploading) {
+    if (attachmentButton.getAttribute('aria-busy') !== 'true') beginPending(attachmentButton)
+  } else endPending(attachmentButton);
+  attachmentButton.setAttribute('aria-label', uploading ? '正在上传附件…' : '附加文件');
+  const stopAvailable = Boolean(activeTurnId()) && !$('#prompt').value.trim();
+  $('#sendButton').disabled = uploading && !stopAvailable;
+}
+
+attachmentButton.onclick = () => attachmentInput.click();
+attachmentInput.onchange = () => {
+  const files = [...attachmentInput.files];
+  attachmentInput.value = '';
+  queueAttachmentUploads(files);
+};
+$('#prompt').addEventListener('paste', event => {
+  const clipboard = event.clipboardData;
+  if (!clipboard) return;
+  const isImage = file => file?.type.startsWith('image/');
+  const images = [...clipboard.files].filter(isImage);
+  const files = images.length ? images : [...clipboard.items]
+  .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+  .map(item => item.getAsFile()).filter(isImage);
+  if (!files.length) return;
+  if (!clipboard.getData('text/plain')) event.preventDefault();
+  queueAttachmentUploads(files.map(file => {
+    if (file.name) return file;
+    const extension = file.type.split('/')[1].split('+')[0].replace(/[^a-z0-9]/gi, '');
+    return new File([file], `clipboard-image.${extension || 'png'}`, { type: file.type });
+  }));
+});
+
+function queueAttachmentUploads(files) {
+  if (!files.length) return;
+  const draftId = composerDraftId;
+  const draftIsCurrent = () => composerDraftId === draftId;
+  pendingAttachmentUploads++;
+  syncAttachmentUploadControls();
+  attachmentUploadQueue = attachmentUploadQueue.then(async () => {
+    const controller = new AbortController();
+    activeUploadController = controller;
+    try {
+      await uploadAttachmentFiles(files, draftIsCurrent, controller.signal);
+    }
+    finally {
+      if (activeUploadController === controller) activeUploadController = null;
+    }
+  }).finally(() => {
+    pendingAttachmentUploads--;
+    syncAttachmentUploadControls();
+  });
+}
+
+async function uploadAttachmentFiles(files, draftIsCurrent, signal) {
+  const prompt = $('#prompt');
+  for (const file of files) {
+    if (!draftIsCurrent()) break;
+    try {
+      const response = await fetch(`/api/files/upload?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+        signal,
+      });
+      const result = await response.json().catch (() => null);
+      if (!response.ok || !result?.path) {
+        const message = response.status === 404
+        ? '当前服务不支持上传，请重启 Codex WebUI 后刷新页面。'
+        : `上传失败（HTTP ${response.status}）`;
+        throw new Error(result?.error || message);
+      }
+      if (!draftIsCurrent()) break;
+      prompt.value += `${prompt.value ? '\n' : ''}附件路径：${JSON.stringify(result.path)}`;
+      resizePrompt();
+    } catch (error) {
+      if (error?.name === 'AbortError' || !draftIsCurrent()) break;
+      toast(`${file.name}: ${error.message}`);
+    }
+  }
+}
+
+function turnOptions(cwd) {
+  const model = state.selectedModel;
+  const effort = $('#effortSelect').value || null;
+  if (!model) throw new Error('请等待模型加载完成');
+  return {
+    ...permissionTurnPolicy(cwd),
+    collaborationMode: {
+      mode: state.planMode ? 'plan' : 'default',
+      settings: { model, reasoning_effort: effort, developer_instructions: null }
+    }
+  };
+}
+
+async function compactThread() {
+  const threadId = state.active?.id;
+  const reason = compactBlockReason();
+  if (reason) return toast(reason);
+  try {
+    if (state.active.canAcceptDirectInput !== true) await resumeActiveThread();
+    if (state.active?.id !== threadId) return;
+    await rpc('thread/compact/start', {threadId});
+    toast('已开始压缩上下文');
+    scheduleActiveThreadSync(0);
+  } catch (error) {
+    toast(error.message, 5200)
+  }
+}
+
+function submitPrompt(event) {
+  event.preventDefault();
+  return sendDraft();
+}
+
+async function interrupt(threadId, turnId) {
+  try {
+    await rpc('turn/interrupt', {threadId, turnId});
+  } catch (error) {
+    if (state.active?.id !== threadId) return;
+    if (bridgeErrorCode(error) === NO_ACTIVE_TURN) {
+      if (activeTurnId() === turnId) setActiveTurnId('');
+      scheduleActiveThreadSync(0);
+    } else toast(threadInputErrorMessage(error), 5200);
+  }
+}
+
+async function startConversation(cwd) {
+  const projectless = state.projectless;
+  const draft = composerDraftId;
+  const result = await rpc('thread/start', {
+  cwd, model: state.selectedModel, ...permissionThreadPolicy(), sessionStartSource: 'startup'
+  });
+  if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
+  state.active = addStartedThread({...result.thread, projectless, canAcceptDirectInput: true});
+  rememberActiveThread(state.active.id);
+  renderContextUsage();
+  renderHeader();
+  renderThreads();
+  $('#conversation').replaceChildren();
+}
+
+let submitting = false;
+export async function sendDraft({insert = false, attachments = [], replay = false} = {}) {
+  if (submitting) return;
+  const field = $('#prompt');
+  const turnId = activeTurnId();
+  const origin = state.active?.id;
+  let text = field.value.trim();
+  if (!text) {
+    if (turnId && origin && !insert) await interrupt(origin, turnId);
+    return;
+  }
+  if (pendingAttachmentUploads) return;
+  closeComposerAutocomplete();
+  closePermissionMenu();
+  const command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
+  if (command) {
+    const id = command[1].toLowerCase();
+    if (id === 'plan' && command[2]) {
+      setPlanMode(true);
+      text = command[2];
+    } else if (directCommands.has(id) || slashCommandCatalog.some(item => item.id === id)) {
+      if (command[2]) return toast('该命令不接受额外内容');
+      if (id === 'compact') {
+        const reason = compactBlockReason();
+        if (reason) return toast(reason);
+      }
+      field.value = '';
+      resizePrompt();
+      runCommand(id);
+      return;
+    }
+  }
+  if (insert && (!turnId || state.planMode)) return toast('计划消息需要单独执行');
+  if (!state.selectedModel) return toast('请等待模型加载完成');
+  if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
+  const draft = composerDraftId;
+  const raw = field.value;
+  const input = [{type: 'text', text}, ...attachments];
+  const cwd = currentComposerCwd() || state.config.home;
+  const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
+  const queue = Boolean(turnId || currentQueue()?.items.length);
+  let optimisticId;
+  submitting = true;
+  try {
+    if (!origin) {
+      resetActiveThreadSync();
+      await startConversation(cwd);
+    } else if (state.active.canAcceptDirectInput !== true) {
+      await resumeActiveThread();
+    }
+    if (composerDraftId !== draft || (origin && origin !== state.active?.id)) return;
+    const threadId = state.active.id;
+    const turn = {threadId, input, ...settings};
+    if (insert) {
+      await rpc('turn/steer', {threadId, expectedTurnId: turnId, input, cwd});
+    } else if (queue) {
+      await rpc('host/queue', {threadId, action: 'add', expectedTurnId: turnId, turn});
+    } else {
+      state.readingHistory = false;
+      optimisticId = 'local-' + Date.now();
+      upsertItem({id: optimisticId, type: 'userMessage', content: input}, 'optimistic');
+      const result = await rpc('turn/start', turn);
+      if (state.active?.id === threadId && !activeTurnId() && result.turn?.status === 'inProgress') {
+        setActiveTurnId(result.turn.id);
+      }
+    }
+    if (composerDraftId !== draft) return;
+    if (field.value === raw) {
+      field.value = '';
+      state.composerMentions = [];
+      renderContextTray();
+      resizePrompt();
+    }
+  } catch (error) {
+    if (optimisticId) {
+      state.items.get(optimisticId)?.remove();
+      state.items.delete(optimisticId);
+    }
+    toast(threadInputErrorMessage(error), 5200);
+    scheduleActiveThreadSync(0);
+  } finally {
+    submitting = false
+  }
+}
+
+$('#insertNow').onclick = () => sendDraft({insert: true});
+
+export {
+  currentComposerCwd,
+  beginComposerDraft,
+  closeComposerAutocomplete,
+  handlePromptInput,
+  handlePromptKeydown,
+  renderContextTray,
+  setPlanMode,
+  submitPrompt,
+  syncAttachmentUploadControls
+};

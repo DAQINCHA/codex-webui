@@ -1,0 +1,217 @@
+import { renderQueue } from "./queue.js";
+import { codexIcon } from "../codex-icons.js";
+import { rpc } from "./bridge.js";
+import { syncAttachmentUploadControls } from "./composer.js";
+import { $, scrollBottom, state } from "./context.js";
+import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
+import { currentSidebarProjectKey, renderThreads } from "./threads.js";
+import { ensureTurnTimeline, renderTurn } from "./timeline.js";
+
+const ACTIVE_THREAD_SYNC_ACTIVE_MS = 10_000, ACTIVE_THREAD_SYNC_IDLE_MS = 30_000, THREAD_LIST_POLL_MS = 30_000;
+let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSyncPromise = null, activeThreadSyncPromiseGeneration = -1, activeThreadSyncSignature = '', threadListTimer = null, threadListInFlight = false;
+
+function threadSummarySignature(threads) {
+  return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, thread.recencyAt, thread.name, thread.status, thread.cwd, thread.sidebarProject]))
+}
+
+function applyThreadSummaries(threads) {
+  const previousKey = currentSidebarProjectKey();
+  const nextSignature = threadSummarySignature(threads), changed = nextSignature !== state.threadListSignature;
+  state.threadListSignature = nextSignature;
+  state.threads = threads;
+  const summary = state.active && threads.find(thread => thread.id === state.active.id);
+  if (summary) {
+    const {turns, status:previousStatus} = state.active;
+    state.active = {...state.active, ...summary, sidebarProject: summary.sidebarProject, turns};
+    if (previousStatus?.type === 'notLoaded') void subscribeToLoadedThread(summary);
+    if (summary.status?.type === 'active' && !activeTurnId()) scheduleActiveThreadSync(0);
+  }
+  if (changed || previousKey !== currentSidebarProjectKey()) renderThreads();
+}
+
+function scheduleThreadListRefresh(delay = THREAD_LIST_POLL_MS) {
+  clearTimeout(threadListTimer);
+  if (!document.hidden && state.connected) threadListTimer = setTimeout(refreshThreadList, delay)
+}
+
+async function refreshThreadList() {
+  if (threadListInFlight) {
+    scheduleThreadListRefresh(1000);
+    return
+  }
+  threadListInFlight = true;
+  try {
+    const result = await rpc('thread/list', {limit: 50, sortKey: 'recency_at', sortDirection: 'desc'});
+    applyThreadSummaries(result.data || [])
+  } catch {} finally {
+    threadListInFlight = false;
+    scheduleThreadListRefresh()
+  }
+}
+
+function refreshThreadsSoon() {
+  scheduleThreadListRefresh(600)
+}
+
+function resetActiveThreadSync() {
+  finishConversationRead();
+  activeThreadSyncGeneration++;
+  clearTimeout(activeThreadSyncTimer);
+  activeThreadSyncTimer = null;
+  activeThreadSyncSignature = ''
+}
+
+function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS) {
+  clearTimeout(activeThreadSyncTimer);
+  if (!state.active) return;
+  if (!document.hidden && state.connected) activeThreadSyncTimer = setTimeout(syncActiveThread, delay)
+}
+
+async function latestThreadTurn(threadId) {
+  try {
+    const live = await rpc('host/thread/live', {threadId});
+    if (live?.active && live.turn) return live.turn
+  } catch {}
+  try {
+    const result = await rpc('thread/turns/list', {threadId, limit: 1, sortDirection: 'desc', itemsView: 'full'});
+    return result.data?.[0] || null
+  } catch {
+    const result = await rpc('thread/read', {threadId, includeTurns: true});
+    return result.thread?.turns?.at(-1) || null
+  }
+}
+
+function activeTurnId() {
+  return $('#sendButton')?.dataset.turnId || ''
+}
+
+function syncComposerSubmitState() {
+  renderQueue();
+  const button = $('#sendButton');
+  if (!button) return;
+  const mode = activeTurnId() ? ($('#prompt').value.trim() ? 'queue' : 'stop') : 'send', label = mode === 'stop' ? '停止' : mode === 'queue' ? '加入队列' : '发送消息';
+  button.dataset.submitMode = mode;
+  button.classList.toggle('stop', mode === 'stop');
+  button.classList.toggle('steer', mode === 'queue');
+  button.innerHTML = codexIcon(mode === 'stop' ? 'square' : 'arrowUp');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  syncAttachmentUploadControls()
+}
+
+function syncTurnWorkingIndicator() {
+  const root = $('#conversation'), current = root.querySelector('.turn-working');
+  const turnId = state.connected ? activeTurnId() : '';
+  const previousTurn = current?.closest('[data-turn-id]');
+  if (current && previousTurn?.dataset.turnId === turnId) return;
+  current?.remove();
+  if (previousTurn && !previousTurn.querySelector('.turn-event-stream > *, .turn-final-slot > *')) previousTurn.remove();
+  if (!turnId) return;
+  const turn = ensureTurnTimeline(turnId, root);
+  const indicator = document.createElement('div');
+  indicator.className = 'turn-working';
+  indicator.setAttribute('role', 'status');
+  indicator.innerHTML = '<span class="turn-working-spinner" aria-hidden="true"></span><span>正在处理</span>';
+  turn.append(indicator);
+}
+
+function setActiveTurnId(turnId = '') {
+  const button = $('#sendButton');
+  if (!button) return;
+  button.dataset.turnId = turnId || '';
+  syncComposerSubmitState();
+  syncTurnWorkingIndicator()
+}
+
+function syncTurnRuntime(turn) {
+  const active = turn?.status === 'inProgress';
+  if (active) setActiveTurnId(turn.id); else if (activeTurnId() === turn?.id) setActiveTurnId('')
+}
+
+function syncTurnSnapshot(turn, threadId = state.active?.id) {
+  if (!turn || !threadId || threadId !== state.active?.id) return false;
+  const root = $('#conversation'), nearBottom = nearConversationBottom(root), turns = state.active.turns || [], index = turns.at(-1)?.id === turn.id ? turns.length-1 : turns.findIndex(existing => existing.id === turn.id);
+  if (index < 0) turns.push(turn); else turns[index] = turn;
+  state.active.turns = turns;
+  root.querySelectorAll('.conversation-loading').forEach(node => node.remove());
+  renderTurn(turn, root);
+  syncTurnRuntime(turn);
+  if (nearBottom) {
+    state.readingHistory = false;
+    scrollBottom()
+  }
+  return true
+}
+
+function syncActiveThread() {
+  if (activeThreadSyncPromise) {
+    if (activeThreadSyncPromiseGeneration === activeThreadSyncGeneration) return activeThreadSyncPromise;
+    return activeThreadSyncPromise.then(() => syncActiveThread())
+  }
+  activeThreadSyncPromiseGeneration = activeThreadSyncGeneration;
+  activeThreadSyncPromise = runActiveThreadSync().finally(() => {
+    activeThreadSyncPromise = null
+  });
+  return activeThreadSyncPromise
+}
+
+async function runActiveThreadSync() {
+  if (!state.active) {
+    scheduleActiveThreadSync();
+    return
+  }
+  const generation = activeThreadSyncGeneration, threadId = state.active.id;
+  let nextDelay = ACTIVE_THREAD_SYNC_IDLE_MS;
+  try {
+    const turn = await latestThreadTurn(threadId);
+    if (generation !== activeThreadSyncGeneration || threadId !== state.active?.id) return;
+    if (turn) {
+      const signature = JSON.stringify(turn);
+      nextDelay = turn.status === 'inProgress' ? ACTIVE_THREAD_SYNC_ACTIVE_MS : ACTIVE_THREAD_SYNC_IDLE_MS;
+      if (signature !== activeThreadSyncSignature) {
+        activeThreadSyncSignature = signature;
+        syncTurnSnapshot(turn, threadId)
+      }
+    }
+  } catch {} finally {
+    if (generation === activeThreadSyncGeneration && threadId === state.active?.id) scheduleActiveThreadSync(nextDelay)
+  }
+}
+
+function resizePrompt() {
+  const e = $('#prompt');
+  e.style.height = 'auto';
+  e.style.height = Math.min(190, e.scrollHeight)+'px';
+  syncComposerSubmitState()
+}
+
+function scrollOpenedThreadToBottom() {
+  const root = $('#conversation'), generation = activeThreadSyncGeneration, apply = () => {
+    if (generation === activeThreadSyncGeneration) root.scrollTop = root.scrollHeight
+  };
+  requestAnimationFrame(() => {
+    apply();
+    requestAnimationFrame(apply)
+  })
+}
+
+export {
+  resizePrompt,
+  scrollOpenedThreadToBottom,
+  activeThreadSyncGeneration,
+  activeThreadSyncTimer,
+  activeTurnId,
+  applyThreadSummaries,
+  refreshThreadList,
+  refreshThreadsSoon,
+  resetActiveThreadSync,
+  scheduleActiveThreadSync,
+  scheduleThreadListRefresh,
+  setActiveTurnId,
+  syncActiveThread,
+  syncComposerSubmitState,
+  syncTurnRuntime,
+  syncTurnSnapshot,
+  syncTurnWorkingIndicator,
+  threadListTimer
+};

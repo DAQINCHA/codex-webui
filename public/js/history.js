@@ -1,0 +1,343 @@
+import {
+  activeThreadSyncGeneration,
+  resetActiveThreadSync,
+  scheduleActiveThreadSync,
+  scrollOpenedThreadToBottom,
+  setActiveTurnId,
+  syncTurnRuntime
+} from "./sync.js";
+import { DEFAULT_TURN_PAGE_SIZE, createLatestRequestGate } from "../ui-core.js";
+import { beginPending, endPending, revealScene } from "../ui-motion.js";
+import { $, state, toast } from "./context.js";
+import { pendingApprovals, rpc } from "./bridge.js";
+import { beginComposerDraft, closeComposerAutocomplete, renderContextTray } from "./composer.js";
+import { onServerRequest } from "./events.js";
+import { renderContextUsage } from "./models.js";
+import { setMobileSidebarOpen } from "./panels.js";
+import { renderChanges, resetReviewState } from "./review.js";
+import {
+  clearConversationRuntime,
+  rememberActiveThread,
+  renderHeader,
+  renderThreads,
+  showEmpty,
+  withSidebarProject
+} from "./threads.js";
+import { renderSideTasks, renderTurn } from "./timeline.js";
+
+const threadNavigationRequestGate = createLatestRequestGate();
+const pendingThreadSubscriptions = new Set();
+
+async function subscribeToLoadedThread(thread) {
+  if (!thread?.id || !['idle', 'active'].includes(thread.status?.type)
+  || pendingThreadSubscriptions.has(thread.id)) return;
+  pendingThreadSubscriptions.add(thread.id);
+  try {
+    // Subscribe to the existing server-side thread so pending desktop
+    // approval requests reach the browser without starting a second writer.
+    await rpc('thread/resume', {threadId: thread.id, excludeTurns: true});
+  } catch (error) {
+    console.warn('无法接收当前会话的更新', error.message);
+  } finally {
+    pendingThreadSubscriptions.delete(thread.id);
+  }
+}
+
+function conversationNotice(message, kind) {
+  const node = document.createElement('div');
+  node.className = 'list-state conversation-loading conversation-notice';
+  node.dataset.notice = kind;
+  node.setAttribute('role', 'status');
+  const label = document.createElement('span');
+  label.textContent = message;
+  if (kind === 'pending') {
+    const shape = document.createElement('span');
+    shape.className = 'conversation-skeleton';
+    shape.setAttribute('aria-hidden', 'true');
+    shape.innerHTML = '<i></i><i></i><i></i>';
+    node.append(shape);
+  }
+  node.append(label);
+  return node;
+}
+
+function finishConversationRead() {
+  const root = $('#conversation');
+  endPending(root);
+  root.querySelector(':scope > [data-notice=pending]')?.remove();
+  $('#threadReadHint').hidden = true;
+}
+
+function prepareThread(summary) {
+  beginComposerDraft();
+  setActiveTurnId('');
+  state.active = summary;
+  state.composerMentions = [];
+  state.turnWindow = null;
+  clearConversationRuntime();
+  state.changes.clear();
+  resetReviewState();
+  closeComposerAutocomplete();
+  renderContextTray();
+  renderContextUsage();
+  $('#conversation').replaceChildren();
+}
+
+function paintReadHistory(thread, root) {
+  // When a live update beats the snapshot, keep its DOM, latest text and approvals.
+  // Fill missing history, then put historical turns before newer, live-only turns.
+  const alreadyLive = root.querySelector('.turn') ? new Set(state.items.keys()) : null;
+  for (const turn of thread.turns || []) renderTurn(turn, root, alreadyLive);
+  if (alreadyLive) {
+    const order = new Map((thread.turns || []).map((turn, index) => [turn.id, index]));
+    const rank = node => order.get(node.dataset.userTurnId || node.dataset.turnId) ?? Infinity;
+    const nodes = [...root.children], sorted = [...nodes].sort((a, b) => rank(a)-rank(b));
+    let cursor = root.firstElementChild;
+    for (const node of sorted) {
+      if (node === cursor) cursor = cursor.nextElementSibling; else root.insertBefore(node, cursor)
+    }
+  }
+  if (!root.children.length) root.append(conversationNotice('暂无对话记录，发送消息即可继续。', 'empty'));
+  if (!alreadyLive) syncTurnRuntime(thread.turns?.at(-1));
+}
+
+async function historyPage(threadId, cursor = null) {
+  const page = await rpc('thread/turns/list', {
+  threadId, cursor, limit: DEFAULT_TURN_PAGE_SIZE, sortDirection: 'desc', itemsView: 'full'
+  });
+  if (!Array.isArray(page.data) || (page.nextCursor && page.nextCursor === cursor)) {
+    throw new Error('会话数据格式错误');
+  }
+  return { turns: page.data.slice().reverse(), nextCursor: page.nextCursor };
+}
+
+async function readOpeningPage(threadId) {
+  const [metadata, page] = await Promise.all([
+  rpc('thread/read', {threadId, includeTurns: false}),
+  historyPage(threadId).catch (() => null)
+  ]);
+  if (!page?.turns.length && metadata.thread.turns?.length) return metadata;
+  if (!page) return rpc('thread/read', {threadId, includeTurns: true});
+  return {thread: {...metadata.thread, turns: page.turns}, nextCursor: page.nextCursor};
+}
+
+function addHistoryControl(threadId, cursor) {
+  if (!cursor) return;
+  const button = document.createElement('button');
+  button.className = 'load-older';
+  button.type = 'button';
+  const history = {threadId, cursor, button, controls: [button], retryRequired: false};
+  state.turnWindow = history;
+  $('#conversation').prepend(button);
+  for (const target of ['#changeList', '#sideTaskList', '#summarySideTasks']) {
+    const notice = document.createElement('div');
+    notice.className = 'history-scope';
+    notice.innerHTML = '<span>仅显示已加载消息中的结果。</span><button type="button"></button>';
+    history.controls.push(notice.querySelector('button'));
+    $(target).before(notice);
+  }
+  for (const control of history.controls) control.onclick = () => loadOlderTurns(history);
+  setHistoryLoading(history, false);
+}
+
+function setHistoryLoading(history, loading) {
+  for (const control of history.controls) {
+    control.disabled = loading;
+    control.textContent = loading ? '正在加载更早的消息…' : '加载更早的消息';
+  }
+}
+
+function clearHistoryControls() {
+  document.querySelectorAll('.history-scope').forEach(node => node.remove());
+}
+
+let historyAnchor = null;
+
+function stopHistoryAnchor() {
+  historyAnchor?.observer.disconnect();
+  historyAnchor = null;
+}
+
+function preserveHistoryAnchor(root, anchor, images) {
+  if (historyAnchor && root.scrollTop === historyAnchor.scrollTop) {
+    for (const image of images) historyAnchor.observer.observe(image);
+    return historyAnchor.restore;
+  }
+  stopHistoryAnchor();
+  if (!anchor) return;
+  const offset = () => anchor.getBoundingClientRect().top - root.getBoundingClientRect().top;
+  const top = offset();
+  const restore = () => {
+    root.scrollTop += offset() - top;
+    if (historyAnchor) historyAnchor.scrollTop = root.scrollTop;
+  };
+  if (images.length) {
+    const observer = new ResizeObserver(() => {
+      if (historyAnchor?.observer === observer && root.scrollTop === historyAnchor.scrollTop) restore();
+    });
+    historyAnchor = {observer, restore, scrollTop: root.scrollTop};
+    for (const image of images) observer.observe(image);
+  }
+  return restore;
+}
+
+function prependHistory(turns, history, nextCursor) {
+  const {button} = history;
+  const root = $('#conversation'), anchor = button.nextElementSibling;
+  const staging = document.createElement('div');
+  staging.hidden = true;
+  root.prepend(staging);
+  const review = state.activeReview, newerReviews = state.turnDiffs;
+  state.turnDiffs = new Map();
+  const changes = new Map(state.changes), newerTasks = state.sideTasks;
+  state.sideTasks = new Map();
+  try {
+    for (const turn of turns) renderTurn(turn, staging);
+    const restore = preserveHistoryAnchor(root, anchor, staging.querySelectorAll('img'));
+    button.after(...staging.childNodes);
+    state.active.turns.unshift(...turns);
+    history.cursor = nextCursor;
+    if (!nextCursor) {
+      button.remove();
+      clearHistoryControls();
+      state.turnWindow = null;
+    }
+    restore?.();
+  } finally {
+    staging.remove();
+    for (const [path, change] of changes) state.changes.set(path, change);
+    for (const [id, newer] of newerTasks) {
+      const task = state.sideTasks.get(id);
+      if (!task) state.sideTasks.set(id, newer);
+      else {
+        for (const [key, value] of Object.entries(newer)) {
+          if (value !== '' && value != null) task[key] = value;
+        }
+      }
+    }
+    if (newerTasks.size) renderSideTasks();
+    for (const [id, diff] of newerReviews) state.turnDiffs.set(id, diff);
+    if (review) state.activeReview = review;
+    renderChanges();
+  }
+}
+
+async function loadOlderTurns(history) {
+  const {threadId, cursor, button} = history;
+  const current = () => state.turnWindow === history && threadId === state.active?.id;
+  if (button.disabled || !current()) return;
+  setHistoryLoading(history, true);
+  try {
+    const page = await historyPage(threadId, cursor);
+    if (!current()) return;
+    const known = new Set(state.active.turns.map(turn => turn.id));
+    const older = page.turns.filter(turn => !known.has(turn.id) && !state.turns.has(turn.id));
+    prependHistory(older, history, page.nextCursor);
+    history.retryRequired = false;
+  } catch (error) {
+    if (!current()) return;
+    history.retryRequired = true;
+    toast('加载更早的消息失败，请重试');
+  } finally {
+    setHistoryLoading(history, false);
+  }
+}
+
+function nearConversationBottom(root) {
+  return root.scrollHeight - root.scrollTop - root.clientHeight < 80;
+}
+
+function resumeFollowingBeforeUpdate() {
+  if (state.readingHistory && nearConversationBottom($('#conversation'))) state.readingHistory = false;
+}
+
+$('#conversation').addEventListener('scroll', event => {
+  const root = event.currentTarget, top = root.scrollTop;
+  if (historyAnchor && top !== historyAnchor.scrollTop) stopHistoryAnchor();
+  if (nearConversationBottom(root)) state.readingHistory = false;
+  else if (top < state.historyScrollTop) state.readingHistory = true;
+  const history = state.turnWindow;
+  if (top < state.historyScrollTop && top < 240 && history && !history.retryRequired) void loadOlderTurns(history);
+  state.historyScrollTop = top;
+}, {passive: true});
+
+async function openThread(id, fallbackSummary = null) {
+  finishConversationRead();
+  const navigationRequest = threadNavigationRequestGate.next();
+  setMobileSidebarOpen(false);
+  const listedSummary = state.threads.find(x => x.id === id), summary = listedSummary || fallbackSummary;
+  const deferred = Boolean(fallbackSummary && !listedSummary), provisional = Boolean(!deferred && summary);
+  const root = $('#conversation');
+  if (!deferred) {
+    resetActiveThreadSync();
+    rememberActiveThread(id);
+    if (provisional) {
+      prepareThread(summary);
+      renderHeader();
+      renderThreads()
+    }
+    else {
+      beginComposerDraft();
+      setActiveTurnId('')
+    }
+  }
+  const generation = activeThreadSyncGeneration;
+  const isCurrent = () => generation === activeThreadSyncGeneration && threadNavigationRequestGate.isCurrent(navigationRequest);
+  beginPending(root, () => {
+    // This timer may add a hint, never erase live messages, optimistic input or approvals.
+    if (!provisional || root.childElementCount) {
+      $('#threadReadHint').hidden = false;
+      return
+    }
+    root.append(conversationNotice('正在加载对话…', 'pending'));
+  });
+  try {
+    const result = await readOpeningPage(id);
+    if (!isCurrent()) return false;
+    const latest = state.threads.find(item => item.id === id);
+    const thread = withSidebarProject({...(latest ?? summary), ...result.thread});
+    if (latest && latest !== listedSummary) {
+      thread.sidebarProject = latest.sidebarProject;
+      thread.projectId = latest.projectId;
+    }
+    resetActiveThreadSync();
+    if (!provisional) prepareThread(thread);
+    state.active = thread;
+    rememberActiveThread(thread.id);
+    renderHeader();
+    renderThreads();
+    paintReadHistory(thread, root);
+    for (const request of pendingApprovals.values()) onServerRequest(request);
+    addHistoryControl(id, result.nextCursor);
+    revealScene(root);
+    scrollOpenedThreadToBottom();
+    scheduleActiveThreadSync(0);
+    void subscribeToLoadedThread(thread);
+    return true;
+  } catch (e) {
+    if (!isCurrent()) return false;
+    if (deferred) {
+      toast(e?.message || '无法加载子任务');
+      return false
+    }
+    if (!summary || state.active?.id !== id) {
+      if (!state.active) showEmpty();
+      return false
+    }
+    if (root.querySelector('.turn')) toast('无法加载历史记录。可以发送消息重新开始。');
+    else root.replaceChildren(conversationNotice('无法加载历史记录。可以发送消息重新开始。', 'error'));
+    return false;
+  } finally {
+    if (isCurrent()) finishConversationRead();
+  }
+}
+
+export {
+  clearHistoryControls,
+  finishConversationRead,
+  nearConversationBottom,
+  openThread,
+  resumeFollowingBeforeUpdate,
+  stopHistoryAnchor,
+  subscribeToLoadedThread
+};

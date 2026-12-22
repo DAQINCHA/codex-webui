@@ -8,27 +8,11 @@
   "homepage": "https://github.com/lezi-fun/codex-webui#readme",
   "type": "module",
   "scripts": {
-    "start": "bun run server.ts",
-    "dev": "bun run dev.ts",
-    "build": "bun build public/app.js --target=browser --outfile=public/app.bundle.js && bun build server.ts --target=bun --outfile=dist/server.js",
-    "check": "bun build server.ts --target=bun --outfile=/tmp/codex-webui-server-check.js && bun build dev.ts --target=bun --outfile=/tmp/codex-webui-dev-check.js && bun build public/app.js --target=browser --outfile=/tmp/codex-webui-app-check.js",
-    "test": "bun run test:unit && node --test \"test/*.test.js\"",
-    "test:unit": "bun test tests/i18n.test.ts tests/terminal-service.test.ts",
-    "test:integration": "bun test tests/app-server.integration.test.ts",
-    "test:e2e": "bun tests/malformed-url.e2e.mjs && bun tests/account-api.e2e.mjs && bun tests/review-api-e2e.mjs"
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "check": "for file in server.js lib/*.js public/*.js public/js/*.js test/*.js test/*.mjs; do node --check \"$file\" || exit 1; done"
   },
-  "dependencies": {
-    "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0",
-    "dompurify": "^3.3.1",
-    "jsdom": "^26.1.0",
-    "katex": "^0.16.22",
-    "lottie-web": "5.13.0",
-    "marked": "^16.4.2",
-    "node-pty": "^1.1.0",
-    "ws": "^8.18.3"
-  },
-  "devDependencies": {
-    "@types/ws": "^8.18.1"
+  "engines": {
+    "node": ">=24"
   }
 }

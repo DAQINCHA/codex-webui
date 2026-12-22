@@ -1,6 +1,10 @@
+// Requires a local Codex CLI. Starts a loopback-only service.
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createConnection, createServer } from 'node:net';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = new URL('..', import.meta.url);
 
 async function freePort() {
   return await new Promise((resolve, reject) => {
@@ -18,7 +22,7 @@ async function waitFor(check, timeout = 20_000) {
   const started = Date.now();
   while (Date.now() - started < timeout) {
     try { if (await check()) return; } catch {}
-    await Bun.sleep(50);
+    await sleep(50);
   }
   throw new Error('Timed out waiting for temporary server');
 }
@@ -37,11 +41,10 @@ function rawRequest(port, request) {
 }
 
 const port = await freePort();
-const server = Bun.spawn(['bun', 'run', 'server.ts'], {
+const server = spawn(process.execPath, ['server.js'], {
   cwd: root,
   env: { ...process.env, HOST: '127.0.0.1', PORT: String(port) },
-  stdout: 'pipe',
-  stderr: 'pipe',
+  stdio: 'ignore',
 });
 
 try {
@@ -54,6 +57,9 @@ try {
   console.log(JSON.stringify(result, null, 2));
   if (!/^HTTP\/1\.1 400\b/.test(result.statusLine) || !/^application\/json; charset=utf-8$/i.test(result.contentType || '') || !result.noStore || !result.nosniff || result.body !== '{"error":"Invalid request URL"}' || result.health !== 200 || result.exitCode !== null) process.exitCode = 1;
 } finally {
-  server.kill();
-  await server.exited;
+  if (server.exitCode === null && server.signalCode === null) {
+    const exited = once(server, 'exit');
+    server.kill();
+    await exited;
+  }
 }

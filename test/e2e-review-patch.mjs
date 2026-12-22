@@ -1,3 +1,4 @@
+// Requires a running WebUI on localhost.
 const base='http://127.0.0.1:8899';
 
 const injected=await fetch(`${base}/api/review/patch`,{

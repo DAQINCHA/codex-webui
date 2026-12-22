@@ -1,17 +1,19 @@
+import { createUsageReader } from "./lib/usage.js";
+import { gzipSync } from "node:zlib";
+import { createTaskQueue } from "./lib/task-queue.js";
+import { createLibrary } from "./lib/library.js";
 import { createHash } from "node:crypto";
-import { statSync, createReadStream, existsSync, readFileSync } from "node:fs";
+import { statSync, createReadStream, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { join, relative, resolve, extname, basename } from "node:path";
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { networkInterfaces, tmpdir } from "node:os";
-import { WebSocketServer, WebSocket } from "ws";
-import { defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./lib/folder-service.js";
+import { join, relative, resolve, extname, basename, sep } from "node:path";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { inside, privatePath, defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./lib/folder-service.js";
 import { applyReviewPatch } from "./lib/review-service.js";
 import { ReviewDiffStore, parseReviewPatchRequest } from "./lib/review-state.js";
 import { unifiedDiffFromFileChanges } from "./public/codex-surfaces.js";
 import { rpcErrorPayload } from "./public/bridge-errors.js";
-import { createTerminalSession, normalizeTerminalResize, resolveTerminalCwd } from "./terminal-service.js";
 import { readWorkspaceContext } from "./lib/workspace-context.js";
 import { searchWorkspaceFiles } from "./lib/file-search.js";
 import { resolveLocalFile } from "./lib/file-service.js";
@@ -24,6 +26,7 @@ import {
   isAllowedBrowserRpcMethod,
   isAuthorizedHttpRequest,
   isRequestAuthorized,
+  networkListeners,
   passwordSessionCookie,
   resolvePublicAsset,
   resolveSafeRegularFile,
@@ -40,17 +43,29 @@ import {
   toPublicAccountIdentity,
 } from "./lib/profile-service.js";
 
+const appRoot = import.meta.dirname;
+const dataDir = resolve(process.env.CODEX_WEBUI_DATA_DIR || join(appRoot, "data"));
+const uploadsDir = join(dataDir, "uploads");
+const publicDir = resolve(appRoot, "public");
 const host = process.env.HOST || "127.0.0.1";
+const listeners = networkListeners(process.env.CODEX_WEBUI_LISTEN, host);
+const setupHost = process.env.CODEX_WEBUI_SETUP_HOST;
+if (setupHost && !listeners.some(({address}) => address === setupHost)) {
+  throw new Error("CODEX_WEBUI_SETUP_HOST must be a listening address");
+}
 const port = Number(process.env.PORT || 8899);
 const accessToken = process.env.CODEX_WEBUI_ACCESS_TOKEN || null;
 const environmentPassword = process.env.CODEX_WEBUI_PASSWORD || null;
-const managedPasswordPath = passwordStorePath();
+const managedPasswordPath = passwordStorePath(process.env, dataDir);
+for (const path of [dataDir, managedPasswordPath]) {
+  if (path === publicDir || path.startsWith(publicDir + sep)) {
+    throw new Error("WebUI data and credentials must be stored outside public/");
+  }
+}
 let managedPassword = environmentPassword || accessToken ? null : loadStoredPassword(managedPasswordPath);
 let authSecret = environmentPassword || accessToken || storedPasswordSessionSecret(managedPassword);
 let passwordSetupInProgress = false;
-const localhostOnly = host === "127.0.0.1" || host === "::1" || host === "localhost";
-const appRoot = existsSync(resolve(import.meta.dir, "public")) ? import.meta.dir : resolve(import.meta.dir, "..");
-const publicDir = resolve(appRoot, "public");
+const localhostOnly = listeners.every(({address}) => ["127.0.0.1", "::1", "localhost"].includes(address));
 const homeDir = process.env.HOME || process.cwd();
 const projectless = process.env.CODEX_WEBUI_PROJECTLESS === "true";
 const configuredReviewRoot = process.env.CODEX_WEBUI_REVIEW_ROOT || null;
@@ -60,26 +75,54 @@ if (projectless && !configuredReviewRoot) {
   throw new Error("CODEX_WEBUI_REVIEW_ROOT is required when CODEX_WEBUI_PROJECTLESS=true");
 }
 const defaultCwd = resolve(process.env.CODEX_WEBUI_CWD || (projectless ? homeDir : appRoot));
-const browseRoots = defaultBrowseRoots(homeDir);
-const imageRoots = [...new Set([...browseRoots, resolve(tmpdir()), resolve("/tmp")])];
-const fileRoots = [...new Set([...browseRoots, defaultCwd, resolve(tmpdir()), resolve("/tmp")])];
+const servicesDir = resolve(appRoot, "..");
+const suggested = basename(servicesDir) === "services"
+  ? [servicesDir, resolve(servicesDir, "../blender"), resolve(servicesDir, "../comfyui")]
+  : [];
+const extraRoots = process.env.CODEX_WEBUI_WORKSPACE_ROOTS?.split(":").filter(Boolean) ?? suggested;
+const candidates = [...defaultBrowseRoots(homeDir), defaultCwd, ...extraRoots.map(path => resolve(appRoot, path))];
+const browseRoots = [...new Set(candidates.filter(isDirectory))].filter((path, _, roots) =>
+  !roots.some(root => root !== path && inside(path, root)));
+
+function workspace(cwd) {
+  const path = resolveBrowsePath(cwd || defaultCwd, browseRoots, homeDir);
+  if (!isDirectory(path)) throw new Error("工作目录不可用");
+  return path;
+}
+
+function allowDownload(path) {
+  if (path === resolve(managedPasswordPath) ||
+      (!path.startsWith(uploadsDir + sep) && (privatePath(path) || path.startsWith(dataDir + sep)))) {
+    throw new Error("File unavailable");
+  }
+}
+const imageRoots = [...new Set([...browseRoots, uploadsDir, resolve(tmpdir()), resolve("/tmp")])];
+const fileRoots = [...new Set([...browseRoots, uploadsDir, defaultCwd, resolve(tmpdir()), resolve("/tmp")])];
 const reviewRoots = [resolve(configuredReviewRoot || defaultCwd)];
-const clients = new Set<WebSocket>();
-const sseClients = new Set<ServerResponse>();
-const terminalSessions = new Map<WebSocket, ReturnType<typeof createTerminalSession>>();
-const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+const sseClients = new Set();
+const approvals = new Map();
+const approvalMethods = new Set([
+  "item/commandExecution/requestApproval",
+  "item/fileChange/requestApproval",
+  "item/permissions/requestApproval",
+  "item/tool/requestUserInput",
+]);
+const pending = new Map();
 const reviewDiffs = new ReviewDiffStore();
 const sidebarProjects = createSidebarProjects(request);
+const tasks = createTaskQueue({request, broadcast, workspace, approvals});
+const library = createLibrary({dataDir, request, workspace, broadcast});
 const liveSessions = new LiveSessionStore();
-const threadPaths = new Map<string, string>();
-let codexSessionsRoot = resolve(homeDir, ".codex", "sessions");
+const threadPaths = new Map();
+let codexSessionsRoot = resolve(process.env.CODEX_HOME || join(homeDir, ".codex"), "sessions");
 let seq = 1;
-let codex: ChildProcessWithoutNullStreams | null = null;
+let codex = null;
 let stdoutBuffer = "";
 let connected = false;
 let shuttingDown = false;
-let restartTimer: ReturnType<typeof setTimeout> | null = null;
+let restartTimer = null;
 let httpClosed = false;
+const usageReader = createUsageReader(request, () => codexSessionsRoot);
 const accountLoader = createAccountIdentityLoader(async (refresh) => {
   const account = await request("account/read", { refreshToken: refresh });
   return resolveAccountIdentity(account);
@@ -87,7 +130,9 @@ const accountLoader = createAccountIdentityLoader(async (refresh) => {
 
 function startCodex() {
   if (shuttingDown) return;
-  if (codex && codex.exitCode === null) return;
+  if (codex) return;
+  if (restartTimer) clearTimeout(restartTimer);
+  restartTimer = null;
   const child = spawn("codex", ["app-server", "--stdio"], {
     cwd: defaultCwd,
     env: process.env,
@@ -107,15 +152,19 @@ function startCodex() {
       stdoutBuffer = stdoutBuffer.slice(pos + 1);
       if (!line) continue;
       try { handleCodex(JSON.parse(line)); }
-      catch (error) { console.error("[codex-webui] invalid app-server JSON:", line, error); }
+      catch (error) { console.error("[codex-webui] invalid app-server JSON"); }
     }
   });
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (data) => console.error("[codex app-server]", String(data).trimEnd()));
-  child.on("exit", (code, signal) => {
+  child.on("error", error => console.error("[codex-webui] Codex failed:", error.message));
+  child.stdin.on("error", error => { if (!shuttingDown) console.error("[codex-webui] Codex input:", error.message); });
+  child.on("close", (code, signal) => {
     connected = false;
     accountLoader.invalidate();
     reviewDiffs.clear();
+    approvals.clear();
+    tasks.disconnect();
     broadcast({ type: "bridge/status", status: "disconnected", code, signal });
     for (const item of pending.values()) item.reject(new Error("Codex app-server exited"));
     pending.clear();
@@ -129,7 +178,7 @@ function startCodex() {
   });
 }
 
-function terminateCodex(signal: NodeJS.Signals = "SIGTERM") {
+function terminateCodex(signal = "SIGTERM") {
   const child = codex;
   if (!child || child.exitCode !== null) return;
   if (process.platform !== "win32" && child.pid) {
@@ -143,16 +192,16 @@ function maybeFinishShutdown() {
   if (shuttingDown && httpClosed && !codex) process.exit(0);
 }
 
-function sendRaw(message: any) {
+function sendRaw(message) {
   if (shuttingDown) throw new Error("Codex WebUI is shutting down");
   startCodex();
-  codex!.stdin.write(JSON.stringify(message) + "\n");
+  codex.stdin.write(JSON.stringify(message) + "\n");
 }
 
-function request(method: string, params: any = {}) {
+function request(method, params = {}) {
   const id = seq++;
   sendRaw({ id, method, params });
-  return new Promise<any>((resolvePromise, reject) => {
+  return new Promise((resolvePromise, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error(`Codex request timed out: ${method}`));
@@ -176,7 +225,7 @@ async function initialize() {
   broadcast({ type: "bridge/status", status: "connected", info: result });
 }
 
-function handleCodex(message: any) {
+function handleCodex(message) {
   if (message.id !== undefined && ("result" in message || "error" in message)) {
     const item = pending.get(Number(message.id));
     if (item) {
@@ -187,23 +236,34 @@ function handleCodex(message: any) {
     }
   }
   if (message.id !== undefined && message.method) {
+    if (approvalMethods.has(message.method)) approvals.set(message.id, message);
     broadcast({ type: "codex/request", payload: message });
     return;
   }
   if (message.method) {
+    if (message.method === "serverRequest/resolved") approvals.delete(message.params?.requestId);
     if (message.method === "project/changed" || message.method === "thread/project/updated") sidebarProjects.invalidate();
-    if (message.method === "account/updated") accountLoader.invalidate();
+    if (message.method === "account/updated") {
+      accountLoader.invalidate();
+      usageReader.invalidate();
+      message.params = {};
+    }
+    if (message.method === "account/rateLimits/updated") {
+      usageReader.update(message.params?.rateLimits);
+      message.params = { rateLimits: { limitId: message.params?.rateLimits?.limitId } };
+    }
     if (message.method === "turn/diff/updated") reviewDiffs.record(message.params || {});
     if (message.method === "item/fileChange/patchUpdated") recordFileChangeDiff(message.params || {});
     if (message.method === "item/completed" && message.params?.item?.type === "fileChange") {
       recordFileChangeDiff({ ...message.params, changes: message.params.item.changes });
     }
+    tasks.notify(message.method, message.params);
     if (message.method === "turn/completed") notifyNtfyTurnCompleted(message.params || {});
     broadcast({ type: "codex/notification", payload: message });
   }
 }
 
-async function notifyNtfyTurnCompleted(params: any) {
+async function notifyNtfyTurnCompleted(params) {
   if (!ntfyTopic) return;
   const turnId = typeof params?.turn?.id === "string" ? params.turn.id : "";
   const threadId = typeof params?.threadId === "string" ? params.threadId : "";
@@ -220,31 +280,31 @@ async function notifyNtfyTurnCompleted(params: any) {
   }
 }
 
-function recordFileChangeDiff({ threadId, turnId, changes }: any) {
+function recordFileChangeDiff({ threadId, turnId, changes }) {
   const diff = unifiedDiffFromFileChanges(Array.isArray(changes) ? changes : []);
   if (diff) reviewDiffs.record({ threadId, turnId, diff });
 }
 
-function recordReviewDiffsFromRpc(method: string, params: any, result: any) {
+function recordReviewDiffsFromRpc(method, params, result) {
   if (!["thread/read", "thread/resume", "thread/turns/list"].includes(method)) return;
   const threadId = result?.thread?.id || params?.threadId;
   const turns = result?.thread?.turns || result?.data || [];
   if (typeof threadId !== "string" || !Array.isArray(turns)) return;
   for (const turn of turns) {
-    const changes = (turn?.items || []).flatMap((item: any) => item?.type === "fileChange" && Array.isArray(item.changes) ? item.changes : []);
+    const changes = (turn?.items || []).flatMap((item) => item?.type === "fileChange" && Array.isArray(item.changes) ? item.changes : []);
     const diff = unifiedDiffFromFileChanges(changes);
     if (typeof turn?.id === "string" && diff) reviewDiffs.record({ threadId, turnId: turn.id, diff });
   }
 }
 
-function recordThreadPathsFromRpc(result: any) {
+function recordThreadPathsFromRpc(result) {
   const threads = [result?.thread, ...(Array.isArray(result?.data) ? result.data : [])].filter(Boolean);
   for (const thread of threads) {
     if (typeof thread?.id === "string" && typeof thread?.path === "string") threadPaths.set(thread.id, thread.path);
   }
 }
 
-async function readLiveThread(threadId: unknown) {
+async function readLiveThread(threadId) {
   if (typeof threadId !== "string" || !threadId) throw new Error("Invalid thread id");
   let path = threadPaths.get(threadId);
   if (!path) {
@@ -259,26 +319,51 @@ async function readLiveThread(threadId: unknown) {
   return liveSessions.read(safePath);
 }
 
-function broadcast(data: any) {
+function broadcast(data) {
   const text = JSON.stringify(data);
-  for (const client of clients) if (client.readyState === WebSocket.OPEN) client.send(text);
   for (const client of sseClients) if (!client.writableEnded) client.write(`data: ${text}\n\n`);
 }
 
-async function dispatchBrowserMessage(message: any) {
+function localAccount(req) {
+  return !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["x-real-ip"] &&
+    isLocalAccountRequest(req.socket.remoteAddress, req.headers.host, req.headers["sec-fetch-site"]);
+}
+
+async function browserRpc(method, params, req) {
+  if (method === "host/library") return library.update(params);
+  if (method === "host/thread/fork") return library.fork(params);
+  if (method === "thread/name/set") {
+    const name = params.name?.trim();
+    if (!name || name.length > 120) throw new Error("会话名需在 1 至 120 字之间");
+    return request(method, {threadId:params.threadId, name});
+  }
+  if (method === "host/thread/live") return readLiveThread(params.threadId);
+  if (method === "account/logout" && !localAccount(req)) throw new Error("仅允许在服务器本机退出 Codex");
+  if (method === "account/rateLimits/read") return usageReader.read();
+  if (["turn/start","turn/steer","thread/compact/start","host/queue","host/skills"].includes(method)) {
+    return tasks.rpc(method, params);
+  }
+  if (method === "thread/start" || method === "permissionProfile/list") params.cwd = workspace(params.cwd);
+  if (method === "thread/delete" && tasks.snapshot().some(row => row.threadId === params.threadId)) {
+    throw new Error("请先处理会话中的队列或压缩操作");
+  }
+  return request(method, params);
+}
+
+async function dispatchBrowserMessage(message, req) {
   const id = message?.id;
   if (message?.type === "rpc") {
     try {
       if (!isAllowedBrowserRpcMethod(message.method)) throw new Error("RPC method is not available to browser clients");
       const params = message.params || {};
-      const result = message.method === "host/thread/live"
-        ? await readLiveThread(params.threadId)
-        : await request(message.method, params);
+      const result = await browserRpc(message.method, params, req);
       if (message.method === "thread/list" && Array.isArray(result.data)) {
+        if (!params.cursor) await library.addPinned(result.data);
         result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
       } else if ((message.method === "thread/start" || message.method === "thread/read") && result.thread) {
         [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
       }
+      if (message.method === "thread/delete") library.forget(params.threadId);
       recordThreadPathsFromRpc(result);
       recordReviewDiffsFromRpc(message.method, params, result);
       return { type: "rpc/result", id, result };
@@ -286,32 +371,25 @@ async function dispatchBrowserMessage(message: any) {
       return rpcErrorPayload(id, error);
     }
   }
-  if (message?.type === "codex/response") {
-    if (!Number.isSafeInteger(message.requestId)) throw new Error("Invalid Codex request id");
-    sendRaw({ id: message.requestId, result: message.result });
+  if (message?.type === "codex/response" || message?.type === "codex/error") {
+    const requestId = message.requestId;
+    if (!approvals.has(requestId)) throw new Error("Approval is no longer pending");
+    const reply = message.type === "codex/error" ? { error: message.error } : { result: message.result };
+    sendRaw({ id: requestId, ...reply });
+    approvals.delete(requestId);
     return { type: "ack" };
   }
-  if (message?.type === "codex/error") {
-    if (!Number.isSafeInteger(message.requestId)) throw new Error("Invalid Codex request id");
-    sendRaw({ id: message.requestId, error: message.error });
-    return { type: "ack" };
-  }
-  if (message?.type === "ping") return { type: "pong" };
   throw new Error("Unsupported browser bridge message");
 }
 
-async function handleClient(client: WebSocket, message: any) {
-  try { client.send(JSON.stringify(await dispatchBrowserMessage(message))); }
-  catch (error) { client.send(JSON.stringify(rpcErrorPayload(message?.id, error))); }
-}
-
-function readJsonBody(req: IncomingMessage, maxBytes = 256_000) {
-  return new Promise<any>((resolvePromise, reject) => {
-    let body = "", tooLarge = false;
+function readJsonBody(req, maxBytes = 256_000) {
+  return new Promise((resolvePromise, reject) => {
+    let body = "", size = 0, tooLarge = false;
     req.setEncoding("utf8");
     req.on("data", chunk => {
       if (tooLarge) return;
-      if (Buffer.byteLength(body) + Buffer.byteLength(chunk) > maxBytes) { tooLarge = true; return; }
+      size += Buffer.byteLength(chunk);
+      if (size > maxBytes) { tooLarge = true; return; }
       body += chunk;
     });
     req.on("error", reject);
@@ -327,11 +405,18 @@ function passwordSetupRequired() {
   return !localhostOnly && !authSecret;
 }
 
+function canSetPassword(req) {
+  if (!setupHost) return true;
+  // Use the bound socket and direct peer, never proxy-provided addresses.
+  return req.socket.localAddress === setupHost &&
+    !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["x-real-ip"];
+}
+
 function browserPasswordConfigured() {
   return Boolean(environmentPassword || managedPassword || accessToken);
 }
 
-function requestMatchesSecret(req: IncomingMessage, submittedPassword: string, expectedSecret: string | null) {
+function requestMatchesSecret(req, submittedPassword, expectedSecret) {
   if (!submittedPassword || !expectedSecret) return false;
   return isRequestAuthorized({
     remoteAddress: req.socket.remoteAddress,
@@ -347,7 +432,7 @@ function requestMatchesSecret(req: IncomingMessage, submittedPassword: string, e
   });
 }
 
-function validBrowserPassword(req: IncomingMessage, submittedPassword: string) {
+function validBrowserPassword(req, submittedPassword) {
   if (environmentPassword) return requestMatchesSecret(req, submittedPassword, environmentPassword);
   if (managedPassword) {
     if (!requestMatchesSecret(req, submittedPassword, submittedPassword)) return false;
@@ -356,7 +441,7 @@ function validBrowserPassword(req: IncomingMessage, submittedPassword: string) {
   return requestMatchesSecret(req, submittedPassword, accessToken);
 }
 
-function sendAuthError(res: ServerResponse, status: number, error: string, extraHeaders: Record<string, string> = {}) {
+function sendAuthError(res, status, error, extraHeaders = {}) {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
@@ -366,32 +451,32 @@ function sendAuthError(res: ServerResponse, status: number, error: string, extra
   res.end(JSON.stringify({ error }));
 }
 
-function issueBrowserSession(req: IncomingMessage, res: ServerResponse) {
+function issueBrowserSession(req, res) {
   if (!authSecret) throw new Error("Authentication is not configured");
   const session = createPasswordSession(authSecret);
   res.writeHead(200, {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
-    "set-cookie": passwordSessionCookie(session.token, { secure: Boolean((req.socket as any).encrypted) }),
+    "set-cookie": passwordSessionCookie(session.token, { secure: Boolean((req.socket).encrypted) }),
     "x-content-type-options": "nosniff",
   });
   res.end(JSON.stringify({ ok: true }));
 }
 
-function encodeContentDispositionFilename(filename: string) {
+function encodeContentDispositionFilename(filename) {
   return encodeURIComponent(filename).replace(/[!'()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
-const mime: Record<string, string> = {
+const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
 };
 
-const clientConfig = { home: homeDir, defaultCwd, reviewRoot: reviewRoots[0], projectless };
-const versionedAssets = new Set(["/style.css", "/app.bundle.js", "/auth-bootstrap.js", "/favicon.svg"]);
-const assetVersions = new Map<string, { stamp: string; version: string }>();
+const clientConfig = { browseRoots, home: homeDir, defaultCwd, reviewRoot: reviewRoots[0], projectless };
+const versionedAssets = new Set(["/assets/codex-app-icon-128.png", "/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg"]);
+const assetVersions = new Map();
 
-function assetVersion(path: string) {
+function assetVersion(path) {
   const file = resolvePublicAsset(path, publicDir);
   if (!file) return null;
   const stat = statSync(file);
@@ -403,20 +488,21 @@ function assetVersion(path: string) {
   return version;
 }
 
-function sendShell(res: ServerResponse, authenticated: boolean) {
+function sendShell(req, res, authenticated) {
   const file = resolvePublicAsset("/", publicDir);
   if (!file) {
     res.writeHead(404);
     res.end("Not found");
     return;
   }
-  const startup = authenticated
-    ? `<meta name="webui-config" content="${encodeURIComponent(JSON.stringify(clientConfig))}">`
-    : passwordSetupRequired() ? '<meta name="webui-setup">' : "";
-  const styles = authenticated ? '<link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/vendor/xterm/xterm.css">' : "";
+  let startup = "";
+  if (authenticated) {
+    startup = `<meta name="webui-config" content="${encodeURIComponent(JSON.stringify(clientConfig))}">`;
+  } else if (passwordSetupRequired()) {
+    startup = canSetPassword(req) ? '<meta name="webui-setup">' : '<meta name="webui-waiting">';
+  }
   const html = readFileSync(file, "utf8")
-    .replace("__ENTRY__", authenticated ? "/app.bundle.js" : "/auth-bootstrap.js")
-    .replace("__STYLES__", styles)
+    .replace("__ENTRY__", authenticated ? "/app.js" : "/auth-bootstrap.js")
     .replace(/(href|src)="(\/[^"]+)"/g, (tag, attr, path) => {
       const version = versionedAssets.has(path) && assetVersion(path);
       return version ? `${attr}="${path}?v=${version}"` : tag;
@@ -426,8 +512,8 @@ function sendShell(res: ServerResponse, authenticated: boolean) {
   res.end(html);
 }
 
-const server = createServer(async (req, res) => {
-  let url: URL;
+async function handleHttp(req, res) {
+  let url;
   try { url = new URL(req.url || "/", "http://localhost"); }
   catch {
     res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
@@ -436,28 +522,32 @@ const server = createServer(async (req, res) => {
   }
   let decodedPathname = url.pathname;
   try { decodedPathname = decodeURIComponent(url.pathname); } catch {}
-  const appRoute = req.method === "GET" && (decodedPathname === "/" || /^\/settings(?:\/[^/]+)?\/?$/.test(decodedPathname));
   const authenticated = isAuthorizedHttpRequest(req, authSecret);
-  if (appRoute || decodedPathname === "/" || decodedPathname === "/index.html") {
-    sendShell(res, authenticated);
+  if (decodedPathname === "/" || decodedPathname === "/index.html") {
+    sendShell(req, res, authenticated);
     return;
   }
-  const loginAssets = new Set(["/style.css", "/favicon.svg", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
+  const loginAssets = new Set(["/assets/codex-app-icon-128.png", "/style.css", "/favicon.svg", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
   if (url.pathname === "/api/auth/status") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
     res.end(JSON.stringify({
-      setupRequired: passwordSetupRequired() && !authenticated,
+      setupRequired: passwordSetupRequired() && !authenticated && canSetPassword(req),
+      setupPending: passwordSetupRequired() && !authenticated && !canSetPassword(req),
       passwordRequired: browserPasswordConfigured(),
       authenticated,
     }));
     return;
   }
   if (url.pathname === "/api/auth/setup") {
+    if (!canSetPassword(req)) {
+      sendAuthError(res, 403, "Password setup is unavailable on this network");
+      return;
+    }
     if (req.method !== "POST") {
       sendAuthError(res, 405, "Method not allowed", { allow: "POST" });
       return;
     }
-    let payload: any;
+    let payload;
     try { payload = await readJsonBody(req, 4096); }
     catch (error) {
       sendAuthError(res, 400, error instanceof Error ? error.message : "Invalid setup request");
@@ -483,7 +573,7 @@ const server = createServer(async (req, res) => {
       managedPassword = credential;
       authSecret = storedPasswordSessionSecret(credential);
       issueBrowserSession(req, res);
-    } catch (error: any) {
+    } catch (error) {
       if (error?.code === "EEXIST") {
         try {
           managedPassword = loadStoredPassword(managedPasswordPath);
@@ -504,7 +594,7 @@ const server = createServer(async (req, res) => {
       sendAuthError(res, 405, "Method not allowed", { allow: "POST" });
       return;
     }
-    let payload: any;
+    let payload;
     try { payload = await readJsonBody(req, 4096); }
     catch {
       sendAuthError(res, 401, "Incorrect password");
@@ -538,8 +628,12 @@ const server = createServer(async (req, res) => {
     res.flushHeaders?.();
     res.write("retry: 1000\n\n");
     sseClients.add(res);
+    res.write(`data: ${JSON.stringify({type:"host/queues", queues:tasks.snapshot()})}\n\n`);
+    res.write(`data: ${JSON.stringify(library.snapshot())}\n\n`);
     res.write(`data: ${JSON.stringify({ type: "bridge/status", status: connected ? "connected" : "connecting" })}\n\n`);
-    req.on("close", () => sseClients.delete(res));
+    // Reconcile approval cards after EventSource reconnects, even if a reply was lost.
+    res.write(`data: ${JSON.stringify({ type: "bridge/approvals", requests: [...approvals.values()] })}\n\n`);
+    res.once("close", () => sseClients.delete(res));
     return;
   }
   if (url.pathname === "/api/rpc" || url.pathname === "/api/codex/respond") {
@@ -549,11 +643,11 @@ const server = createServer(async (req, res) => {
       return;
     }
     try {
-      const payload = await readJsonBody(req);
+      const payload = await readJsonBody(req, 4 * 1024 * 1024);
       const message = url.pathname === "/api/rpc"
         ? { type: "rpc", id: payload.id, method: payload.method, params: payload.params || {} }
         : { type: payload.error ? "codex/error" : "codex/response", requestId: payload.requestId, result: payload.result, error: payload.error };
-      const reply = await dispatchBrowserMessage(message);
+      const reply = await dispatchBrowserMessage(message, req);
       res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
       res.end(JSON.stringify(reply));
     } catch (error) {
@@ -597,7 +691,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (url.pathname === "/api/files/upload") {
-    const reply = (status: number, payload: object) => {
+    const reply = (status, payload) => {
       res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", allow: "POST" });
       res.end(JSON.stringify(payload));
     };
@@ -615,9 +709,9 @@ const server = createServer(async (req, res) => {
       req.resume();
       return reply(413, { error: "Files must be 25 MB or smaller" });
     }
-    let directory: string | undefined;
+    let directory;
     try {
-      const chunks: Buffer[] = [];
+      const chunks = [];
       let size = 0;
       for await (const chunk of req.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
@@ -627,7 +721,7 @@ const server = createServer(async (req, res) => {
         }
         chunks.push(chunk);
       }
-      const root = join(appRoot, "tmp");
+      const root = uploadsDir;
       await mkdir(root, { recursive: true, mode: 0o700 });
       if (!(await lstat(root)).isDirectory()) throw new Error("Upload directory is unavailable");
       directory = await mkdtemp(join(root, "attachment-"));
@@ -652,6 +746,7 @@ const server = createServer(async (req, res) => {
         home: homeDir,
         allowedRoots: fileRoots,
       });
+      allowDownload(file.path);
       res.writeHead(200, {
         "content-type": "application/octet-stream",
         "content-length": String(file.size),
@@ -682,6 +777,7 @@ const server = createServer(async (req, res) => {
         home: homeDir,
         allowedRoots: imageRoots,
       });
+      allowDownload(image.path);
       res.writeHead(200, {
         "content-type": image.contentType,
         "content-length": String(image.size),
@@ -698,8 +794,13 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (url.pathname === "/api/account" || url.pathname === "/api/account/avatar") {
-    const proxied = Boolean(req.headers["x-forwarded-for"] || req.headers.forwarded || req.headers["x-real-ip"]);
-    if (proxied || !isLocalAccountRequest(req.socket.remoteAddress, req.headers.host, req.headers["sec-fetch-site"] as string | undefined)) {
+    if (!localAccount(req)) {
+      if (url.pathname === "/api/account") {
+        const { account } = await request("account/read", { refreshToken: false }).catch(() => ({}));
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+        res.end(JSON.stringify({ type: account?.type ?? "unknown", remote: true }));
+        return;
+      }
       res.writeHead(403, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: "Account identity is available only on localhost" }));
       return;
@@ -764,7 +865,7 @@ const server = createServer(async (req, res) => {
       if (body.length > 2_000_000) req.destroy(new Error("Review patch payload too large"));
     });
     req.on("end", async () => {
-      let requestPayload: ReturnType<typeof parseReviewPatchRequest> | null = null;
+      let requestPayload = null;
       let operationStarted = false;
       let success = false;
       try {
@@ -788,139 +889,74 @@ const server = createServer(async (req, res) => {
     });
     return;
   }
-  if (url.pathname.startsWith("/vendor/katex/")) {
-    let relative;
-    try { relative = decodeURIComponent(url.pathname.slice("/vendor/katex/".length)); }
-    catch { res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return; }
-    const katexDir = resolve(appRoot, "node_modules/katex/dist");
-    const file = resolveSafeRegularFile(katexDir, relative);
-    if (!file) {
-      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return;
-    }
-    res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream", "cache-control": "public, max-age=86400" });
-    res.end(readFileSync(file));
-    return;
-  }
-  if (url.pathname === "/vendor/xterm/xterm.css") {
-    const xtermDir = resolve(appRoot, "node_modules/@xterm/xterm/css");
-    const file = resolveSafeRegularFile(xtermDir, "xterm.css");
-    if (!file) {
-      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return;
-    }
-    res.writeHead(200, { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=86400" });
-    res.end(readFileSync(file));
-    return;
-  }
   const file = resolvePublicAsset(url.pathname, publicDir);
   if (!file) {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return;
   }
-  const version = url.searchParams.get("v");
-  const immutable = version && versionedAssets.has(url.pathname) && version === assetVersion(url.pathname);
-  res.writeHead(200, {
-    "content-type": mime[extname(file)] || "application/octet-stream",
-    "cache-control": immutable ? "private, max-age=31536000, immutable" : "no-store",
-  });
-  res.end(readFileSync(file));
-});
+  const version = assetVersion(url.pathname);
+  const immutable = versionedAssets.has(url.pathname) && url.searchParams.get("v") === version;
+  const asset = assetVersions.get(url.pathname);
+  const type = mime[extname(file)] || "application/octet-stream";
+  const compress = asset && /^(?:text\/|image\/svg)/.test(type) &&
+    /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers["accept-encoding"] || "");
+  const tag = `"${version}${compress ? "-gz" : ""}"`;
+  const headers = {
+    "content-type": type,
+    "x-content-type-options": "nosniff",
+    "cache-control": immutable ? "private, max-age=31536000, immutable" : "private, no-cache",
+    vary: "Accept-Encoding",
+    etag: tag
+  };
+  if (req.headers["if-none-match"] === tag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  if (compress) {
+    headers["content-encoding"] = "gzip";
+    asset.gzip ??= gzipSync(readFileSync(file));
+  }
+  res.writeHead(200, headers);
+  res.end(compress ? asset.gzip : readFileSync(file));
+}
 
 const sseKeepalive = setInterval(() => {
   for (const client of sseClients) if (!client.writableEnded) client.write(": keepalive\n\n");
 }, 25_000);
 sseKeepalive.unref();
 
-const wss = new WebSocketServer({ noServer: true });
-const terminalWss = new WebSocketServer({ noServer: true });
-server.on("upgrade", (req, socket, head) => {
-  let pathname = "";
-  try { pathname = new URL(req.url || "/", "http://localhost").pathname; }
-  catch { socket.destroy(); return; }
-  if ((pathname !== "/ws" && pathname !== "/terminal") || !isAuthorizedHttpRequest(req, authSecret)) {
-    const body = JSON.stringify({ error: "Authentication required" });
-    socket.end([
-      "HTTP/1.1 401 Unauthorized",
-      "Connection: close",
-      'WWW-Authenticate: Basic realm="Codex WebUI", charset="UTF-8"',
-      "Content-Type: application/json; charset=utf-8",
-      `Content-Length: ${Buffer.byteLength(body)}`,
-      "X-Content-Type-Options: nosniff",
-      "",
-      body,
-    ].join("\r\n"));
-    return;
-  }
-  const target = pathname === "/terminal" ? terminalWss : wss;
-  target.handleUpgrade(req, socket, head, client => target.emit("connection", client, req));
-});
-wss.on("connection", (client) => {
-  clients.add(client);
-  client.send(JSON.stringify({ type: "bridge/status", status: connected ? "connected" : "connecting" }));
-  client.on("message", (raw) => {
-    try { handleClient(client, JSON.parse(String(raw))); }
-    catch (error) { client.send(JSON.stringify({ type: "rpc/error", error: String(error) })); }
-  });
-  client.on("close", () => clients.delete(client));
-});
-terminalWss.on("connection", (client, req) => {
-  let terminal: ReturnType<typeof createTerminalSession> | null = null;
-  try {
-    const url = new URL(req.url || "/terminal", "http://localhost");
-    const cwd = resolveTerminalCwd(url.searchParams.get("cwd"), browseRoots, defaultCwd);
-    terminal = createTerminalSession({
-      cwd,
-      cols: 100,
-      rows: 24,
-      onData: data => { if (client.readyState === WebSocket.OPEN) client.send(data); },
-      onExit: event => {
-        if (client.readyState === WebSocket.OPEN) {
-          client.send(`\r\n[Process exited ${event.exitCode}]\r\n`);
-          client.close(1000, "Terminal exited");
-        }
-      },
-    });
-    terminalSessions.set(client, terminal);
-  } catch (error) {
-    console.error("[codex-webui] terminal failed", error);
-    client.close(1011, "Terminal unavailable");
-    return;
-  }
-  client.on("message", (raw, isBinary) => {
-    if (!terminal || raw.byteLength > 1_000_000) return;
-    if (isBinary) {
-      terminal.write(Buffer.from(raw as Buffer).toString("utf8"));
+const servers = listeners.map(({address, sources}) => {
+  const server = createServer((req, res) => {
+    if (sources && !sources.check(req.socket.remoteAddress)) {
+      sendAuthError(res, 403, "Network not allowed");
       return;
     }
-    try {
-      const resize = normalizeTerminalResize(JSON.parse(String(raw)));
-      if (resize) terminal.resize(resize.cols, resize.rows);
-    } catch { /* Terminal input is sent as binary; ignore malformed control frames. */ }
+    if (sources && !["127.0.0.1", "localhost"].includes(address)) {
+      const host = req.headers.host;
+      if (host !== address && host !== `${address}:${req.socket.localPort}`) {
+        sendAuthError(res, 403, "Unexpected host");
+        return;
+      }
+    }
+    handleHttp(req, res).catch(() => {
+      if (res.headersSent) res.destroy();
+      else sendAuthError(res, 500, "WebUI request failed");
+    });
   });
-  client.on("close", () => {
-    terminalSessions.delete(client);
-    terminal?.kill();
-    terminal = null;
+  server.listen(port, address, () => {
+    console.log(`Codex WebUI listening on http://${address}:${server.address().port}`);
   });
-  client.on("error", () => client.close());
+  return server;
 });
-
-const frontendBuild = await Bun.build({
-  entrypoints: [resolve(publicDir, "app.js")],
-  outdir: publicDir,
-  naming: "app.bundle.js",
-  target: "browser",
-  minify: false,
-});
-if (!frontendBuild.success) throw new Error(`Frontend build failed: ${frontendBuild.logs.join("\n")}`);
-
+// All listeners share the same credentials, session state and app-server.
+await Promise.all(servers.map(server => new Promise((resolve, reject) => {
+  server.once("error", reject);
+  server.once("listening", () => {
+    server.off("error", reject);
+    resolve();
+  });
+})));
 startCodex();
-server.listen(port, host, () => {
-  console.log(`Codex WebUI listening on http://${host}:${port}`);
-  if (passwordSetupRequired()) console.warn(`[codex-webui] LAN password setup is required; the first LAN visitor will create it in ${managedPasswordPath}`);
-  if (!localhostOnly) {
-    const addresses = Object.values(networkInterfaces()).flat().filter((entry): entry is NonNullable<typeof entry> => !!entry && entry.family === "IPv4" && !entry.internal);
-    for (const entry of addresses) console.log(`LAN: http://${entry.address}:${port} (authentication required)`);
-  }
-});
 
 function shutdown() {
   if (shuttingDown) return;
@@ -931,17 +967,14 @@ function shutdown() {
   clearInterval(sseKeepalive);
   for (const item of pending.values()) item.reject(new Error("Codex WebUI is shutting down"));
   pending.clear();
-  for (const client of clients) client.terminate();
-  clients.clear();
   for (const client of sseClients) client.end();
   sseClients.clear();
-  wss.close();
-  for (const [client, terminal] of terminalSessions) { terminal.kill(); client.terminate(); }
-  terminalSessions.clear();
-  terminalWss.close();
   terminateCodex();
-  server.close(() => { httpClosed = true; maybeFinishShutdown(); });
-  server.closeAllConnections?.();
+  let open = servers.length;
+  for (const server of servers) {
+    server.close(() => { httpClosed = --open === 0; maybeFinishShutdown(); });
+    server.closeAllConnections?.();
+  }
   const forceExit = setTimeout(() => {
     terminateCodex("SIGKILL");
     process.exit(0);

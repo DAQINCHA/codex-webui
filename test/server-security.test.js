@@ -10,7 +10,7 @@ import { createPasswordSession, createStoredPassword, isAllowedBrowserRpcMethod,
 
 describe("WebUI server security boundary", () => {
   test("allows only the RPC methods used by the browser client", () => {
-    for (const method of ["model/list", "permissionProfile/list", "account/logout", "account/rateLimits/read", "thread/list", "thread/read", "thread/delete", "thread/resume", "thread/turns/list", "host/thread/live", "thread/start", "turn/start", "turn/steer", "turn/interrupt"]) {
+    for (const method of ["model/list", "permissionProfile/list", "account/logout", "account/rateLimits/read", "thread/list", "thread/read", "thread/delete", "thread/resume", "thread/turns/list", "host/thread/live", "host/thread/fork", "host/library", "host/queue", "host/skills", "thread/name/set", "thread/start", "thread/compact/start", "turn/start", "turn/steer", "turn/interrupt"]) {
       assert.equal(isAllowedBrowserRpcMethod(method), true);
     }
     for (const method of ["fs/readFile", "fs/writeFile", "fs/remove", "fs/copy", "config/read", "account/read", "skills/list"]) {
@@ -153,7 +153,7 @@ describe("WebUI task policy and history", () => {
       request:async method => { calls.push(method); return {} }
     });
     const threadId = "compact";
-    await tasks.rpc({threadId});
+    await tasks.rpc("thread/compact/start", {threadId});
     await assert.rejects(tasks.rpc("turn/start", {threadId}), /当前会话/);
     tasks.notify("thread/compacted", {threadId});
     assert.deepEqual(calls, ["thread/compact/start"]);
