@@ -69,15 +69,22 @@ function renderContextUsage() {
   const indicator = $('#contextUsage');
   const threadId = state.active?.id;
   const usage = threadId ? contextUsageValue(state.tokenUsage.get(threadId)) : null;
+  const showDetails = $('#usageDialog').open;
+  if (showDetails) {
+    $('#usageThread').hidden = !threadId;
+    $('#usageThreadId').textContent = threadId || '';
+  }
   if (!usage) {
     indicator.hidden = true;
     indicator.removeAttribute('data-tooltip');
+    if (showDetails) $('#usageContext').textContent = '暂无上下文用量数据';
     return
   }
   const rounded = Math.round(usage.percent);
   const status = `已使用 ${rounded}%（剩余 ${100 - rounded}%）`;
   const tokens = `${Math.round(usage.usedTokens / 1000)}k / ${Math.round(usage.contextWindow / 1000)}k 令牌`;
   const summary = status + '\n' + tokens;
+  if (showDetails) $('#usageContext').textContent = summary;
   indicator.hidden = false;
   indicator.style.setProperty('--context-percent', String(usage.percent));
   indicator.setAttribute('aria-label', `上下文用量 ${rounded}%`);

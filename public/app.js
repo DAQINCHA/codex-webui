@@ -59,9 +59,12 @@ import {
   saveReviewPreferences
 } from "./js/review.js";
 import {
+  accountUsageRefreshTimer,
   initAppearance,
   loadAccount,
+  loadAccountUsage,
   renderAccount,
+  scheduleAccountUsageRefresh,
   toggleAccountMenu
 } from "./js/settings.js";
 import { renderHeader, renderThreads, startNewTask } from "./js/threads.js";
@@ -165,6 +168,14 @@ $('#sidebarSearchButton').onclick = event => {
   setSidebarSearchOpen($('#sidebarSearchPanel').hidden)
 };
 $('#sidebarSearchClose').onclick = () => setSidebarSearchOpen(false);
+function openUsage() {
+  toggleAccountMenu(false);
+  $('#usageDetails').replaceChildren();
+  $('#usageDialog').showModal();
+  renderContextUsage();
+  loadAccountUsage();
+}
+$('#sidebarUsage').onclick = openUsage;
 const notifications = $('#taskNotifications');
 notifications.onclick = () => setTaskNotifyEnabled(notifications.getAttribute('aria-pressed') !== 'true');
 syncTaskNotifySettings();
@@ -181,8 +192,10 @@ $('#accountLogout').onclick = async() => {
 document.addEventListener('visibilitychange', () => {
   clearTimeout(threadListTimer);
   clearTimeout(activeThreadSyncTimer);
+  clearTimeout(accountUsageRefreshTimer);
   if (!document.hidden) {
     syncTaskNotifySettings();
+    scheduleAccountUsageRefresh();
     scheduleThreadListRefresh(0);
     scheduleActiveThreadSync(0);
   }
@@ -231,7 +244,7 @@ document.addEventListener('visibilitychange', () => {
   scheduleActiveThreadSync(0)
 });
 addEventListener('keydown', e => {
-  if ($('#filePreview').open || $('#skillDialog').open || $('#taskDialog').open) return;
+  if ($('#filePreview').open || $('#usageDialog').open || $('#skillDialog').open || $('#taskDialog').open) return;
   if (e.key === 'Escape') {
     if ($('#imageViewer').open) {
       e.preventDefault();

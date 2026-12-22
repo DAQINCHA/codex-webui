@@ -90,6 +90,7 @@ __STARTUP__
         <button type="button" class="sidebar-tool" id="taskNotifications" aria-label="任务完成通知" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.6 2.6 0 0 0 4 0"/><path class="bell-off" d="m3 3 18 18"/></svg>
         </button>
+        <button type="button" class="sidebar-tool" id="sidebarUsage" data-icon="info" title="状态与额度" aria-label="状态与额度" aria-haspopup="dialog" aria-controls="usageDialog"></button>
       </div>
       <span id="threadSource" hidden>本地</span>
     </div>
@@ -243,6 +244,14 @@ __STARTUP__
     <div class="bottom-panel-utility" id="bottomPanelUtility" hidden><span class="icon-slot" id="bottomPanelIcon"></span><div><h2 id="bottomPanelUtilityTitle"></h2><p id="bottomPanelDescription"></p></div><button id="bottomPanelAction" type="button" hidden></button></div>
   </section>
 </div>
+<dialog class="tool-dialog" id="usageDialog" aria-labelledby="usageTitle">
+  <header><strong id="usageTitle">状态与额度</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="usageDetails" aria-live="polite"></div>
+  <dl id="usageThread" hidden>
+    <dt>上下文用量</dt><dd id="usageContext"></dd>
+    <dt>会话编号</dt><dd id="usageThreadId"></dd>
+  </dl>
+</dialog>
 <dialog class="tool-dialog" id="skillDialog" aria-labelledby="skillTitle">
   <header><strong id="skillTitle">技能</strong><button type="button" data-dismiss>关闭</button></header>
   <section id="skillList"></section>

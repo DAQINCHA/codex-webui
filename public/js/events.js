@@ -9,7 +9,7 @@ import { maybeNotifyTaskCompleted, renderContextUsage } from "./models.js";
 import { openReviewPanel } from "./panels.js";
 import { questionForm } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
-import { loadAccount } from "./settings.js";
+import { loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
 import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
@@ -43,6 +43,7 @@ function onNotification(method, p) {
   }
   if (method === 'thread/compacted' && p.threadId === state.active?.id) toast('上下文压缩完成');
   if (method === 'account/updated') loadAccount(true);
+  else if (method === 'account/rateLimits/updated' && (!p.rateLimits?.limitId || p.rateLimits.limitId === 'codex')) scheduleAccountUsageRefresh();
   else if (method === 'thread/started') {
     addStartedThread(p.thread);
     renderThreads()

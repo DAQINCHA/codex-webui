@@ -685,6 +685,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .thread-meta{display:none}
 .sidebar-footer{padding:0 8px;border-top:.5px solid color-mix(in srgb,var(--app-border) 70%,transparent)}
 .sidebar-footer-row{min-height:46px;display:flex;align-items:center;gap:2px}
+#sidebarUsage { margin-left:auto }
 .sidebar-footer-row :is(.sidebar-tool,.account-button) {
   flex:0 0 34px; height:34px; display:grid; place-items:center;
   padding:0; border-radius:10px; color:var(--app-text-secondary);
@@ -714,6 +715,16 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .account-menu-row:hover{background:var(--app-hover);color:var(--app-text)}
 .account-menu-row .icon-slot,.account-menu-row .icon-slot svg{width:15px;height:15px;min-width:15px}
 .account-menu-status{height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--app-text-tertiary);font-size:10px}
+#usageDetails small { color:var(--app-text-tertiary); font-size:12px }
+#usageDialog { font-variant-numeric:tabular-nums }
+#usageThread dt { margin:14px 0 4px; color:var(--app-text-secondary); font-size:12px }
+#usageThread dd { line-height:1.6; white-space:pre-line; overflow-wrap:anywhere }
+#usageThreadId { font:12px var(--mono); user-select:all }
+.usage-detail {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 18px;
+  padding:14px 0; border-bottom:1px solid var(--app-border-default);
+}
+
 /* Motion follows the surface that changed; never animate the live transcript's children. */
 :root {
   --motion-fast: 140ms;
