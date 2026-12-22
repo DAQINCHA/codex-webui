@@ -30,22 +30,22 @@ import {
   storedPasswordSessionSecret,
   unauthorizedResponse,
   verifyStoredPassword,
-} from "./server-security.js";
-import { loadStoredPassword, passwordStorePath, saveStoredPassword, type StoredPassword } from "./password-store.js";
+} from "./lib/server-security.js";
+import { loadStoredPassword, passwordStorePath, saveStoredPassword } from "./lib/password-store.js";
 import {
   createAccountIdentityLoader,
   fetchProfileAvatar,
   isLocalAccountRequest,
   resolveAccountIdentity,
   toPublicAccountIdentity,
-} from "./profile-service.js";
+} from "./lib/profile-service.js";
 
 const host = process.env.HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 8899);
 const accessToken = process.env.CODEX_WEBUI_ACCESS_TOKEN || null;
 const environmentPassword = process.env.CODEX_WEBUI_PASSWORD || null;
 const managedPasswordPath = passwordStorePath();
-let managedPassword: StoredPassword | null = environmentPassword || accessToken ? null : loadStoredPassword(managedPasswordPath);
+let managedPassword = environmentPassword || accessToken ? null : loadStoredPassword(managedPasswordPath);
 let authSecret = environmentPassword || accessToken || storedPasswordSessionSecret(managedPassword);
 let passwordSetupInProgress = false;
 const localhostOnly = host === "127.0.0.1" || host === "::1" || host === "localhost";
@@ -478,7 +478,7 @@ const server = createServer(async (req, res) => {
     }
     passwordSetupInProgress = true;
     try {
-      const credential = createStoredPassword(submittedPassword) as StoredPassword;
+      const credential = createStoredPassword(submittedPassword);
       saveStoredPassword(managedPasswordPath, credential);
       managedPassword = credential;
       authSecret = storedPasswordSessionSecret(credential);

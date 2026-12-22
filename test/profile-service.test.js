@@ -1,12 +1,13 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { buildAccountIdentity, fetchCodexProfile, profileInitials } from "../profile-service.js";
+import { buildAccountIdentity, fetchCodexProfile, profileInitials } from "../lib/profile-service.js";
 
-const temporaryDirectories: string[] = [];
+const temporaryDirectories = [];
 afterEach(() => {
-  while (temporaryDirectories.length) rmSync(temporaryDirectories.pop()!, { recursive: true, force: true });
+  while (temporaryDirectories.length) rmSync(temporaryDirectories.pop() , { recursive: true, force: true });
 });
 
 describe("Codex account profile", () => {
@@ -22,8 +23,8 @@ describe("Codex account profile", () => {
       },
     }));
 
-    let request: Request | undefined;
-    let redirect: RequestRedirect | undefined;
+    let request;
+    let redirect;
     const profile = await fetchCodexProfile({
       authPath,
       fetchImpl: async (input, init) => {
@@ -41,24 +42,24 @@ describe("Codex account profile", () => {
       },
     });
 
-    expect(request?.url).toBe("https://chatgpt.com/backend-api/wham/profiles/me");
-    expect(request?.headers.get("authorization")).toBe("Bearer test-access-token");
-    expect(request?.headers.get("chatgpt-account-id")).toBe("account-123");
-    expect(redirect).toBe("error");
-    expect(profile).toEqual({
+    assert.equal(request?.url, "https://chatgpt.com/backend-api/wham/profiles/me");
+    assert.equal(request?.headers.get("authorization"), "Bearer test-access-token");
+    assert.equal(request?.headers.get("chatgpt-account-id"), "account-123");
+    assert.equal(redirect, "error");
+    assert.deepEqual(profile, {
       displayName: "Zimu Yang",
       imageUrl: "https://cdn.auth0.com/avatars/test.png",
       username: "zimu",
     });
-    expect(JSON.stringify(profile)).not.toContain("test-access-token");
-    expect(JSON.stringify(profile)).not.toContain("must-not-leak");
+    assert.ok(!(JSON.stringify(profile)).includes("test-access-token"));
+    assert.ok(!(JSON.stringify(profile)).includes("must-not-leak"));
   });
 
   test("follows the Desktop fallback order for account labels", () => {
-    expect(buildAccountIdentity(
+    assert.deepEqual(buildAccountIdentity(
       { account: { type: "chatgpt", email: "person@example.com", planType: "plus" }, requiresOpenaiAuth: true },
       { displayName: "Profile Name", imageUrl: "https://cdn.auth0.com/avatars/test.png", username: "profile" },
-    )).toEqual({
+), {
       type: "chatgpt",
       displayName: "Profile Name",
       imageUrl: "https://cdn.auth0.com/avatars/test.png",
@@ -67,17 +68,17 @@ describe("Codex account profile", () => {
       initials: "PN",
     });
 
-    expect(buildAccountIdentity(
+    assert.equal(buildAccountIdentity(
       { account: { type: "chatgpt", email: "person@example.com", planType: "plus" }, requiresOpenaiAuth: true },
       null,
-    ).displayName).toBe("person@example.com");
-    expect(buildAccountIdentity({ account: { type: "apiKey" }, requiresOpenaiAuth: true }, null).displayName).toBe("API key");
-    expect(buildAccountIdentity({ account: null, requiresOpenaiAuth: true }, null).displayName).toBe("Settings");
+).displayName, "person@example.com");
+    assert.equal(buildAccountIdentity({ account: { type: "apiKey" }, requiresOpenaiAuth: true }, null).displayName, "API key");
+    assert.equal(buildAccountIdentity({ account: null, requiresOpenaiAuth: true }, null).displayName, "Settings");
   });
 
   test("creates the same compact two-letter fallback used by the sidebar avatar", () => {
-    expect(profileInitials("Zimu Yang")).toBe("ZY");
-    expect(profileInitials(" Codex ")).toBe("CO");
-    expect(profileInitials("")).toBe("?");
+    assert.equal(profileInitials("Zimu Yang"), "ZY");
+    assert.equal(profileInitials(" Codex "), "CO");
+    assert.equal(profileInitials(""), "?");
   });
 });

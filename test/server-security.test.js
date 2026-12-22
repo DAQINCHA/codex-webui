@@ -1,0 +1,85 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createPasswordSession, createStoredPassword, isAllowedBrowserRpcMethod, isRequestAuthorized, parseCookieHeader, resolvePublicAsset, storedPasswordSessionSecret, verifyPasswordSession, verifyStoredPassword } from "../lib/server-security.js";
+
+describe("WebUI server security boundary", () => {
+  test("allows only the RPC methods used by the browser client", () => {
+    for (const method of ["model/list", "permissionProfile/list", "account/logout", "account/rateLimits/read", "thread/list", "thread/read", "thread/delete", "thread/resume", "thread/turns/list", "host/thread/live", "thread/start", "turn/start", "turn/steer", "turn/interrupt"]) {
+      assert.equal(isAllowedBrowserRpcMethod(method), true);
+    }
+    for (const method of ["fs/readFile", "fs/writeFile", "fs/remove", "fs/copy", "config/read", "account/read", "skills/list"]) {
+      assert.equal(isAllowedBrowserRpcMethod(method), false);
+    }
+  });
+
+  test("serves regular files under public and never follows symbolic links", () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-webui-public-"));
+    try {
+      writeFileSync(join(root, "style.css"), "body{}\n");
+      writeFileSync(join(root, "favicon.svg"), "<svg/>\n");
+      writeFileSync(join(root, "i18n.js"), "export {};\n");
+      writeFileSync(join(root, "unknown.txt"), "static file\n");
+      assert.equal(resolvePublicAsset("/style.css", root), realpathSync(join(root, "style.css")));
+      assert.equal(resolvePublicAsset("/favicon.svg", root), realpathSync(join(root, "favicon.svg")));
+      assert.equal(resolvePublicAsset("/i18n.js", root), realpathSync(join(root, "i18n.js")));
+      assert.equal(resolvePublicAsset("/unknown.txt", root), realpathSync(join(root, "unknown.txt")));
+      assert.equal(resolvePublicAsset("/%2e%2e/data/store", root), null);
+      assert.equal(resolvePublicAsset("/%ZZ", root), null);
+
+      rmSync(join(root, "style.css"));
+      symlinkSync(join(root, "unknown.txt"), join(root, "style.css"));
+      assert.equal(resolvePublicAsset("/style.css", root), null);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("requires a shared token for non-loopback clients", () => {
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: null, accessToken: null }), true);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: null, accessToken: "correct horse" }), true);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: "Basic Y29kZXg6Y29ycmVjdCBob3JzZQ==", accessToken: "correct horse" }), true);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "codex.example.com", authorization: null, accessToken: null }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "198.51.100.20", hostHeader: "codex.example.com", authorization: null, accessToken: null }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "198.51.100.20", hostHeader: "codex.example.com", authorization: "Basic Zm9vOmJhcg==", accessToken: "correct horse" }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "198.51.100.20", hostHeader: "codex.example.com", authorization: "Basic Y29kZXg6Y29ycmVjdCBob3JzZQ==", accessToken: "correct horse" }), true);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: null, accessToken: null, origin: "https://evil.example" }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: null, accessToken: null, forwardedFor: "198.51.100.20" }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: "Basic Y29kZXg6Y29ycmVjdCBob3JzZQ==", accessToken: "correct horse", forwardedFor: "198.51.100.20" }), true);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: null, accessToken: "correct horse", allowLoopback: false }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "127.0.0.1", hostHeader: "localhost:8899", authorization: "Basic Y29kZXg6Y29ycmVjdCBob3JzZQ==", accessToken: "correct horse", allowLoopback: false }), true);
+  });
+
+  test("creates signed browser sessions without storing the configured password", () => {
+    const session = createPasswordSession("correct horse", { now: 1_700_000_000_000, ttlMs: 60_000 });
+    assert.ok(!(session.token).includes("correct horse"));
+    assert.equal(session.expiresAt, 1_700_000_060_000);
+    assert.equal(verifyPasswordSession(session.token, "correct horse", { now: 1_700_000_030_000 }), true);
+    assert.equal(verifyPasswordSession(session.token, "wrong horse", { now: 1_700_000_030_000 }), false);
+    assert.equal(verifyPasswordSession(session.token, "correct horse", { now: 1_700_000_060_001 }), false);
+    assert.equal(verifyPasswordSession(`${session.token}x`, "correct horse", { now: 1_700_000_030_000 }), false);
+  });
+
+  test("hashes managed passwords and derives a stable session secret", () => {
+    const credential = createStoredPassword("correct horse battery staple", { salt: "0123456789abcdef" });
+    assert.ok(!(JSON.stringify(credential)).includes("correct horse battery staple"));
+    assert.equal(verifyStoredPassword("correct horse battery staple", credential), true);
+    assert.equal(verifyStoredPassword("wrong horse battery staple", credential), false);
+    const secret = storedPasswordSessionSecret(credential);
+    assert.equal(secret, storedPasswordSessionSecret(credential));
+    assert.notEqual(secret, credential.hash);
+    const session = createPasswordSession(secret, { now: 1_700_000_000_000, ttlMs: 60_000 });
+    assert.equal(verifyPasswordSession(session.token, secret, { now: 1_700_000_030_000 }), true);
+  });
+
+  test("accepts the signed session cookie for same-origin LAN HTTP requests", () => {
+    const session = createPasswordSession("correct horse", { now: 1_700_000_000_000, ttlMs: 60_000 });
+    const cookie = `other=1; codex_webui_session=${encodeURIComponent(session.token)}; theme=dark`;
+    assert.equal(parseCookieHeader(cookie).codex_webui_session, session.token);
+    assert.equal(isRequestAuthorized({ remoteAddress: "192.168.2.40", hostHeader: "192.168.2.10:8899", authorization: null, accessToken: "correct horse", cookie, now: 1_700_000_030_000 }), true);
+    assert.equal(isRequestAuthorized({ remoteAddress: "192.168.2.40", hostHeader: "192.168.2.10:8899", authorization: null, accessToken: "correct horse", cookie, now: 1_700_000_060_001 }), false);
+    assert.equal(isRequestAuthorized({ remoteAddress: "192.168.2.40", hostHeader: "192.168.2.10:8899", authorization: null, accessToken: "correct horse", cookie, origin: "https://evil.example", now: 1_700_000_030_000 }), false);
+  });
+});

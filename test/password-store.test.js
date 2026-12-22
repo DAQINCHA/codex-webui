@@ -1,14 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createStoredPassword } from "../server-security.js";
-import { loadStoredPassword, passwordStorePath, saveStoredPassword } from "../password-store.js";
+import { createStoredPassword } from "../lib/server-security.js";
+import { loadStoredPassword, passwordStorePath, saveStoredPassword } from "../lib/password-store.js";
 
 describe("managed LAN password store", () => {
   test("resolves the configured location", () => {
-    expect(passwordStorePath({ CODEX_WEBUI_AUTH_STORE: "./custom-auth.json" })).toBe(join(process.cwd(), "custom-auth.json"));
-    expect(passwordStorePath({ CODEX_HOME: "/tmp/codex-home" })).toBe("/tmp/codex-home/codex-webui-auth.json");
+    assert.equal(passwordStorePath({ CODEX_WEBUI_AUTH_STORE: "./custom-auth.json" }), join(process.cwd(), "custom-auth.json"));
+    assert.equal(passwordStorePath({ CODEX_HOME: "/tmp/codex-home" }), "/tmp/codex-home/codex-webui-auth.json");
   });
 
   test("writes only the credential hash with private permissions and never overwrites", () => {
@@ -19,10 +20,10 @@ describe("managed LAN password store", () => {
     try {
       saveStoredPassword(path, credential);
       const raw = readFileSync(path, "utf8");
-      expect(raw).not.toContain(password);
-      expect(loadStoredPassword(path)).toEqual(credential);
-      expect(statSync(path).mode & 0o777).toBe(0o600);
-      expect(() => saveStoredPassword(path, credential)).toThrow();
+      assert.ok(!raw.includes(password));
+      assert.deepEqual(loadStoredPassword(path), credential);
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+      assert.throws(() => saveStoredPassword(path, credential));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -33,7 +34,7 @@ describe("managed LAN password store", () => {
     const path = join(root, "auth.json");
     try {
       writeFileSync(path, '{"version":1,"algorithm":"scrypt"}\n');
-      expect(() => loadStoredPassword(path)).toThrow("Invalid Codex WebUI password store");
+      assert.throws(() => loadStoredPassword(path), /Invalid Codex WebUI password store/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
