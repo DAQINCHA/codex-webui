@@ -1,0 +1,134 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { agentMessageText, isImageReference, itemImageReferences, localDownloadUrl, localImageUrl, parseFileReference, renderAssistantMarkdown, renderItemImages } from "../public/rendering.js";
+
+describe("assistant Markdown rendering", () => {
+  test("renders headings, lists and fenced code blocks", () => {
+    const html = renderAssistantMarkdown("## Result\n\n- one\n- two\n\n```ts\nconst x = 1 < 2;\n```");
+    assert.ok(html.includes("<h2>Result</h2>"));
+    assert.ok(html.includes("<li>one</li>"));
+    assert.ok(html.includes('class="language-ts"'));
+    assert.ok(html.includes("const x = 1 &lt; 2;"));
+  });
+
+  test("preserves inline and display formulas as text", () => {
+    const html = renderAssistantMarkdown("Inline $E=mc^2$ and display:\n\n$$\\int_0^1 x^2 dx$$");
+    assert.ok(html.includes("$E=mc^2$"));
+    assert.ok(html.includes("$$\\int_0^1 x^2 dx$$"));
+  });
+
+  test("preserves Codex \\(...\\) and \\[...\\] LaTeX delimiters", () => {
+    const html = renderAssistantMarkdown("已定义：\n\\[\n\\rho=\\frac{|I|}{I_{\\mathrm{lim}}}\n\\]\n\n\\(\\rho\\) 越接近 1。");
+    assert.ok(html.includes("\\]"));
+    assert.ok(html.includes("\\)"));
+    assert.ok(html.includes("越接近 1"));
+  });
+
+  test("leaves \\(...\\) inside code spans and fences untouched", () => {
+    const html = renderAssistantMarkdown("`\\(x\\)` 保持原样\n\n```\n\\[y\\]\n```");
+    assert.ok(html.includes("\\(x\\)"));
+    assert.ok(html.includes("\\[y\\]"));
+  });
+
+  test("bolds Chinese text against adjacent CJK without needing a space", () => {
+    const html = renderAssistantMarkdown("**首轮可以用 T16。**原 sim 保留样本。\n\n原**“重点”**后文");
+    assert.ok(html.includes("<strong>首轮可以用 T16。</strong>原 sim"));
+    assert.ok(html.includes("原<strong>“重点”</strong>后文"));
+    assert.ok(!html.includes("**"));
+  });
+
+  test("keeps bold inside code and leaves English emphasis unchanged", () => {
+    const html = renderAssistantMarkdown("`**不该加粗**`\n\n```\n**块内**\n```\n\n**bold**text");
+    assert.ok(html.includes("**不该加粗**"));
+    assert.ok(html.includes("**块内**"));
+    assert.ok(html.includes("<strong>bold</strong>text"));
+  });
+
+  test("does not allow raw script or javascript links", () => {
+    const html = renderAssistantMarkdown('<script>alert(1)</script> [bad](javascript:alert(1))');
+    assert.ok(!html.includes("<script"));
+    assert.ok(!html.includes("javascript:"));
+    assert.ok(html.includes("&lt;script&gt;"));
+  });
+
+  test("keeps dollar amounts as text rather than math", () => {
+    const html = renderAssistantMarkdown("The price is $5 and the total is $10.");
+    assert.ok(html.includes("$5"));
+  });
+
+  test("normalizes structured agent output without changing streamed text", () => {
+    assert.equal(agentMessageText({ text: "Direct message" }), "Direct message");
+    assert.equal(agentMessageText({ content: [{ type: "text", text: "Part one" }, { type: "output_text", text: " and two" }] }), "Part one and two");
+    assert.equal(agentMessageText({ content: [{ type: "text", value: "Fallback" }] }, "Previous output"), "Fallback");
+  });
+
+  test("hides internal memory metadata and renders Codex output citations as downloads", () => {
+    const source = `Workbook ready.\n\n:codex-file-citation{path="/Users/home/Downloads/旅行 计划.xlsx" purpose="output" artifact_kind="workbook"}\n\n<oai-mem-citation>\n<citation_entries>\nMEMORY.md:158-189|note=[internal note]\n</citation_entries>\n<rollout_ids>\n019fc280-1ca5-7e50-934b-ad65b18d398c\n</rollout_ids>\n</oai-mem-citation>`;
+    const text = agentMessageText({ text: source });
+    const html = renderAssistantMarkdown(source, { cwd: "/Users/home" });
+    assert.equal(text, 'Workbook ready.\n\n:codex-file-citation{path="/Users/home/Downloads/旅行 计划.xlsx" purpose="output" artifact_kind="workbook"}');
+    assert.ok(html.includes('class="file-citation file-download"'));
+    assert.ok(html.includes('data-file-download="/Users/home/Downloads/旅行 计划.xlsx"'));
+    assert.ok(html.includes('download="旅行 计划.xlsx"'));
+    assert.ok(!html.includes("codex-file-citation"));
+    assert.ok(!html.includes("MEMORY.md"));
+    assert.ok(!html.includes("oai-mem-citation"));
+    assert.ok((renderAssistantMarkdown('`:codex-file-citation{path="/tmp/literal.xlsx" purpose="output"}`')).includes('codex-file-citation'));
+  });
+
+  test("renders file citations separately from external links", () => {
+    const html = renderAssistantMarkdown("Changed [app.js](/Users/home/Projects/codex-webui/public/app.js:186-199) and [docs](https://example.com/docs).");
+    assert.deepEqual(parseFileReference("/Users/home/Projects/codex-webui/public/app.js:186-199"), { path: "/Users/home/Projects/codex-webui/public/app.js", lineStart: 186, lineEnd: 199 });
+    assert.equal(parseFileReference("https://example.com/docs"), null);
+    assert.ok(html.includes('class="file-citation"'));
+    assert.ok(html.includes('data-file-reference="/Users/home/Projects/codex-webui/public/app.js"'));
+    assert.ok(html.includes('data-file-line-start="186"'));
+    assert.ok(html.includes('data-file-line-end="199"'));
+    assert.ok(html.includes('href="https://example.com/docs" target="_blank" rel="noopener noreferrer"'));
+  });
+
+  test("downloads local files without line numbers and preserves sandbox links", () => {
+    const html = renderAssistantMarkdown("[report](sandbox:/tmp/generated%20report.pdf) [source](/tmp/source.ts:12)", { cwd: "/tmp/project" });
+    assert.deepEqual(parseFileReference("sandbox:/tmp/generated%20report.pdf"), { path: "/tmp/generated%20report.pdf", lineStart: null, lineEnd: null });
+    assert.equal(localDownloadUrl("/tmp/generated%20report.pdf", "/tmp/project"), "/api/files/download?path=%2Ftmp%2Fgenerated%2520report.pdf&cwd=%2Ftmp%2Fproject");
+    assert.ok(html.includes('class="file-citation file-download"'));
+    assert.ok(html.includes('data-file-download="/tmp/generated%20report.pdf"'));
+    assert.ok(html.includes('href="/api/files/download?path=%2Ftmp%2Fgenerated%2520report.pdf&amp;cwd=%2Ftmp%2Fproject"'));
+    assert.ok(html.includes('download="generated report.pdf"'));
+    assert.ok(html.includes('class="file-citation" href="#file-reference" data-file-reference="/tmp/source.ts" data-file-line-start="12"'));
+  });
+
+  test("routes local Markdown images through the authenticated image endpoint", () => {
+    const html = renderAssistantMarkdown("![Screenshot](/tmp/codex-preview.png)", { cwd: "/tmp/project" });
+    assert.equal(isImageReference("/tmp/codex-preview.png"), true);
+    assert.equal(localImageUrl("/tmp/codex-preview.png", "/tmp/project"), "/api/images/local?path=%2Ftmp%2Fcodex-preview.png&cwd=%2Ftmp%2Fproject");
+    assert.ok(html.includes('class="message-image-button"'));
+    assert.ok(html.includes('data-image-path="/tmp/codex-preview.png"'));
+    assert.ok(html.includes('src="/api/images/local?path=%2Ftmp%2Fcodex-preview.png&amp;cwd=%2Ftmp%2Fproject"'));
+    assert.ok(!html.includes('src="/tmp/codex-preview.png"'));
+  });
+
+  test("makes local and remote image citations viewable while normal local files are downloadable", () => {
+    const html = renderAssistantMarkdown("[local](/tmp/result.webp) [remote](https://example.com/result.jpg) [code](/tmp/result.ts)", { cwd: "/tmp" });
+    assert.ok(html.includes('class="file-citation image-citation"'));
+    assert.ok(html.includes('data-image-src="/api/images/local?path=%2Ftmp%2Fresult.webp&amp;cwd=%2Ftmp"'));
+    assert.ok(html.includes('href="https://example.com/result.jpg" target="_blank" rel="noopener noreferrer" class="image-citation"'));
+    assert.ok(html.includes('class="file-citation file-download" href="/api/files/download?path=%2Ftmp%2Fresult.ts&amp;cwd=%2Ftmp"'));
+  });
+
+  test("extracts structured agent and generated-image references", () => {
+    const item = {
+      type: "agentMessage",
+      content: [
+        { type: "output_text", text: "Rendered result" },
+        { type: "output_image", image_url: { url: "/tmp/result.png" }, alt: "Result" },
+        { type: "image", path: "/tmp/second.webp" },
+      ],
+    };
+    assert.deepEqual(itemImageReferences(item), [
+      { source: "/tmp/result.png", title: "Result" },
+      { source: "/tmp/second.webp", title: "second.webp" },
+    ]);
+    assert.ok((renderItemImages({ type: "imageGeneration", src: "https://example.com/generated" })).includes('data-image-src="https://example.com/generated"'));
+  });
+});
