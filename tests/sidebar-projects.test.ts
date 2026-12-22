@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSidebarProjects } from '../sidebar-projects.js';
+import { createSidebarProjects } from '../lib/sidebar-projects.js';
 
 const project = (id: string, ...paths: string[]) => ({id, name: id, roots: paths.map(path => ({path}))});
 

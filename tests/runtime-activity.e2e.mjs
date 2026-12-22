@@ -1,4 +1,4 @@
-import { parseRollout } from '../live-session-service.js';
+import { parseRollout } from '../lib/live-session-service.js';
 import { chromium } from 'playwright';
 import { launchOptions } from './browser-runtime.mjs';
 

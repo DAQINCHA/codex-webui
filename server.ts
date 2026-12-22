@@ -7,17 +7,17 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { networkInterfaces, tmpdir } from "node:os";
 import { WebSocketServer, WebSocket } from "ws";
 import { defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./folder-service.js";
-import { applyReviewPatch } from "./review-service.js";
-import { ReviewDiffStore, parseReviewPatchRequest } from "./review-state.js";
+import { applyReviewPatch } from "./lib/review-service.js";
+import { ReviewDiffStore, parseReviewPatchRequest } from "./lib/review-state.js";
 import { unifiedDiffFromFileChanges } from "./public/codex-surfaces.js";
 import { rpcErrorPayload } from "./public/bridge-errors.js";
 import { createTerminalSession, normalizeTerminalResize, resolveTerminalCwd } from "./terminal-service.js";
 import { readWorkspaceContext } from "./workspace-context.js";
 import { searchWorkspaceFiles } from "./file-search.js";
-import { resolveLocalFile } from "./file-service.js";
-import { resolveLocalImage } from "./image-service.js";
-import { createSidebarProjects } from "./sidebar-projects.js";
-import { LiveSessionStore } from "./live-session-service.js";
+import { resolveLocalFile } from "./lib/file-service.js";
+import { resolveLocalImage } from "./lib/image-service.js";
+import { createSidebarProjects } from "./lib/sidebar-projects.js";
+import { LiveSessionStore } from "./lib/live-session-service.js";
 import {
   createPasswordSession,
   createStoredPassword,
