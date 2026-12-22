@@ -1,3 +1,4 @@
+import { publicLimits } from "../lib/usage.js";
 import { afterEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -81,4 +82,14 @@ describe("Codex account profile", () => {
     assert.equal(profileInitials(" Codex "), "CO");
     assert.equal(profileInitials(""), "?");
   });
+});
+
+test("quota reports keep only actual numeric windows and discard expired snapshots", () => {
+  const primary = {used_percent:30,window_minutes:10080,resets_at:4};
+  const limits = publicLimits({limit_id:"codex",primary,credits:{balance:"hidden"}}, 2000);
+  assert.deepEqual(limits, {primary:{usedPercent:30,windowDurationMins:10080,resetsAt:4},secondary:null});
+  assert.equal(publicLimits({primary}, 4000), null);
+  assert.equal(publicLimits({primary,limit_id:"other"}, 1000), null);
+  const secondary = {usedPercent:10,windowDurationMins:300,resetsAt:6};
+  assert.deepEqual(publicLimits({primary,secondary}, 2000), {...limits,secondary});
 });
