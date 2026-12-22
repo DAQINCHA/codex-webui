@@ -86,6 +86,7 @@ for (const button of document.querySelectorAll('[data-dismiss]')) {
 }
 initShortcuts();
 initAppearance();
+$('#mobileNew').onclick = startNewTask;
 hydrateCodexIcons();
 $('#emptyCodexMark').innerHTML = codexInterfaceMark('empty-codex-mark');
 
