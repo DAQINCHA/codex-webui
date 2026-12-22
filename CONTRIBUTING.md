@@ -18,20 +18,15 @@ Security vulnerabilities must be reported privately as described in [SECURITY.md
 
 Requirements:
 
-- Bun 1.3 or newer
-- Node.js 20 or newer for the PTY worker
+- Node.js 24 or newer
 - Git
 - An installed and authenticated Codex CLI for integration tests
-- Chrome, Edge, or Playwright Chromium for browser tests
 
 ```bash
-git clone https://github.com/lezi-fun/codex-webui.git
-cd codex-webui
-bun install
-bun run dev
+node --watch server.js
 ```
 
-Open `http://127.0.0.1:8899`. Use `bun run start` when file watching is not needed.
+Open `http://127.0.0.1:8899`. Use `node server.js` when file watching is not needed.
 
 ## Project conventions
 
@@ -58,13 +53,9 @@ Visual changes should be based on observable behavior or locally unpacked refere
 - Prevent text overlap and horizontal page overflow.
 - Include before/after screenshots for material layout changes.
 
-### Generated files
+### Browser modules
 
-Edit source files such as `public/app.js`; do not edit `public/app.bundle.js` or files under `dist/` by hand. Generate them with:
-
-```bash
-bun run build
-```
+Edit the files under `public/` directly and refresh the page. No build step is required.
 
 ### Filesystem and network safety
 
@@ -79,24 +70,12 @@ bun run build
 Run checks proportional to the change. The baseline for a pull request is:
 
 ```bash
-bun run test:unit
-bun run check
+npm test
+npm run check
 git diff --check
 ```
 
-For browser-facing changes, start the server and run the relevant browser test or the full suite:
-
-```bash
-bun run start
-bun run test:browser
-```
-
-Tests requiring an authenticated Codex installation are separate:
-
-```bash
-bun run test:integration
-bun run test:e2e
-```
+Check UI changes manually. The separate Codex integration suite requires a signed-in CLI. Its optional `--send-prompt` flag sends a real prompt.
 
 If a suite cannot be run locally, state that clearly in the pull request.
 
@@ -122,7 +101,7 @@ docs: document review root configuration
 
 ## Reporting bugs
 
-Include the operating system, Bun version, Codex CLI version, browser, exact reproduction steps, non-sensitive logs, and screenshots when relevant. Note whether the behavior also occurs in Codex CLI or the desktop app.
+Include the operating system, Node.js version, Codex CLI version, browser, exact reproduction steps, non-sensitive logs, and screenshots when relevant. Note whether the behavior also occurs in Codex CLI or the desktop app.
 
 ## License
 

@@ -10,9 +10,9 @@
 
 ## Verification
 
-- [ ] `bun run test:unit`
-- [ ] `bun run check`
-- [ ] Relevant browser tests
+- [ ] `npm test`
+- [ ] `npm run check`
+- [ ] Manual UI checks
 - [ ] Relevant integration/E2E tests
 - [ ] `git diff --check`
 
