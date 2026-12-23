@@ -9,7 +9,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
     private(set) var isChoosingHost = false
 
     var onLocal: ((ShellWindowController) -> Void)?
-    var onRemote: ((ShellWindowController) -> Void)?
+    var onRemote: ((ShellWindowController, NSButton) -> Void)?
     var onRetry: ((ShellWindowController) -> Void)?
     var onRequestHostMenu: ((ShellWindowController) -> NSMenu)?
     var onBecomeKey: ((ShellWindowController) -> Void)?
@@ -17,7 +17,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
 
     private let overlay = NSView()
     private let welcome = NSStackView()
-    private let remoteButton = NSButton(title: "连接远程设备…", target: nil, action: nil)
+    private let issueRow = NSStackView()
+    private var localIssue: String?
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
     private let spinner = NSProgressIndicator()
     private let retryButton = NSButton(title: "重试", target: nil, action: nil)
@@ -246,38 +247,11 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         buttonRow.alignment = .centerY
         buttonRow.spacing = 10
         buttonRow.addArrangedSubview(retryButton)
-        remoteButton.target = self
-        remoteButton.action = #selector(chooseRemote)
-        remoteButton.bezelStyle = .rounded
-        buttonRow.addArrangedSubview(remoteButton)
         buttonRow.addArrangedSubview(switchHostButton)
         buttonRow.isHidden = true
         buttonRow.translatesAutoresizingMaskIntoConstraints = false
 
-        let icon = NSImageView(image: NSApp.applicationIconImage)
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        icon.widthAnchor.constraint(equalToConstant: 88).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 88).isActive = true
-        let title = NSTextField(labelWithString: "Codex WebUI")
-        title.font = .systemFont(ofSize: 23, weight: .semibold)
-        let hint = NSTextField(labelWithString: "选择运行 Codex 的设备。连接远程设备无需在本机安装 Node.js。")
-        hint.textColor = .secondaryLabelColor
-        let local = NSButton(title: "使用本机", target: self, action: #selector(chooseLocal))
-        let remote = NSButton(title: "连接远程设备…", target: self, action: #selector(chooseRemote))
-        for button in [local, remote] {
-            button.bezelStyle = .rounded
-            button.controlSize = .large
-            button.widthAnchor.constraint(equalToConstant: 156).isActive = true
-        }
-        let choices = NSStackView(views: [local, remote])
-        choices.orientation = .horizontal
-        choices.spacing = 12
-        welcome.orientation = .vertical
-        welcome.alignment = .centerX
-        welcome.spacing = 10
-        for view in [icon, title, hint, choices] as [NSView] { welcome.addArrangedSubview(view) }
-        welcome.setCustomSpacing(22, after: hint)
-        welcome.isHidden = true
+        buildWelcome()
 
         let stack = NSStackView(views: [welcome, spinner, statusLabel, buttonRow])
         stack.orientation = .vertical
@@ -310,18 +284,67 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         window.contentView = container
     }
 
-    func showWelcome() {
+    private func buildWelcome() {
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.widthAnchor.constraint(equalToConstant: 88).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        let title = NSTextField(labelWithString: "Codex WebUI")
+        title.font = .systemFont(ofSize: 24, weight: .semibold)
+        let local = DeviceChoiceButton(symbol: "desktopcomputer", name: "使用这台 Mac",
+                                       detail: "用本机的 Codex 处理这台电脑上的项目",
+                                       target: self, action: #selector(chooseLocal))
+        let remote = DeviceChoiceButton(symbol: "network", name: "连接远程设备",
+                                        detail: "使用另一台电脑上的 Codex 和项目",
+                                        target: self, action: #selector(chooseRemote(_:)))
+
+        let notice = NSTextField(labelWithString: "这台 Mac 暂时无法运行 Codex")
+        notice.textColor = .secondaryLabelColor
+        notice.font = .systemFont(ofSize: 12)
+        let details = NSButton(title: "查看原因", target: self, action: #selector(showLocalIssue))
+        details.bezelStyle = .inline
+        details.controlSize = .small
+        issueRow.orientation = .horizontal
+        issueRow.alignment = .centerY
+        issueRow.addArrangedSubview(notice)
+        issueRow.addArrangedSubview(details)
+
+        welcome.orientation = .vertical
+        welcome.alignment = .centerX
+        welcome.spacing = 10
+        for view in [icon, title, local, remote, issueRow] as [NSView] { welcome.addArrangedSubview(view) }
+        welcome.setCustomSpacing(24, after: title)
+        welcome.setCustomSpacing(16, after: remote)
+        welcome.isHidden = true
+    }
+
+    func showWelcome(localIssue: String? = nil) {
+        setHost(.localDefault)
+        self.localIssue = localIssue
+        issueRow.isHidden = localIssue == nil
         isChoosingHost = true
         window.title = "Codex WebUI"
         welcome.isHidden = false
+        spinner.stopAnimation(nil)
         spinner.isHidden = true
         statusLabel.isHidden = true
         buttonRow.isHidden = true
+        dragStrip.isHidden = false
+        dragStrip.hotRects = []
         overlay.isHidden = false
     }
 
     @objc private func chooseLocal() { onLocal?(self) }
-    @objc private func chooseRemote() { onRemote?(self) }
+    @objc private func chooseRemote(_ sender: NSButton) { onRemote?(self, sender) }
+
+    @objc private func showLocalIssue() {
+        guard let localIssue else { return }
+        let alert = NSAlert()
+        alert.messageText = "无法在这台 Mac 上运行 Codex"
+        alert.informativeText = localIssue
+        alert.addButton(withTitle: "知道了")
+        alert.beginSheetModal(for: window, completionHandler: nil)
+    }
 
     func showStarting() {
         isChoosingHost = false
@@ -338,11 +361,11 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
     }
 
     func showFailure(_ message: String) {
+        guard !isChoosingHost else { return }
         spinner.stopAnimation(nil)
         spinner.isHidden = true
         statusLabel.stringValue = message
         statusLabel.textColor = .labelColor
-        remoteButton.isHidden = !host.isLocal
         buttonRow.isHidden = false
         overlay.isHidden = false
     }
@@ -541,6 +564,82 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
             index += 1
         }
         return candidate
+    }
+}
+
+/// 整行是一个原生按钮，键盘焦点、读屏和点击区域一致。
+private final class DeviceChoiceButton: NSButton {
+    private var hovered = false { didSet { needsDisplay = true } }
+
+    init(symbol: String, name: String, detail: String, target: AnyObject, action: Selector) {
+        super.init(frame: .zero)
+        self.target = target
+        self.action = action
+        title = ""
+        isBordered = false
+        focusRingType = .exterior
+        setAccessibilityLabel(name)
+        setAccessibilityHelp(detail)
+
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        icon.symbolConfiguration = .init(pointSize: 22, weight: .regular)
+        icon.contentTintColor = .labelColor
+        let heading = NSTextField(labelWithString: name)
+        heading.font = .systemFont(ofSize: 15, weight: .semibold)
+        let caption = NSTextField(labelWithString: detail)
+        caption.font = .systemFont(ofSize: 12)
+        caption.textColor = .secondaryLabelColor
+        let text = NSStackView(views: [heading, caption])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 4
+        let arrow = NSImageView()
+        arrow.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+        arrow.symbolConfiguration = .init(pointSize: 12, weight: .medium)
+        arrow.contentTintColor = .secondaryLabelColor
+        for view in [icon, text, arrow] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            view.centerYAnchor.constraint(equalTo: centerYAnchor).isActive = true
+        }
+        translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 388),
+            heightAnchor.constraint(equalToConstant: 74),
+            icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            icon.widthAnchor.constraint(equalToConstant: 32),
+            text.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 14),
+            text.trailingAnchor.constraint(lessThanOrEqualTo: arrow.leadingAnchor, constant: -10),
+            arrow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18)
+        ])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .mouseEnteredAndExited, .activeInKeyWindow],
+                                       owner: self, userInfo: nil))
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    private var outline: NSBezierPath {
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 14, yRadius: 14)
+    }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { outline.fill() }
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = outline
+        let pressed = cell?.isHighlighted == true
+        NSColor.controlBackgroundColor.setFill()
+        shape.fill()
+        if hovered || pressed {
+            NSColor.controlAccentColor.withAlphaComponent(pressed ? 0.15 : 0.06).setFill()
+            shape.fill()
+        }
+        (hovered || pressed ? NSColor.controlAccentColor.withAlphaComponent(0.55) : NSColor.separatorColor).setStroke()
+        shape.stroke()
     }
 }
 

@@ -13,7 +13,9 @@ enum HostKind: String, Codable {
 }
 
 struct HostProfile: Codable, Equatable {
-    static let localId = "local"
+    // 旧版启动前就会写入 "local"，不能据此判断用户选过本机。
+    // 换用只在本机服务就绪后才保存的 ID，已保存的远程 UUID 继续有效。
+    static let localId = "local-ready"
     static let localDefault = HostProfile(id: localId, name: "本机", kind: .local, urlString: "")
 
     var id: String
@@ -121,7 +123,7 @@ final class HostStore {
     func removeRemote(id: String) {
         saveRemotes(loadHosts().filter { !$0.isLocal && $0.id != id })
         if defaults.string(forKey: Self.activeHostIdKey) == id {
-            setActiveHostId(HostProfile.localId)
+            defaults.removeObject(forKey: Self.activeHostIdKey)
         }
     }
 

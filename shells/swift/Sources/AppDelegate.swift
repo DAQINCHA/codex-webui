@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openWindow(for host: HostProfile?, isPrimary: Bool = false, remember: Bool = true) {
         let controller = ShellWindowController(host: host ?? .localDefault, isPrimaryWindow: isPrimary)
         controller.onLocal = { [weak self] target in self?.connect(controller: target, to: .localDefault, remember: true) }
-        controller.onRemote = { [weak self] target in self?.presentHostEditor(existing: nil, targetWindow: target) }
+        controller.onRemote = { [weak self] target, button in self?.chooseRemote(for: target, from: button) }
         controller.onRetry = { [weak self] target in self?.connect(controller: target, to: target.host, remember: false) }
         controller.onRequestHostMenu = { [weak self] target in self?.makeHostMenu(for: target, includeShortcuts: false) ?? NSMenu() }
         controller.onBecomeKey = { [weak self] target in self?.lastActiveController = target; self?.rebuildHostsMenu() }
@@ -81,14 +81,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if host.isLocal {
             let expectedId = host.id
             ensureLocalServer { [weak self, weak controller] result in
-                guard let self, let controller, controller.host.id == expectedId else { return }
+                guard let self, let controller, !controller.isChoosingHost, controller.host.id == expectedId else { return }
                 switch result {
                 case .ready:
-                    if remember || self.store.activeHost() == nil { self.store.setActiveHostId(host.id) }
-                    if let url = self.localServer?.baseURL { controller.load(url) }
-                    else { controller.showFailure("本机服务地址无效，请重试。") }
+                    guard let url = self.localServer?.baseURL else {
+                        controller.showWelcome(localIssue: "本机服务地址无效，请重试。")
+                        self.rebuildHostsMenu()
+                        return
+                    }
+                    if remember { self.store.setActiveHostId(host.id) }
+                    controller.load(url)
                 case .failed(let message):
-                    controller.showFailure(message)
+                    controller.showWelcome(localIssue: message)
+                    self.rebuildHostsMenu()
                 }
             }
             return
@@ -291,6 +296,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         presentHostEditor(existing: nil, targetWindow: (sender.representedObject as? ShellWindowController) ?? activeController())
     }
 
+    private func chooseRemote(for controller: ShellWindowController, from button: NSButton) {
+        let remotes = store.loadHosts().filter { !$0.isLocal }
+        guard !remotes.isEmpty else {
+            presentHostEditor(existing: nil, targetWindow: controller)
+            return
+        }
+        let menu = NSMenu()
+        for host in remotes {
+            let item = menuItem(host.name, action: #selector(switchHostMenuItem(_:)), target: self,
+                                represented: HostMenuPayload(controller: controller, host: host))
+            item.toolTip = host.urlString
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(menuItem("添加远程设备…", action: #selector(addRemoteHostMenuItem(_:)),
+                              target: self, represented: controller))
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.isFlipped ? button.bounds.height + 4 : -4), in: button)
+    }
+
     @objc private func editRemoteHostMenuItem(_ sender: NSMenuItem) {
         guard let payload = sender.representedObject as? HostMenuPayload else { return }
         presentHostEditor(existing: payload.host, targetWindow: payload.controller ?? activeController())
@@ -309,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         store.removeRemote(id: host.id)
         for controller in controllers where controller.host.id == host.id {
-            connect(controller: controller, to: HostProfile.localDefault, remember: true)
+            controller.showWelcome()
         }
         rebuildHostsMenu()
     }
@@ -322,8 +346,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         localServerStarting = false
         localServerWaiters.removeAll()
         previous?.stopAndWait()
-        for controller in controllers where controller.host.isLocal {
-            connect(controller: controller, to: HostProfile.localDefault, remember: false)
+        let target = activeController()
+        for controller in controllers where controller.host.isLocal && (!controller.isChoosingHost || controller === target) {
+            connect(controller: controller, to: .localDefault, remember: controller === target)
         }
     }
 
@@ -337,7 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isEditing = existing != nil
         let alert = NSAlert()
         alert.messageText = isEditing ? "编辑远程设备" : "添加远程设备"
-        alert.informativeText = errorMessage ?? "请填写可信的 Codex WebUI 局域网或 Tailscale 地址。登录密码在连接后输入。"
+        alert.informativeText = errorMessage ?? "给设备起个名字，填入平时在浏览器里打开 Codex WebUI 的地址。连接后再输入密码。"
         if errorMessage != nil { alert.alertStyle = .warning }
 
         let width: CGFloat = 360
