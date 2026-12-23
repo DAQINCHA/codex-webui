@@ -15,9 +15,9 @@ import { loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
 import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
-  renderHeader,
   renderThreads,
   shortPath,
+  updateThreadName,
   updateSidebarThreadActivity
 } from "./threads.js";
 import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
@@ -64,11 +64,7 @@ function onNotification(method, p) {
     renderThreads()
   }
   else if (method === 'thread/name/updated') {
-    const t = state.threads.find(x => x.id === p.threadId);
-    if (t) t.name = p.name || p.threadName;
-    if (state.active?.id === p.threadId) state.active.name = p.name || p.threadName;
-    renderThreads();
-    renderHeader()
+    updateThreadName(p.threadId, p.name || p.threadName)
   }
   else if (method === 'turn/started') {
     if (!p.threadId || p.threadId === state.active?.id) setActiveTurnId(p.turn?.id || '');

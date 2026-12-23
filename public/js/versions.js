@@ -2,7 +2,7 @@ import { $, state, toast } from "./context.js";
 import { codexIcon } from "../codex-icons.js";
 import { rpc } from "./bridge.js";
 import { openThread, openBranch } from "./history.js";
-import { archiveThread, deleteThread, renderHeader, renderThreads, titleOf } from "./threads.js";
+import { archiveThread, deleteThread, titleOf, updateThreadName } from "./threads.js";
 import { activeTurnId, resizePrompt } from "./sync.js";
 import { sendDraft } from "./composer.js";
 
@@ -44,10 +44,8 @@ function renameSession(thread) {
     save.disabled = true;
     try {
       await rpc('thread/name/set', {threadId:id, name});
-      for (const row of [state.active, ...state.threads]) if (row?.id === id) row.name = name;
+      updateThreadName(id, name);
       dialog.close();
-      renderThreads();
-      if (state.active?.id === id) renderHeader();
     } catch (e) { error.textContent = e.message }
     finally { save.disabled = false }
   };

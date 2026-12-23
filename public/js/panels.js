@@ -133,7 +133,6 @@ function syncOverlayPanelMode() {
   if (modal && !panel.contains(document.activeElement)) {
     requestAnimationFrame(() => $('#closeSidePanel').focus());
   }
-  renderChanges()
 }
 
 function setBrowserStatus(text, tone = 'ready') {
@@ -244,7 +243,7 @@ function setSidePanelView(view, title) {
   if (review) $('#reviewTab').hidden = false;
   if (files || browser || sideTask) $('#utilityTab').hidden = false;
   $('#sidePanelTitle').textContent = title || (launcher ? '新标签页' : review ? '审阅' : $('#utilityTab').textContent);
-  renderChanges();
+  if (review) renderChanges();
   if (files) renderSideFiles(true);
   if (sideTask) renderSideTasks();
   if (overlayPanelsEnabled() && document.body.classList.contains('side-panel-open')) requestAnimationFrame(() => $('#closeSidePanel').focus())

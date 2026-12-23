@@ -11,12 +11,14 @@ import { shortPath } from "./threads.js";
 
 const reviewPreferences = createReviewPreferences(JSON.parse(localStorage.getItem('codex-webui-review-preferences') || '{}'));
 let reviewPatchState = 'undo';
+let reviewFrame = null;
 
 function resetReviewState() {
   state.turnDiffs.clear();
   state.activeReview = null;
   reviewPatchState = 'undo';
   $('#reviewTab').hidden = true;
+  $('#changeList').replaceChildren();
   if (!$('#reviewPanelContent').hidden) setSidePanelView('launcher', '新标签页');
   renderChanges()
 }
@@ -27,8 +29,6 @@ function diffForTurn(turnId) {
 
 function recordTurnReview(turnId, raw, source = 'fileChange') {
   if (!turnId || !raw) return null;
-  const existing = state.turnDiffs.get(turnId);
-  if (source !== 'native' && existing?.source === 'native') return existing;
   const review = parseUnifiedDiff(raw);
   if (!review.hasChanges) return null;
   review.turnId = turnId;
@@ -36,13 +36,23 @@ function recordTurnReview(turnId, raw, source = 'fileChange') {
   state.turnDiffs.set(turnId, review);
   state.activeReview = review;
   $('#reviewTab').hidden = false;
-  renderChanges();
+  scheduleReviewRender();
   return review
 }
 
 function syncTurnReviewFromItems(turnId) {
-  const items = state.activityItems.get(turnId), changes = items ? [...items.values()].flatMap(item => item?.type === 'fileChange' && Array.isArray(item.changes) ? item.changes : []) : [], raw = unifiedDiffFromFileChanges(changes);
-  if (raw) recordTurnReview(turnId, raw)
+  if (diffForTurn(turnId)?.source === 'native') return;
+  const items = state.activityItems.get(turnId);
+  const changes = items ? [...items.values()].flatMap(item =>
+    item?.type === 'fileChange' && Array.isArray(item.changes) ? item.changes : []) : [];
+  if (!recordTurnReview(turnId, unifiedDiffFromFileChanges(changes))) scheduleReviewRender();
+}
+
+function scheduleReviewRender() {
+  if (reviewFrame !== null) return;
+  // 刷新前面板仍显示上一次的差异，避免误撤销新一轮的内容。
+  $('#reviewPatch').disabled = true;
+  reviewFrame = requestAnimationFrame(renderChanges);
 }
 
 function saveReviewPreferences() {
@@ -75,11 +85,14 @@ function syncReviewControls(review) {
 }
 
 function renderChanges() {
+  if (reviewFrame !== null) cancelAnimationFrame(reviewFrame);
+  reviewFrame = null;
   const list = $('#changeList'), review = state.activeReview || [...state.turnDiffs.values()].at(-1) || null;
+  $('#changeCount').textContent = review?.hasChanges ? review.fileCount : state.changes.size;
+  if ($('#sidePanel').hidden || $('#reviewPanelContent').hidden) return;
   list.dataset.mode = reviewPreferences.mode;
   list.classList.toggle('wrap', reviewPreferences.wrap);
   if (review?.hasChanges) {
-    $('#changeCount').textContent = review.fileCount;
     $('#changeSummary').textContent = `${review.fileCount} 个文件已更改`;
     $('#reviewStats').innerHTML = `<span class="plus">+${review.linesAdded}</span><span class="minus">−${review.linesDeleted}</span>`;
     list.innerHTML = '';
@@ -106,7 +119,6 @@ function renderChanges() {
     return
   }
   $('#reviewStats').textContent = '';
-  $('#changeCount').textContent = state.changes.size;
   $('#changeSummary').textContent = state.changes.size ? `${state.changes.size} 个文件已更改`: '暂无更改';
   list.innerHTML = '';
   for (const [path, ch] of state.changes) {

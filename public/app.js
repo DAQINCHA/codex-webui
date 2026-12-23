@@ -62,7 +62,6 @@ import {
   loadFolders,
   openFolderPicker,
   refreshComposerPlaceholder,
-  setProjectless,
   setWorkspace,
   toggleFolderFavorite,
   useProjectless,
@@ -226,11 +225,6 @@ document.addEventListener('click', e => {
     setSidebarSearchOpen(false);
   }
 });
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  scheduleThreadListRefresh(0);
-  scheduleActiveThreadSync(0)
-});
 addEventListener('keydown', e => {
   if ($('dialog[open]:not(#imageViewer)')) return;
   if (e.key === 'Escape') {
@@ -270,12 +264,10 @@ function boot() {
   syncPermissionControl();
   const config = JSON.parse(decodeURIComponent(document.querySelector('meta[name="webui-config"]').content));
   state.config = config;
-  if (config.projectless || savedProject === '~') setProjectless();
-  else setWorkspace(savedProject || config.defaultCwd || '.');
+  setWorkspace(config.projectless || savedProject === '~' ? null : savedProject || config.defaultCwd || '.');
   refreshComposerPlaceholder();
   syncModelLabel();
   renderContextUsage();
-  renderChanges();
   syncComposerSubmitState();
   connect();
 }

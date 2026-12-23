@@ -126,6 +126,7 @@ function setStatus(kind, text) {
 
 async function loadInitial(refreshAccount = false) {
   loadAccount(refreshAccount);
+  const permissions = loadPermissionProfiles({refresh: true});
   const restore = !state.active && rememberedThreadId ? openThread(rememberedThreadId) : null;
   const list = $('#threadList'), modelButton = $('#modelButton');
   const finishList = beginPending(list), finishModels = beginPending(modelButton);
@@ -150,7 +151,7 @@ async function loadInitial(refreshAccount = false) {
         finishModels();
         if (!state.models.length) syncModelLabel()
       }),
-      loadPermissionProfiles()
+      permissions
     ]);
   } catch (e) {
     toast(e.message);

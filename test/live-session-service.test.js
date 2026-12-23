@@ -8,6 +8,19 @@ import { LiveSessionStore, parseRollout } from "../lib/live-session-service.js";
 const line = (type, payload, timestamp = "2026-08-11T06:26:25.000Z") => JSON.stringify({ timestamp, type, payload }) + "\n";
 
 describe("Desktop-style live session reader", () => {
+  test("evicts the least recently used thread path and clears stale paths", () => {
+    const store = new LiveSessionStore();
+    for (let i = 0; i < 256; i++) store.rememberThread({ id: String(i), path: `session-${i}` });
+    assert.equal(store.pathFor("0"), "session-0");
+    store.rememberThread({ id: "256", path: "session-256" });
+    assert.equal(store.pathFor("1"), undefined);
+    assert.equal(store.pathFor("0"), "session-0");
+    store.forgetThread("0");
+    assert.equal(store.pathFor("0"), undefined);
+    store.clear();
+    assert.equal(store.pathFor("256"), undefined);
+  });
+
   test("reconstructs an active CLI command and its available output", () => {
     const input = [
       line("event_msg", { type: "task_started", turn_id: "turn-1", started_at: 10 }),
@@ -118,6 +131,17 @@ describe("Desktop-style live session reader", () => {
         changes: [{ path: "/tmp/live.ts", diff: "@@ -1 +1 @@\n-a\n+b\n" }],
       });
       assert.equal(store.read(path).turn.items.length, 2);
+      const message = Buffer.from(line("response_item", {
+        type: "message", id: "msg-3", role: "assistant", content: "中文".repeat(50000),
+      }));
+      const split = message.indexOf("中") + 1;
+      appendFileSync(path, message.subarray(0, split));
+      assert.equal(store.read(path).turn.items.length, 2);
+      appendFileSync(path, message.subarray(split));
+      const latest = store.read(path);
+      assert.equal(latest.turn.items.at(-1).text, "中文".repeat(50000));
+      store.clear();
+      assert.deepEqual(store.read(path), latest);
     } finally { rmSync(directory, { recursive: true, force: true }); }
   });
 

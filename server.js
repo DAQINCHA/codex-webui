@@ -116,7 +116,6 @@ const sideChats = createSideChats({request, sendRaw, workspace});
 const threadTitles = createThreadTitles({request, sendRaw});
 const library = createLibrary({dataDir, request, workspace, broadcast});
 const liveSessions = new LiveSessionStore();
-const threadPaths = new Map();
 let codexSessionsRoot = resolve(process.env.CODEX_HOME || join(homeDir, ".codex"), "sessions");
 let seq = 1;
 let codex = null;
@@ -166,6 +165,7 @@ function startCodex() {
     connected = false;
     accountLoader.invalidate();
     reviewDiffs.clear();
+    liveSessions.clear();
     approvals.clear();
     tasks.disconnect();
     sideChats.disconnect();
@@ -248,6 +248,7 @@ function handleCodex(message) {
   }
   if (message.method) {
     if (message.method === "serverRequest/resolved") approvals.delete(message.params?.requestId);
+    if (message.method === "thread/archived" || message.method === "thread/deleted") liveSessions.forgetThread(message.params?.threadId);
     if (message.method === "project/changed" || message.method === "thread/project/updated") sidebarProjects.invalidate();
     if (message.method === "account/updated") {
       accountLoader.invalidate();
@@ -285,20 +286,28 @@ function recordReviewDiffsFromRpc(method, params, result) {
   }
 }
 
-function recordThreadPathsFromRpc(result) {
-  const threads = [result?.thread, ...(Array.isArray(result?.data) ? result.data : [])].filter(Boolean);
-  for (const thread of threads) {
-    if (typeof thread?.id === "string" && typeof thread?.path === "string") threadPaths.set(thread.id, thread.path);
+async function applyStoredReviewPatch({ threadId, turnId, action }) {
+  const { diff } = reviewDiffs.begin(threadId, turnId, action);
+  let success = false;
+  try {
+    const result = await request("thread/read", { threadId, includeTurns: false });
+    const cwd = result?.thread?.cwd;
+    if (typeof cwd !== "string" || !cwd) throw new Error("Thread working directory is unavailable");
+    const patch = await applyReviewPatch({ cwd, diff, action }, reviewRoots);
+    success = true;
+    return patch;
+  } finally {
+    reviewDiffs.finish(threadId, turnId, action, success);
   }
 }
 
 async function readLiveThread(threadId) {
   if (typeof threadId !== "string" || !threadId) throw new Error("Invalid thread id");
-  let path = threadPaths.get(threadId);
+  let path = liveSessions.pathFor(threadId);
   if (!path) {
     const result = await request("thread/read", { threadId, includeTurns: false });
-    recordThreadPathsFromRpc(result);
-    path = threadPaths.get(threadId);
+    liveSessions.rememberThread(result?.thread);
+    path = liveSessions.pathFor(threadId);
   }
   if (!path) return { active: false, turn: null, lastEventAt: null };
   const child = relative(codexSessionsRoot, resolve(path));
@@ -367,11 +376,13 @@ async function dispatchBrowserMessage(message, req) {
         result.data = result.data.filter(thread => !thread.ephemeral);
         if (!params.archived && !params.cursor) await library.addPinned(result.data);
         result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
+        if (!params.archived) for (const thread of result.data) liveSessions.rememberThread(thread);
       } else if (["thread/start", "thread/read", "thread/unarchive"].includes(message.method) && result.thread) {
         [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
       }
       if (message.method === "thread/delete") library.forget(params.threadId);
-      recordThreadPathsFromRpc(result);
+      if (message.method === "thread/delete" || message.method === "thread/archive") liveSessions.forgetThread(params.threadId);
+      else if (result?.thread) liveSessions.rememberThread(result.thread);
       recordReviewDiffsFromRpc(message.method, params, result);
       return { type: "rpc/result", id, result };
     } catch (error) {
@@ -448,26 +459,32 @@ function validBrowserPassword(req, submittedPassword) {
   return requestMatchesSecret(req, submittedPassword, accessToken);
 }
 
-function sendAuthError(res, status, error, extraHeaders = {}) {
+function sendJson(res, status, payload, extraHeaders = {}) {
+  const body = JSON.stringify(payload);
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(body),
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     ...extraHeaders,
   });
-  res.end(JSON.stringify({ error }));
+  res.end(body);
+}
+
+function sendError(res, status, error, extraHeaders) {
+  sendJson(res, status, { error: error instanceof Error ? error.message : String(error) }, extraHeaders);
+}
+
+function methodNotAllowed(res, allow) {
+  sendError(res, 405, "Method not allowed", { allow });
 }
 
 function issueBrowserSession(req, res) {
   if (!authSecret) throw new Error("Authentication is not configured");
   const session = createPasswordSession(authSecret);
-  res.writeHead(200, {
-    "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
+  sendJson(res, 200, { ok: true }, {
     "set-cookie": passwordSessionCookie(session.token, { secure: Boolean((req.socket).encrypted) }),
-    "x-content-type-options": "nosniff",
   });
-  res.end(JSON.stringify({ ok: true }));
 }
 
 function encodeContentDispositionFilename(filename) {
@@ -529,11 +546,7 @@ function sendShell(req, res, authenticated) {
 async function handleHttp(req, res) {
   let url;
   try { url = new URL(req.url || "/", "http://localhost"); }
-  catch {
-    res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-    res.end(JSON.stringify({ error: "Invalid request URL" }));
-    return;
-  }
+  catch { return sendError(res, 400, "Invalid request URL"); }
   let decodedPathname = url.pathname;
   try { decodedPathname = decodeURIComponent(url.pathname); } catch {}
   const authenticated = isAuthorizedHttpRequest(req, authSecret);
@@ -542,42 +555,28 @@ async function handleHttp(req, res) {
     return;
   }
   if (url.pathname === "/api/auth/status") {
-    res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-    res.end(JSON.stringify({
+    return sendJson(res, 200, {
       setupRequired: passwordSetupRequired() && !authenticated && canSetPassword(req),
       setupPending: passwordSetupRequired() && !authenticated && !canSetPassword(req),
       passwordRequired: browserPasswordConfigured(),
       authenticated,
-    }));
-    return;
+    });
   }
   if (url.pathname === "/api/auth/setup") {
-    if (!canSetPassword(req)) {
-      sendAuthError(res, 403, "Password setup is unavailable on this network");
-      return;
-    }
-    if (req.method !== "POST") {
-      sendAuthError(res, 405, "Method not allowed", { allow: "POST" });
-      return;
-    }
+    if (!canSetPassword(req)) return sendError(res, 403, "Password setup is unavailable on this network");
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
     let payload;
     try { payload = await readJsonBody(req, 4096); }
-    catch (error) {
-      sendAuthError(res, 400, error instanceof Error ? error.message : "Invalid setup request");
-      return;
-    }
+    catch (error) { return sendError(res, 400, error instanceof Error ? error : "Invalid setup request"); }
     const submittedPassword = typeof payload?.password === "string" ? payload.password : "";
     if (submittedPassword.length < 12 || submittedPassword.length > 256) {
-      sendAuthError(res, 400, "Password must be between 12 and 256 characters");
-      return;
+      return sendError(res, 400, "Password must be between 12 and 256 characters");
     }
     if (!requestMatchesSecret(req, submittedPassword, submittedPassword)) {
-      sendAuthError(res, 403, "Password setup request was rejected");
-      return;
+      return sendError(res, 403, "Password setup request was rejected");
     }
     if (!passwordSetupRequired() || passwordSetupInProgress) {
-      sendAuthError(res, 409, "Password setup is no longer available");
-      return;
+      return sendError(res, 409, "Password setup is no longer available");
     }
     passwordSetupInProgress = true;
     try {
@@ -592,10 +591,10 @@ async function handleHttp(req, res) {
           managedPassword = loadStoredPassword(managedPasswordPath);
           authSecret = storedPasswordSessionSecret(managedPassword);
         } catch { /* Keep the original exclusive-create failure as the response. */ }
-        sendAuthError(res, 409, "Password setup is no longer available");
+        sendError(res, 409, "Password setup is no longer available");
       } else {
         console.error("[codex-webui] password setup failed", error);
-        sendAuthError(res, 500, "Unable to save the password");
+        sendError(res, 500, "Unable to save the password");
       }
     } finally {
       passwordSetupInProgress = false;
@@ -603,21 +602,12 @@ async function handleHttp(req, res) {
     return;
   }
   if (url.pathname === "/api/auth/login") {
-    if (req.method !== "POST") {
-      sendAuthError(res, 405, "Method not allowed", { allow: "POST" });
-      return;
-    }
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
     let payload;
     try { payload = await readJsonBody(req, 4096); }
-    catch {
-      sendAuthError(res, 401, "Incorrect password");
-      return;
-    }
+    catch { return sendError(res, 401, "Incorrect password"); }
     const submittedPassword = typeof payload?.password === "string" ? payload.password : "";
-    if (!validBrowserPassword(req, submittedPassword)) {
-      sendAuthError(res, 401, "Incorrect password");
-      return;
-    }
+    if (!validBrowserPassword(req, submittedPassword)) return sendError(res, 401, "Incorrect password");
     issueBrowserSession(req, res);
     return;
   }
@@ -626,11 +616,7 @@ async function handleHttp(req, res) {
     return;
   }
   if (url.pathname === "/api/events") {
-    if (req.method !== "GET") {
-      res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "GET" });
-      res.end(JSON.stringify({ error: "Method not allowed" }));
-      return;
-    }
+    if (req.method !== "GET") return methodNotAllowed(res, "GET");
     res.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",
@@ -650,69 +636,54 @@ async function handleHttp(req, res) {
     return;
   }
   if (url.pathname === "/api/rpc" || url.pathname === "/api/codex/respond" || url.pathname === "/api/side-chat") {
-    if (req.method !== "POST") {
-      res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "POST" });
-      res.end(JSON.stringify({ error: "Method not allowed" }));
-      return;
-    }
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
     try {
       const payload = await readJsonBody(req, 4 * 1024 * 1024);
       if (url.pathname === "/api/side-chat") {
         const result = await sideChats.handle(payload, res);
-        if (result) {
-          res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-          res.end(JSON.stringify(result));
-        }
+        if (result) sendJson(res, 200, result);
         return;
       }
       const message = url.pathname === "/api/rpc"
         ? { type: "rpc", id: payload.id, method: payload.method, params: payload.params || {} }
         : { type: payload.error ? "codex/error" : "codex/response", requestId: payload.requestId, result: payload.result, error: payload.error };
       const reply = await dispatchBrowserMessage(message, req);
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      res.end(JSON.stringify(reply));
+      sendJson(res, 200, reply);
     } catch (error) {
-      res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      sendError(res, 400, error);
     }
     return;
   }
   if (url.pathname === "/api/health") {
-    res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    res.end(JSON.stringify({ ok: true, codex: connected, version: "0.2.0" }));
-    return;
+    return sendJson(res, 200, { ok: true, codex: connected, version: "0.2.0" });
   }
   if (url.pathname === "/api/workspace/context") {
     try {
       const context = readWorkspaceContext(url.searchParams.get("cwd") || defaultCwd, browseRoots);
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify(context));
+      sendJson(res, 200, context);
     } catch (error) {
-      res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      sendError(res, 400, error);
     }
     return;
   }
   if (url.pathname === "/api/threads/search") {
-    if (req.method !== "POST") return sendAuthError(res, 405, "Method not allowed", {allow:"POST"});
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     let search;
     try {
       search = parseThreadSearch(await readJsonBody(req, 8192));
     } catch (error) {
-      return sendAuthError(res, 400, error.message);
+      return sendError(res, 400, error);
     }
     try {
       const result = await searchThreads({
         request, signal:controller.signal,
         group:threads => sidebarProjects.group(threads, resolve(codexSessionsRoot, ".."))
       }, search);
-      if (res.destroyed) return;
-      res.writeHead(200, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", "x-content-type-options":"nosniff"});
-      res.end(JSON.stringify(result));
+      if (!res.destroyed) sendJson(res, 200, result);
     } catch {
-      if (!res.destroyed) sendAuthError(res, 502, "无法读取历史会话，请稍后重试");
+      if (!res.destroyed) sendError(res, 502, "无法读取历史会话，请稍后重试");
     }
     return;
   }
@@ -721,20 +692,15 @@ async function handleHttp(req, res) {
       const cwd = url.searchParams.get("cwd") || defaultCwd;
       const query = url.searchParams.get("query") || "";
       const items = await searchWorkspaceFiles(cwd, query, { allowedRoots: browseRoots, limit: 30 });
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify({ cwd, query, items }));
+      sendJson(res, 200, { cwd, query, items });
     } catch (error) {
-      res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      sendError(res, 400, error);
     }
     return;
   }
   if (url.pathname === "/api/files/upload") {
-    const reply = (status, payload) => {
-      res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff", allow: "POST" });
-      res.end(JSON.stringify(payload));
-    };
-    if (req.method !== "POST") return reply(405, { error: "Method not allowed" });
+    const reply = (status, payload) => sendJson(res, status, payload, { allow: "POST" });
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
     if (req.headers["content-type"] !== "application/octet-stream") {
       return reply(415, { error: "Expected a binary file upload" });
     }
@@ -773,62 +739,32 @@ async function handleHttp(req, res) {
     }
     return;
   }
-  if (url.pathname === "/api/files/download") {
-    if (req.method !== "GET") {
-      res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "GET", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: "Method not allowed" }));
-      return;
-    }
+  if (url.pathname === "/api/files/download" || url.pathname === "/api/images/local") {
+    if (req.method !== "GET") return methodNotAllowed(res, "GET");
+    const image = url.pathname === "/api/images/local";
+    const resolveFile = image ? resolveLocalImage : resolveLocalFile;
     try {
-      const file = resolveLocalFile(url.searchParams.get("path"), {
+      const file = resolveFile(url.searchParams.get("path"), {
         cwd: url.searchParams.get("cwd") || defaultCwd,
         home: homeDir,
-        allowedRoots: fileRoots,
+        allowedRoots: image ? imageRoots : fileRoots,
       });
       allowDownload(file.path);
+      const disposition = image ? "inline" : 'attachment; filename="download"';
       res.writeHead(200, {
-        "content-type": "application/octet-stream",
+        "content-type": file.contentType || "application/octet-stream",
         "content-length": String(file.size),
-        "content-disposition": `attachment; filename="download"; filename*=UTF-8''${encodeContentDispositionFilename(file.filename)}`,
-        "cache-control": "no-store",
+        "content-disposition": `${disposition}; filename*=UTF-8''${encodeContentDispositionFilename(file.filename)}`,
+        "cache-control": image ? "private, max-age=60" : "no-store",
         "cross-origin-resource-policy": "same-origin",
         "x-content-type-options": "nosniff",
       });
       const stream = createReadStream(file.path);
-      stream.on("error", () => res.destroy());
-      req.on("aborted", () => stream.destroy());
+      stream.once("error", () => res.destroy());
+      res.once("close", () => stream.destroy());
       stream.pipe(res);
     } catch {
-      res.writeHead(404, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      res.end(JSON.stringify({ error: "File unavailable" }));
-    }
-    return;
-  }
-  if (url.pathname === "/api/images/local") {
-    if (req.method !== "GET") {
-      res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "GET", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: "Method not allowed" }));
-      return;
-    }
-    try {
-      const image = resolveLocalImage(url.searchParams.get("path"), {
-        cwd: url.searchParams.get("cwd") || defaultCwd,
-        home: homeDir,
-        allowedRoots: imageRoots,
-      });
-      allowDownload(image.path);
-      res.writeHead(200, {
-        "content-type": image.contentType,
-        "content-length": String(image.size),
-        "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(image.filename)}`,
-        "cache-control": "private, max-age=60",
-        "cross-origin-resource-policy": "same-origin",
-        "x-content-type-options": "nosniff",
-      });
-      res.end(readFileSync(image.path));
-    } catch {
-      res.writeHead(404, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-      res.end(JSON.stringify({ error: "Image unavailable" }));
+      sendError(res, 404, image ? "Image unavailable" : "File unavailable");
     }
     return;
   }
@@ -836,26 +772,14 @@ async function handleHttp(req, res) {
     if (!localAccount(req)) {
       if (url.pathname === "/api/account") {
         const { account } = await request("account/read", { refreshToken: false }).catch(() => ({}));
-        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-        res.end(JSON.stringify({ type: account?.type ?? "unknown", remote: true }));
-        return;
+        return sendJson(res, 200, { type: account?.type ?? "unknown", remote: true });
       }
-      res.writeHead(403, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: "Account identity is available only on localhost" }));
-      return;
+      return sendError(res, 403, "Account identity is available only on localhost");
     }
     try {
       const account = await accountLoader.get(url.searchParams.get("refresh") === "1");
-      if (url.pathname === "/api/account") {
-        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
-        res.end(JSON.stringify(toPublicAccountIdentity(account)));
-        return;
-      }
-      if (!account.imageUrl) {
-        res.writeHead(404, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-        res.end(JSON.stringify({ error: "No profile avatar" }));
-        return;
-      }
+      if (url.pathname === "/api/account") return sendJson(res, 200, toPublicAccountIdentity(account));
+      if (!account.imageUrl) return sendError(res, 404, "No profile avatar");
       const avatar = await fetchProfileAvatar(account.imageUrl);
       res.writeHead(200, {
         "content-type": avatar.contentType,
@@ -866,13 +790,8 @@ async function handleHttp(req, res) {
       res.end(avatar.body);
     } catch (error) {
       console.warn("[codex-webui] account request failed:", error instanceof Error ? error.message : String(error));
-      if (url.pathname === "/api/account/avatar") {
-        res.writeHead(502, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-        res.end(JSON.stringify({ error: "Profile avatar unavailable" }));
-        return;
-      }
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify(toPublicAccountIdentity(await resolveAccountIdentity({ account: null, requiresOpenaiAuth: true }))));
+      if (url.pathname === "/api/account/avatar") return sendError(res, 502, "Profile avatar unavailable");
+      sendJson(res, 200, toPublicAccountIdentity(await resolveAccountIdentity({ account: null, requiresOpenaiAuth: true })));
     }
     return;
   }
@@ -883,49 +802,20 @@ async function handleHttp(req, res) {
       const path = resolveBrowsePath(url.searchParams.get("path") || workspaceRoot || "~", roots, homeDir);
       if (!isDirectory(path)) throw new Error("Directory not found");
       const listing = listFolders(path, roots, { includeFiles: Boolean(workspaceRoot) });
-      res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify(listing));
+      sendJson(res, 200, listing);
     } catch (error) {
-      res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+      sendError(res, 400, error);
     }
     return;
   }
   if (url.pathname === "/api/review/patch") {
-    if (req.method !== "POST") {
-      res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "POST" });
-      res.end(JSON.stringify({ error: "Method not allowed" }));
-      return;
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
+    try {
+      const payload = parseReviewPatchRequest(await readJsonBody(req, 2_000_000));
+      sendJson(res, 200, await applyStoredReviewPatch(payload));
+    } catch (error) {
+      sendError(res, 400, error);
     }
-    let body = "";
-    req.setEncoding("utf8");
-    req.on("data", chunk => {
-      body += chunk;
-      if (body.length > 2_000_000) req.destroy(new Error("Review patch payload too large"));
-    });
-    req.on("end", async () => {
-      let requestPayload = null;
-      let operationStarted = false;
-      let success = false;
-      try {
-        const payload = JSON.parse(body || "{}");
-        requestPayload = parseReviewPatchRequest(payload);
-        const stored = reviewDiffs.begin(requestPayload.threadId, requestPayload.turnId, requestPayload.action);
-        operationStarted = true;
-        const threadResult = await request("thread/read", { threadId: requestPayload.threadId, includeTurns: false });
-        const cwd = threadResult?.thread?.cwd;
-        if (typeof cwd !== "string" || !cwd) throw new Error("Thread working directory is unavailable");
-        const result = await applyReviewPatch({ cwd, diff: stored.diff, action: requestPayload.action }, reviewRoots);
-        success = true;
-        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-        res.end(JSON.stringify(result));
-      } catch (error) {
-        res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-        res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
-      } finally {
-        if (operationStarted && requestPayload) reviewDiffs.finish(requestPayload.threadId, requestPayload.turnId, requestPayload.action, success);
-      }
-    });
     return;
   }
   const file = resolvePublicAsset(url.pathname, publicDir);
@@ -967,19 +857,19 @@ sseKeepalive.unref();
 const servers = listeners.map(({address, sources}) => {
   const server = createServer((req, res) => {
     if (sources && !sources.check(req.socket.remoteAddress)) {
-      sendAuthError(res, 403, "Network not allowed");
+      sendError(res, 403, "Network not allowed");
       return;
     }
     if (sources && !["127.0.0.1", "localhost"].includes(address)) {
       const host = req.headers.host;
       if (host !== address && host !== `${address}:${req.socket.localPort}`) {
-        sendAuthError(res, 403, "Unexpected host");
+        sendError(res, 403, "Unexpected host");
         return;
       }
     }
     handleHttp(req, res).catch(() => {
       if (res.headersSent) res.destroy();
-      else sendAuthError(res, 500, "WebUI request failed");
+      else sendError(res, 500, "WebUI request failed");
     });
   });
   server.listen(port, address, () => {

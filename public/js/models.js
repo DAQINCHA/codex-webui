@@ -4,6 +4,7 @@ import { $, escapeHtml, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 
 const permissionProfileRequestGate = createLatestRequestGate();
+let permissionProfilesCwd;
 const reasoningLabels = {none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最大', ultra: '超高'};
 
 function reasoningLabel(value) {
@@ -253,14 +254,20 @@ function setPermissionProfiles(profiles = []) {
   syncPermissionControl()
 }
 
-async function loadPermissionProfiles() {
+async function loadPermissionProfiles({refresh = false} = {}) {
   if (!state.connected) return;
+  const cwd = permissionProfileCwd();
+  if (!refresh && cwd === permissionProfilesCwd) return;
+  // null is a projectless task. undefined means no successful or pending request.
+  permissionProfilesCwd = cwd;
   const requestId = permissionProfileRequestGate.next();
   try {
-    const result = await rpc('permissionProfile/list', {cwd: permissionProfileCwd(), limit: 100});
+    const result = await rpc('permissionProfile/list', {cwd, limit: 100});
     if (permissionProfileRequestGate.isCurrent(requestId)) setPermissionProfiles(result.data || [])
   } catch {
-    if (permissionProfileRequestGate.isCurrent(requestId)) setPermissionProfiles([])
+    if (!permissionProfileRequestGate.isCurrent(requestId)) return;
+    permissionProfilesCwd = undefined;
+    setPermissionProfiles([])
   }
 }
 
@@ -324,6 +331,7 @@ function setPermissionMode(mode) {
 
 function openPermissionMenu() {
   closeModelMenu();
+  loadPermissionProfiles();
   syncPermissionControl();
   $('#permissionMenu').hidden = false;
   $('#modeButton').setAttribute('aria-expanded', 'true')

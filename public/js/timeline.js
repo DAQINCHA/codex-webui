@@ -14,7 +14,7 @@ import {
 } from "./activity.js";
 import { $, escapeHtml, scrollBottom, state } from "./context.js";
 import { openThread } from "./history.js";
-import { renderChanges, syncTurnReviewFromItems } from "./review.js";
+import { syncTurnReviewFromItems } from "./review.js";
 
 function ensureTurnTimeline(turnId, root = $('#conversation')) {
   let turn = state.turns.get(turnId);
@@ -96,12 +96,15 @@ function reconcileTurnStream(turnId, stream, events) {
 function renderTurn(turn, root = $('#conversation'), preserveItems = null) {
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
+  let hasFileChanges = false;
   for (const [index, item] of (turn.items || []).entries()) {
     if (preserveItems?.has(item.id)) continue;
+    if (item.type === 'fileChange') hasFileChanges = true;
     const steering = index > 0 || String(item.legacyId ?? item.id).startsWith('host-user-');
     const el = upsertItem(item, turn.id, root, false, steering);
     if (el) events?.add(el);
   }
+  if (hasFileChanges) syncTurnReviewFromItems(turn.id);
   if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events);
   syncWorkedForDivider(turn.id, turnDurationMs(turn));
 }
@@ -335,8 +338,7 @@ function upsertItem(item, turnId, root = $('#conversation'), live = true, steeri
       const path = ch.path || ch.filePath || '已更改的文件';
       state.changes.set(path, ch)
     }
-    syncTurnReviewFromItems(turnId);
-    renderChanges()
+    if (live) syncTurnReviewFromItems(turnId);
   }
   if (item.type === 'collabAgentToolCall' || item.type === 'subAgentActivity') updateSideTasks(item)
   if (live) scrollBottom();

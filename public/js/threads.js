@@ -72,7 +72,7 @@ function startNewTask({cwd} = {}) {
   $('#threadTitle').textContent = '新任务';
   refreshComposerPlaceholder();
   renderContextUsage();
-  if (cwd) {
+  if (cwd !== undefined) {
     setWorkspace(cwd);
   } else {
     syncProjectControl();
@@ -86,6 +86,18 @@ function startNewTask({cwd} = {}) {
 
 function titleOf(t) {
   return (t.name || t.preview || '未命名任务').replace(/\s+/g, ' ').trim().slice(0, 110)
+}
+
+export function updateThreadName(id, name) {
+  const listed = state.threads.find(thread => thread.id === id);
+  const active = state.active?.id === id ? state.active : null;
+  if ((!listed || listed.name === name) && (!active || active.name === name)) return;
+  if (listed) listed.name = name;
+  if (active) {
+    active.name = name;
+    $('#threadTitle').textContent = titleOf(active);
+  }
+  renderThreads();
 }
 
 function shortPath(path = '') {
@@ -451,16 +463,7 @@ function renderHeader() {
   const t = state.active;
   if (!t) return;
   $('#threadTitle').textContent = titleOf(t);
-  if (t.projectless) {
-    state.projectless = true;
-    state.workspaceContext = null;
-    $('#projectName').textContent = '任务';
-    $('#projectPath').textContent = '~';
-    renderSideFiles()
-  } else {
-    setWorkspace(t.cwd || state.config.home)
-  }
-  syncProjectControl();
+  setWorkspace(t.projectless ? null : t.cwd || state.config.home, {remember: !t.projectless});
   refreshComposerPlaceholder();
 }
 

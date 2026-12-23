@@ -1,4 +1,4 @@
-import { createLatestRequestGate, resolveComposerPlaceholder } from "../ui-core.js";
+import { resolveComposerPlaceholder } from "../ui-core.js";
 import { codexIcon } from "../codex-icons.js";
 import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
@@ -8,7 +8,6 @@ import { rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, 
 import { restoreComposerDraft } from "./composer.js";
 
 let folderBrowse = {path: '~', parent: null, selected: null};
-const workspaceContextRequestGate = createLatestRequestGate();
 let folderListRequest = 0;
 const favoritesKey = 'codex-webui-folder-favorites';
 let favorites = new Set();
@@ -190,20 +189,15 @@ function openFolderPicker() {
   $('#projectlessOption').classList.toggle('selected', state.projectless)
 }
 
-async function syncWorkspaceContext(path) {
-  const requestId = workspaceContextRequestGate.next();
+async function syncWorkspaceContext(workspace) {
   try {
-    const response = await fetch(`/api/workspace/context?cwd=${encodeURIComponent(path)}`, {cache: 'no-store'}), context = await response.json();
-    if (!response.ok) throw new Error(context.error || '无法获取工作区信息');
-    if (!workspaceContextRequestGate.isCurrent(requestId) || state.projectless) return;
+    const response = await fetch(`/api/workspace/context?cwd=${encodeURIComponent(workspace.cwd)}`, {cache: 'no-store'});
+    if (!response.ok) return;
+    const context = await response.json();
+    if (state.workspaceContext !== workspace) return;
     state.workspaceContext = context;
-    if (!state.active) showEmpty()
-  } catch {
-    if (workspaceContextRequestGate.isCurrent(requestId) && !state.projectless) {
-      state.workspaceContext = {cwd: path, project: path.split('/').filter(Boolean).at(-1) || path, environment: '本地', branch: '无分支'};
-      if (!state.active) showEmpty()
-    }
-  }
+    if (!state.active && context.project !== workspace.project) showEmpty()
+  } catch { /* Keep the folder name derived from the selected path. */ }
 }
 
 function syncProjectControl() {
@@ -222,31 +216,21 @@ function refreshComposerPlaceholder() {
   })
 }
 
-function setWorkspace(path) {
-  const name = path.split('/').filter(Boolean).at(-1) || path, resolved = path.replace(/^~/, state.config.home);
-  workspaceContextRequestGate.next();
-  state.projectless = false;
-  state.workspaceContext = {cwd: resolved, project: name, environment: '本地', branch: null};
-  $('#projectPath').textContent = shortPath(path);
-  $('#projectName').textContent = name;
-  localStorage.setItem('codex-webui-project', path);
+function setWorkspace(path, {remember = true} = {}) {
+  const cwd = path?.replace(/^~/, state.config.home) ?? null;
+  state.projectless = cwd === null;
+  if (state.projectless) {
+    state.workspaceContext = null;
+  } else if (state.workspaceContext?.cwd !== cwd) {
+    state.workspaceContext = {cwd, project: cwd.split('/').filter(Boolean).at(-1) || cwd};
+    syncWorkspaceContext(state.workspaceContext);
+  }
+  $('#projectPath').textContent = path ? shortPath(path) : '~';
+  $('#projectName').textContent = state.workspaceContext?.project || '任务';
+  if (remember) localStorage.setItem('codex-webui-project', path ?? '~');
   syncProjectControl();
   if (!state.active) showEmpty();
-  syncWorkspaceContext(resolved);
-  if (state.connected) loadPermissionProfiles();
-  renderSideFiles()
-}
-
-function setProjectless() {
-  workspaceContextRequestGate.next();
-  state.projectless = true;
-  state.workspaceContext = null;
-  $('#projectPath').textContent = '~';
-  $('#projectName').textContent = '任务';
-  localStorage.setItem('codex-webui-project', '~');
-  syncProjectControl();
-  if (!state.active) showEmpty();
-  if (state.connected) loadPermissionProfiles();
+  loadPermissionProfiles();
   renderSideFiles()
 }
 
@@ -258,9 +242,8 @@ function useSelectedFolder() {
 }
 
 function useProjectless() {
-  setProjectless();
   $('#folderDialog').close();
-  startNewTask()
+  startNewTask({cwd: null})
 }
 
 export {
@@ -268,7 +251,6 @@ export {
   loadFolders,
   openFolderPicker,
   refreshComposerPlaceholder,
-  setProjectless,
   setWorkspace,
   syncProjectControl,
   toggleFolderFavorite,
