@@ -105,12 +105,18 @@ __STARTUP__
   </aside>
   <div class="panel-resizer" data-resize-panel="left" role="separator" aria-orientation="vertical" aria-label="左侧栏宽度" aria-controls="sidebar" tabindex="0" title="拖动调整左侧栏宽度，双击恢复默认"></div>
   <main class="conversation-shell">
-    <section class="conversation" id="conversation">
-      <div class="empty-state" id="emptyState">
-        <span id="emptyCodexMark"></span>
-        <h1>我能帮你做些什么？</h1>
-      </div>
-    </section>
+    <div class="conversation-viewport">
+      <nav class="message-rail" id="messageRail" aria-label="跳转到我的消息" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" hidden>
+        <div class="rail-ticks"></div>
+        <div class="rail-tip" aria-hidden="true" hidden></div>
+      </nav>
+      <section class="conversation" id="conversation">
+        <div class="empty-state" id="emptyState">
+          <span id="emptyCodexMark"></span>
+          <h1>我能帮你做些什么？</h1>
+        </div>
+      </section>
+    </div>
     <div class="composer-dock">
       <section id="queuePanel" aria-label="待发送消息" hidden></section>
       <section id="questionDeck" aria-label="待回答问题" aria-live="polite"></section>

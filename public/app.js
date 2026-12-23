@@ -53,6 +53,7 @@ import {
 } from "./js/panels.js";
 import { syncCompactHint } from "./js/queue.js";
 import { initSideChat } from "./js/side-chat.js";
+import { initMessageRail } from "./js/message-rail.js";
 import {
   applyActiveReviewPatch,
   recordTurnReview,
@@ -88,6 +89,7 @@ for (const button of document.querySelectorAll('[data-dismiss]')) {
 }
 initShortcuts();
 initSideChat();
+initMessageRail();
 initAppearance();
 $('#mobileNew').onclick = () => startNewTask();
 hydrateCodexIcons();

@@ -184,6 +184,46 @@ body{background:var(--app-main);color:var(--app-text)}
 .top-actions .icon-button[aria-pressed=true]{background:var(--app-hover);color:var(--app-text)}
 .sidebar{position:relative;grid-column:1;grid-row:2/4;border-right:1px solid var(--app-border);background:var(--app-sidebar)}
 .conversation-shell{grid-column:2;grid-row:2;background:var(--app-main)}
+.conversation-viewport {
+  position:relative; flex:1; min-height:0; display:flex; flex-direction:column;
+  container:conversation / inline-size;
+}
+.message-rail {
+  position:absolute; inset:16px auto 16px 8px; width:34px; z-index:4;
+  display:none; flex-direction:column; justify-content:center; pointer-events:none;
+}
+@media (min-width:721px) and (hover:hover) {
+  @container conversation (min-width:640px) {
+    .message-rail:not([hidden]) { display:flex }
+    .message-rail:not([hidden]) + .conversation { padding-left:max(48px,calc((100% - 760px)/2)) }
+  }
+}
+.rail-ticks {
+  display:flex; flex-direction:column; min-height:0; overflow-y:auto; scrollbar-width:none;
+  overscroll-behavior:contain; pointer-events:auto;
+}
+.rail-ticks button {
+  display:flex; align-items:center; height:12px; min-height:6px; padding-left:6px;
+  color:var(--app-text-tertiary); outline:none;
+}
+.rail-tick::before {
+  content:""; width:10px; height:2px; border-radius:2px; opacity:.75; background:currentColor;
+  transform-origin:left center; transition:transform .22s cubic-bezier(.22,1,.36,1), opacity .18s, background .18s;
+}
+.rail-tick:has(+ .rail-tick + .hot)::before, .hot + .rail-tick + .rail-tick::before { transform:scaleX(1.5) }
+.rail-tick:has(+ .hot)::before, .hot + .rail-tick::before { transform:scaleX(2) }
+.rail-ticks .rail-tick.hot::before { transform:scaleX(2.6); background:var(--app-text); opacity:1 }
+.rail-ticks .rail-older { flex:none; height:20px }
+.rail-older::before {
+  content:""; width:6px; height:6px; margin-left:1px; border:solid currentColor;
+  border-width:1.5px 1.5px 0 0; transform:rotate(-45deg);
+}
+.rail-ticks .rail-older.hot { color:var(--app-text) }
+.rail-tip {
+  position:absolute; left:34px; width:max-content; max-width:280px; max-height:100%; overflow:hidden;
+  padding:9px 12px; border-radius:10px; background:var(--app-input); border:1px solid var(--app-border-default);
+  color:var(--app-text); font-size:12.5px; line-height:1.55; overflow-wrap:anywhere;
+}
 .conversation,.composer-dock{background:var(--app-main)}
 .composer-dock{border-top:0}
 .codex-interface-mark{display:inline-grid;place-items:center;color:currentColor;line-height:0}
