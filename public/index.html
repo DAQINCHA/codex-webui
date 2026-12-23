@@ -252,10 +252,16 @@ __STARTUP__
 <dialog class="tool-dialog" id="usageDialog" aria-labelledby="usageTitle">
   <header><strong id="usageTitle">状态与额度</strong><button type="button" data-dismiss>关闭</button></header>
   <div id="usageDetails" aria-live="polite"></div>
-  <dl id="usageThread" hidden>
-    <dt>上下文用量</dt><dd id="usageContext"></dd>
-    <dt>会话编号</dt><dd id="usageThreadId"></dd>
-  </dl>
+  <section id="usageThread" hidden>
+    <dl>
+      <dt>上下文用量</dt><dd id="usageContext"></dd>
+      <dt>会话编号</dt><dd id="usageThreadId"></dd>
+    </dl>
+    <button type="button" id="compactContext" aria-describedby="compactContextHint">
+      <span class="icon-slot" data-icon="compress"></span>压缩上下文
+    </button>
+    <p id="compactContextHint" role="status"></p>
+  </section>
 </dialog>
 <dialog class="tool-dialog" id="skillDialog" aria-labelledby="skillTitle">
   <header><strong id="skillTitle">技能</strong><button type="button" data-dismiss>关闭</button></header>

@@ -19,10 +19,18 @@ export function compactBlockReason() {
 
 export function syncCompactHint() {
   const option = $('#composerAutocomplete [data-autocomplete-id="compact"]');
-  if (!option) return;
+  const button = $('#usageDialog[open] #compactContext');
+  if (!option && !button) return;
   const reason = compactBlockReason();
-  option.setAttribute('aria-disabled', String(Boolean(reason)));
-  option.querySelector('.autocomplete-description').textContent = reason || '压缩当前会话的上下文';
+  if (option) {
+    option.setAttribute('aria-disabled', String(Boolean(reason)));
+    option.querySelector('.autocomplete-description').textContent = reason || '压缩当前会话的上下文';
+  }
+  if (button) {
+    button.disabled = Boolean(reason);
+    const hint = $('#compactContextHint');
+    if (hint.textContent !== reason) hint.textContent = reason;
+  }
 }
 
 function control(label, action, id) {

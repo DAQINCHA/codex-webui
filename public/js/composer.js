@@ -530,6 +530,7 @@ export {
   currentComposerCwd,
   beginComposerDraft,
   closeComposerAutocomplete,
+  compactThread,
   handlePromptInput,
   handlePromptKeydown,
   renderContextTray,

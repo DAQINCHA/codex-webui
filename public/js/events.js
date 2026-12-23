@@ -7,6 +7,7 @@ import { pendingApprovals, respondToCodex } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
 import { maybeNotifyTaskCompleted, updateContextUsage } from "./models.js";
 import { openReviewPanel } from "./panels.js";
+import { syncCompactHint } from "./queue.js";
 import { questionForm } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
 import { loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
@@ -146,6 +147,7 @@ function upsertReasoningDelta(p, field) {
 }
 
 function setApprovalWaiting(group, itemId, waiting) {
+  syncCompactHint();
   if (!group) return;
   const row = itemId ? group.querySelector(`[data-item-id="${CSS.escape(itemId)}"]`) : null, summary = group.querySelector('.activity-summary-copy');
   group.classList.toggle('waiting-approval', waiting);
@@ -216,9 +218,9 @@ async function onServerRequest(req) {
     try {
       await respondToCodex(req.id, model.kind === 'permission' ? decision : {decision});
       pendingApprovals.delete(req.id);
+      state.requestCards.delete(req.id);
       setApprovalWaiting(group, p.itemId, false);
       card.remove();
-      state.requestCards.delete(req.id);
     } catch (error) {
       buttons.forEach(button => button.disabled = false);
       toast(error.message);

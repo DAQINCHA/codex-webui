@@ -11,7 +11,7 @@ import {
 import { codexInterfaceMark } from "./codex-brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
 import { connect, loadInitial, rpc, setStatus } from "./js/bridge.js";
-import { handlePromptInput, handlePromptKeydown, submitPrompt } from "./js/composer.js";
+import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt } from "./js/composer.js";
 import { $, state, toast } from "./js/context.js";
 import { onNotification, onServerRequest } from "./js/events.js";
 import { openThread } from "./js/history.js";
@@ -51,6 +51,7 @@ import {
   setSummaryPanelOpen,
   syncOverlayPanelMode
 } from "./js/panels.js";
+import { syncCompactHint } from "./js/queue.js";
 import {
   applyActiveReviewPatch,
   recordTurnReview,
@@ -176,10 +177,15 @@ function openUsage() {
   $('#usageDetails').replaceChildren();
   $('#usageDialog').showModal();
   renderContextUsage();
+  syncCompactHint();
   loadAccountUsage();
 }
 $('#sidebarUsage').onclick = openUsage;
 $('#contextUsage').onclick = openUsage;
+$('#compactContext').onclick = () => {
+  $('#usageDialog').close();
+  compactThread();
+};
 const notifications = $('#taskNotifications');
 notifications.onclick = () => setTaskNotifyEnabled(notifications.getAttribute('aria-pressed') !== 'true');
 syncTaskNotifySettings();

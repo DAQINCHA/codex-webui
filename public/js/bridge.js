@@ -64,8 +64,8 @@ function reconcileApprovals(requests) {
   for (const [id, entry] of state.requestCards) {
     if (pendingApprovals.has(id)) continue;
     entry.card.remove();
-    setApprovalWaiting(entry.group, entry.itemId, false);
     state.requestCards.delete(id);
+    setApprovalWaiting(entry.group, entry.itemId, false);
   }
   for (const req of requests) onServerRequest(req);
 }
