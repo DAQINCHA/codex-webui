@@ -94,14 +94,15 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         updateWindowTitle()
     }
 
-    private var hostTooltip: String {
-        host.isLocal ? "本机，点击切换设备" : "\(host.name) · \(host.urlString)\n点击切换设备"
+    private var hostScriptArguments: String {
+        let tip = host.isLocal ? "本机，点击切换设备" : "\(host.name) · \(host.urlString)\n点击切换设备"
+        return [host.name, tip, host.kind.rawValue].map(jsLiteral).joined(separator: ", ")
     }
 
     func updateHostLabel(_ nextHost: HostProfile) {
         host = nextHost
         updateWindowTitle()
-        webView.evaluateJavaScript("window.__codexShell?.updateHost(\(jsLiteral(host.name)), \(jsLiteral(hostTooltip)))")
+        webView.evaluateJavaScript("window.__codexShell?.updateHost(\(hostScriptArguments))")
     }
 
     private func updateWindowTitle() {
@@ -456,7 +457,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
             return
         }
         alignTrafficLights()
-        let source = "\(script)(\(jsLiteral(css)), \(jsLiteral(host.name)), \(jsLiteral(hostTooltip)), \(Int(controlsEnd)))"
+        let source = "\(script)(\(jsLiteral(css)), \(hostScriptArguments), \(Int(controlsEnd)))"
         webView.evaluateJavaScript(source) { [weak self] result, error in
             guard let self, self.isAppURL(url) else { return }
             guard error == nil, result as? Bool == true else {

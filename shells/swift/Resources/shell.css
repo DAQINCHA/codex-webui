@@ -45,32 +45,43 @@
 #macHostSwitch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  max-width: clamp(96px, 15vw, 176px);
+  gap: 5px;
+  height: 28px;
+  max-width: clamp(96px, 15vw, 170px);
   margin-right: 4px;
   padding: 0 9px;
-  border-radius: 9px;
-  font: 500 13px/18px var(--ui);
+  border: 1px solid var(--app-border-default);
+  border-radius: 999px;
+  background: var(--app-input);
+  font: 500 12px/1 var(--ui);
   color: var(--app-text-secondary);
   cursor: pointer;
+  transition: background-color .15s, color .15s, border-color .15s;
+}
+#macHostSwitch::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--app-text-tertiary);
+}
+/* 只在远程 Codex 已连接时亮绿灯，断线和重连跟随网页已有的连接状态。 */
+#app:has(#statusDot.connected) #macHostSwitch[data-host-kind="remote"] {
+  color: var(--app-text);
+}
+#app:has(#statusDot.connected) #macHostSwitch[data-host-kind="remote"]::before {
+  background: var(--app-success);
 }
 #macHostSwitch span {
+  min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
 }
-#macHostSwitch::after {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: translateY(-1.5px) rotate(45deg);
-}
 #macHostSwitch:hover, #macHostSwitch:focus-visible {
-  background: var(--app-hover);
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--app-text) 16%, transparent);
   color: var(--app-text);
 }
 #macHostSwitch:focus-visible { outline: 2px solid var(--app-link); outline-offset: 1px }

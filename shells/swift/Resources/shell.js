@@ -1,5 +1,5 @@
 // 仅在当前窗口的 WebUI 主页面运行。原生窗口和网页均使用左上角为原点的逻辑坐标。
-((css, name, tip, controlsEnd) => {
+((css, name, tip, kind, controlsEnd) => {
   const root = document.documentElement;
   const bar = document.querySelector('.topbar');
   const brand = bar?.querySelector('.window-brand');
@@ -15,6 +15,7 @@
   button.id = 'macHostSwitch';
   button.type = 'button';
   button.setAttribute('aria-haspopup', 'menu');
+  button.setAttribute('aria-describedby', 'statusText');
   const label = document.createElement('span');
   button.append(label);
   actions.insertBefore(button, document.getElementById('toggleSidePanel'));
@@ -55,8 +56,9 @@
   function schedule() {
     if (!pending) pending = requestAnimationFrame(report);
   }
-  function updateHost(name, tip) {
+  function updateHost(name, tip, kind) {
     label.textContent = name;
+    button.dataset.hostKind = kind;
     button.title = tip;
     button.setAttribute('aria-label', '切换设备，当前为' + name);
     schedule();
@@ -72,7 +74,7 @@
     bar.style.transition = transition;
   }
   window.__codexShell = {updateHost, inset};
-  updateHost(name, tip);
+  updateHost(name, tip, kind);
   inset(controlsEnd);
   const resize = new ResizeObserver(schedule);
   for (const el of [bar, brand, actions, button, ...handles]) resize.observe(el);
