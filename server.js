@@ -344,8 +344,17 @@ async function browserRpc(method, params, req) {
     return tasks.rpc(method, params);
   }
   if (method === "thread/start" || method === "permissionProfile/list") params.cwd = workspace(params.cwd);
-  if (method === "thread/delete" && tasks.snapshot().some(row => row.threadId === params.threadId)) {
+  if ((method === "thread/archive" || method === "thread/delete") && tasks.snapshot().some(row => row.threadId === params.threadId)) {
     throw new Error("请先处理会话中的队列或压缩操作");
+  }
+  if (method === "thread/archive") {
+    const {threadId} = params;
+    const {thread} = await request("thread/read", {threadId, includeTurns: false});
+    if (thread.status?.type === "active") throw new Error("请等待当前任务结束后再归档");
+    const result = await request(method, {threadId});
+    // 归档后不能被置顶列表重新补回，保留历史分支关系。
+    if (library.snapshot().pins.includes(threadId)) library.update({action: "unpin", threadId});
+    return result;
   }
   return request(method, params);
 }

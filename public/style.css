@@ -681,10 +681,11 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .thread-item.active{background:color-mix(in srgb,var(--app-text) 10%,transparent);color:var(--app-text)}
 .thread-item .thread-working-spinner{position:absolute;left:12px;width:12px;height:12px}
 .thread-working-spinner[hidden]{display:none}
-.thread-delete{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--app-text-secondary);opacity:0;cursor:pointer}
-.thread-item:hover .thread-delete,.thread-item:focus-within .thread-delete{opacity:1}
-.thread-delete:hover,.thread-delete:focus-visible{background:var(--app-hover);color:var(--danger)}
-.thread-delete .icon-slot,.thread-delete svg{width:14px;height:14px}
+.session-options{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:7px;color:var(--app-text-secondary);opacity:0}
+.thread-item:is(:hover,:focus-within) .session-options,.session-options[aria-expanded=true]{opacity:1}
+.session-options:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--app-hover);color:var(--app-text)}
+.session-options svg{width:17px;height:17px}
+@media (hover:none){.session-options{opacity:1}}
 .thread-name{font-size:14px;line-height:20px}
 .thread-meta{display:none}
 .sidebar-footer{padding:0 8px;border-top:.5px solid color-mix(in srgb,var(--app-border) 70%,transparent)}
@@ -839,10 +840,8 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 
 
 /* Conversation actions share the same palette as the transcript. */
-#mobileNew, [hidden]:is(#sessionMenu,#queuePanel,#taskState,#exitPlan,#insertNow,#templateForm,#removeTemplate) { display:none }
-#sessionMenu { font:600 14px var(--ui); font-variant-numeric:tabular-nums }
-#sessionMenu { min-width:36px; min-height:32px; border-radius:8px; padding-inline:7px; white-space:nowrap }
-#sessionMenu:hover, #folderFavorites button:hover, #taskState button:hover { background:var(--app-hover) }
+#mobileNew, [hidden]:is(#queuePanel,#taskState,#exitPlan,#insertNow,#templateForm,#removeTemplate) { display:none }
+#folderFavorites button:hover, #taskState button:hover { background:var(--app-hover) }
 #taskState, .tool-row, #queuePanel>div { display:flex; align-items:center; gap:8px }
 #folderFavorites:not([hidden]) {
   display:flex; flex:none; gap:8px; padding:0 12px 8px; overflow-x:auto; scrollbar-width:thin;
@@ -868,8 +867,22 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .user-turn:has(.history-actions) { flex-direction:column; align-items:flex-end; gap:3px }
 .history-actions { color:var(--app-text-tertiary); padding:4px 2px; font-size:12px; line-height:1.4 }
 .history-actions:hover, .history-actions:focus-visible { color:var(--app-link) }
-.thread-item .session-options { font-size:10px; letter-spacing:1px; color:var(--app-text-secondary) }
-.thread-item .session-options:hover { color:var(--app-text) }
+.session-actions {
+  position:fixed; inset:auto; margin:0; padding:0; width:min(192px,calc(100vw - 16px));
+  max-height:calc(100dvh - 16px); overflow:auto; border:1px solid var(--app-border-default); border-radius:13px;
+  color:var(--app-text); background:var(--app-panel); box-shadow:var(--app-elevation-shadow);
+}
+.session-actions::backdrop { background:transparent }
+.session-actions>div { padding:5px }
+.session-actions button:not([hidden]) {
+  width:100%; min-height:36px; padding:6px 10px; display:flex; align-items:center; gap:10px;
+  border-radius:8px; font-size:14px; text-align:left;
+}
+.session-actions button:is(:hover,:focus-visible) { background:var(--app-hover) }
+.session-actions .icon-slot { color:var(--app-text-secondary) }
+.session-actions hr { margin:4px 6px; border:0; border-top:1px solid var(--app-border-default) }
+.session-actions .destructive, .session-actions .destructive .icon-slot, #renameError { color:var(--app-danger) }
+.session-actions .destructive:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--app-danger) 8%,transparent) }
 #queuePanel { overflow:auto; max-height:min(20dvh,220px); padding:0 10px 6px; font-size:13px }
 #queuePanel>div { border-bottom:1px solid var(--app-border-default) }
 #queuePanel span, #queuePanel strong { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
@@ -911,7 +924,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .plan-questions { padding:16px; border-radius:14px; background:var(--app-panel); color:var(--app-text) }
 .plan-questions fieldset { margin:0 0 12px; padding:0; border:0; min-width:0 }
 .plan-questions legend { padding:4px 0; font-weight:550; line-height:1.5 }
-:is(.tool-dialog,#taskState,#queuePanel,.user-turn,.folder-dialog) :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
+:is(.tool-dialog,.session-actions,#taskState,#queuePanel,.user-turn,.folder-dialog) :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
 
 @media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
   .mobile-device .top-actions :is(#toggleBottomPanel,#toggleSummaryPanel,#toggleSidePanel) { display:none }
@@ -933,7 +946,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   }
   .mobile-device .topbar .window-brand, .mobile-device .top-actions { height:52px; padding-inline:4px; gap:0 }
   .mobile-device .thread-heading { padding-inline:4px; justify-content:center; font-size:15px }
-  .topbar .icon-button, #sessionMenu { min-width:40px; height:44px }
+  .topbar .icon-button { min-width:40px; height:44px }
   #mobileNew { display:grid }
   .mobile-device .sidebar-product, #threadPath, #effortLabel { display:none }
   .mobile-device .sidebar, .mobile-device .sidebar-backdrop, body.side-panel-open .side-panel,
@@ -943,7 +956,8 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .mobile-device .sidebar-search-panel { width:calc(min(324px,90vw) - 16px) }
   .mobile-device .sidebar-project-threads.expanded { max-height:calc(var(--sidebar-thread-count,1)*42px) }
   .mobile-device .thread-item, .mobile-device .sidebar-project-row { height:42px; font-size:14px }
-  .mobile-device .thread-delete.session-options { opacity:1; min-width:36px; height:40px }
+  .mobile-device .session-options { opacity:1; flex-basis:44px; height:42px }
+  .session-actions button:not([hidden]) { min-height:44px }
   .mobile-device .conversation { padding:16px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left)) }
   .conversation .turn { scroll-margin-top:12px }
   .mobile-device .composer-dock { padding:4px max(8px,env(safe-area-inset-right)) max(8px,var(--bottom-safe)) max(8px,env(safe-area-inset-left)) }
@@ -978,5 +992,5 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .composer #contextUsage { display:none }
   .composer .composer-project-control { max-width:55px }
   .composer #modelLabel { max-width:49px }
-  .mobile-device .topbar .icon-button, #sessionMenu { min-width:34px; width:auto }
+  .mobile-device .topbar .icon-button { min-width:34px; width:auto }
 }

@@ -1,7 +1,8 @@
 import { $, state, toast } from "./context.js";
+import { codexIcon } from "../codex-icons.js";
 import { rpc } from "./bridge.js";
 import { openThread, openBranch } from "./history.js";
-import { deleteThread, renderHeader, renderThreads, titleOf } from "./threads.js";
+import { archiveThread, deleteThread, renderHeader, renderThreads, titleOf } from "./threads.js";
 import { activeTurnId, resizePrompt } from "./sync.js";
 import { sendDraft } from "./composer.js";
 
@@ -27,60 +28,87 @@ function family(threadId) {
   return list;
 }
 
-export function renderSessionMenu() {
-  const button = $('#sessionMenu');
-  button.hidden = !state.active;
-  if (!state.active) return;
-  const versions = family(state.active.id);
-  const current = versions.findIndex(row => row.id === state.active.id);
-  button.textContent = versions.length > 1 ? (current + 1) + ' / ' + versions.length : '•••';
-  button.onclick = () => sessionOptions(state.active);
-}
-
-export function sessionOptions(thread) {
-  const dialog = $('#sessionDialog');
-  const id = thread.id;
-  const pinned = state.library.pins.includes(id);
-  $('#sessionName').value = titleOf(thread);
+function renameSession(thread) {
+  const dialog = $('#renameDialog'), input = $('#sessionName'), error = $('#renameError');
+  const save = $('#renameForm button[type=submit]');
+  const {id} = thread;
+  input.value = thread.name || titleOf(thread);
+  error.textContent = '';
   $('#renameForm').onsubmit = async event => {
     event.preventDefault();
-    const name = $('#sessionName').value.trim();
+    const name = input.value.trim();
+    if (!name) {
+      error.textContent = '请输入会话名称';
+      return input.focus();
+    }
+    save.disabled = true;
     try {
       await rpc('thread/name/set', {threadId:id, name});
       for (const row of [state.active, ...state.threads]) if (row?.id === id) row.name = name;
+      dialog.close();
       renderThreads();
-      renderHeader();
-      dialog.close();
-    } catch (error) { toast(error.message) }
+      if (state.active?.id === id) renderHeader();
+    } catch (e) { error.textContent = e.message }
+    finally { save.disabled = false }
   };
-  $('#pinSession').textContent = pinned ? '取消置顶' : '置顶';
-  $('#pinSession').onclick = async () => {
-    try {
-      await rpc('host/library', {action:pinned ? 'unpin' : 'pin', threadId:id});
-      dialog.close();
-    } catch (error) { toast(error.message) }
-  };
-  $('#deleteSession').onclick = () => {
-    dialog.close();
-    deleteThread(thread);
-  };
+  dialog.showModal();
+  input.select();
+}
+
+function showVersions(id, versions) {
+  const dialog = $('#sessionHistoryDialog');
   const list = $('#sessionVersions');
   list.replaceChildren();
-  const versions = family(id);
-  if (versions.length > 1) {
-    const title = document.createElement('h3');
-    title.textContent = '历史版本和分支';
-    list.append(title);
-    for (const [index, version] of versions.entries()) {
-      const button = document.createElement('button');
-      const related = state.threads.find(row => row.id === version.id);
-      button.textContent = [index + 1, versionLabels[version.kind] || '原对话', related ? titleOf(related) : version.id.slice(-8)].join(' · ');
-      button.disabled = version.id === id;
-      button.onclick = () => { dialog.close(); openThread(version.id) };
-      list.append(button);
-    }
+  for (const [index, version] of versions.entries()) {
+    const button = document.createElement('button');
+    const related = state.threads.find(row => row.id === version.id);
+    button.textContent = [index + 1, versionLabels[version.kind] || '原对话', related ? titleOf(related) : version.id.slice(-8)].join(' · ');
+    button.disabled = version.id === id;
+    button.onclick = () => { dialog.close(); openThread(version.id) };
+    list.append(button);
   }
   dialog.showModal();
+}
+
+export function sessionOptions(thread, trigger) {
+  const dialog = $('#sessionDialog');
+  const {id} = thread;
+  const versions = family(id);
+  const pinned = state.library.pins.includes(id);
+  $('#pinSession').innerHTML = pinned ? codexIcon('pinOff') + '取消置顶' : codexIcon('pin') + '置顶';
+  $('#showVersions').hidden = versions.length < 2;
+  dialog.setAttribute('aria-label', trigger.getAttribute('aria-label'));
+  dialog.onclick = async event => {
+    const action = event.target.closest('button');
+    if (!action && event.target !== dialog) return;
+    dialog.close();
+    switch (action?.id) {
+      case 'pinSession':
+        try {
+          await rpc('host/library', {action:pinned ? 'unpin' : 'pin', threadId:id});
+        } catch (error) { toast(error.message) }
+        break;
+      case 'renameSession': renameSession(thread); break;
+      case 'showVersions': showVersions(id, versions); break;
+      case 'archiveSession': archiveThread(thread); break;
+      case 'deleteSession': deleteThread(thread); break;
+    }
+  };
+  dialog.onkeydown = event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const buttons = [...dialog.querySelectorAll('button:not([hidden])')];
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length].focus();
+  };
+  const rect = trigger.getBoundingClientRect();
+  trigger.setAttribute('aria-expanded', 'true');
+  dialog.onclose = () => trigger.setAttribute('aria-expanded', 'false');
+  dialog.showModal();
+  const below = rect.bottom + 4;
+  const top = below + dialog.offsetHeight <= innerHeight - 8 ? below : rect.top - dialog.offsetHeight - 4;
+  dialog.style.top = Math.max(8, top) + 'px';
+  dialog.style.left = Math.max(8, Math.min(rect.left, innerWidth - dialog.offsetWidth - 8)) + 'px';
 }
 
 export function historyActions(el, turnId, item) {

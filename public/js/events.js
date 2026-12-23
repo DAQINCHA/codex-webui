@@ -21,6 +21,7 @@ import {
 import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
 function onNotification(method, p) {
+  if (method === 'thread/archived' || method === 'thread/unarchived') return refreshThreadsSoon();
   if (method === 'serverRequest/resolved') pendingApprovals.delete(p.requestId);
   if (method === 'thread/status/changed' || method === 'turn/started' || method === 'turn/completed') updateSidebarThreadActivity(method, p);
   if (p.threadId && p.threadId !== state.active?.id) {

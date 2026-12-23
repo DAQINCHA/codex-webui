@@ -1,6 +1,10 @@
 // Exact Lucide 0.456.0 icon nodes extracted from Codex.app's app.asar.
 // Lucide is ISC licensed; see THIRD_PARTY_NOTICES.md in this project.
 export const codexIconNodes = {
+  pin: '<path d="M12 17v5M5 17h14v-1a4 4 0 0 0-3-3.87V4h1a1 1 0 0 0 0-2H7a1 1 0 0 0 0 2h1v8.13A4 4 0 0 0 5 16z"/>',
+  pinOff: '<path d="m2 2 20 20M12 17v5M8 8v4a4 4 0 0 0-3 4v1h12M8 2h9a1 1 0 0 1 0 2h-1v8l2 1"/>',
+  pencil: '<path d="m15 5 4 4M3 21l4.5-1L21 6.5a2.83 2.83 0 0 0-4-4L4 16z"/>',
+  archive: '<rect x="2" y="3" width="20" height="5" rx="1.5"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
   star: '<path d="m12 2.5 3 6.1 6.7 1-4.85 4.72 1.15 6.68-6-3.16L6 21l1.15-6.68L2.3 9.6l6.7-1z"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',

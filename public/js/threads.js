@@ -1,5 +1,5 @@
 import { renderQueue } from "./queue.js";
-import { renderSessionMenu, sessionOptions } from "./versions.js";
+import { sessionOptions } from "./versions.js";
 import { refreshThreadList, resetActiveThreadSync, resizePrompt, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
@@ -127,16 +127,37 @@ function saveSidebarProjectExpansion() {
   localStorage.setItem(SIDEBAR_PROJECT_EXPANSION_KEY, JSON.stringify(sidebarProjectExpansion))
 }
 
+function removeFromSidebar(id) {
+  state.threads = state.threads.filter(item => item.id !== id);
+  if (state.active?.id === id) startNewTask();
+  else renderThreads();
+  void refreshThreadList();
+}
+
+async function archiveThread(thread) {
+  const id = thread.id;
+  if (thread.status?.type === 'active') return toast('请等待当前任务结束后再归档');
+  if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
+  const hasDraft = state.active?.id === id && ($('#prompt').value.trim() || state.composerMentions.length);
+  const warning = hasDraft ? '\n当前未发送的草稿会被清空。' : '';
+  if (!confirm(`归档“${titleOf(thread)}”？会话将从侧栏移除，记录仍保存在 Codex 中。${warning}`)) return;
+  try {
+    await rpc('thread/archive', {threadId: id});
+    removeFromSidebar(id);
+    toast('会话已归档');
+  } catch (error) {
+    toast(error.message === 'RPC method is not available to browser clients'
+      ? '请重启 WebUI 服务以启用归档' : error.message);
+  }
+}
+
 async function deleteThread(thread) {
   if (!thread?.id) return;
   const title = titleOf(thread);
   if (!confirm(`删除“${title}”？这将永久删除此会话及其子会话。`)) return;
   try {
     await rpc('thread/delete', {threadId: thread.id});
-    const wasActive = state.active?.id === thread.id;
-    state.threads = state.threads.filter(item => item.id !== thread.id);
-    await refreshThreadList();
-    if (wasActive) startNewTask(); else renderThreads();
+    removeFromSidebar(thread.id);
     toast('任务已删除');
   } catch (error) {
     console.error('无法删除任务', error);
@@ -181,11 +202,10 @@ function modifiedAt(thread) {
 }
 
 function renderThreads() {
-  renderSessionMenu();
   renderQueue();
   const list = $('#threadList'), q = $('#threadSearch').value.trim().toLowerCase(), groups = new Map;
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
-  const rowId = focused?.closest('.thread-item')?.dataset.id, wasDelete = focused?.classList.contains('thread-delete');
+  const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
   const groupKey = focused?.closest('.sidebar-project-row')?.parentElement?.dataset.project;
   const sections = document.createDocumentFragment();
   const pins = new Set(state.library.pins);
@@ -243,30 +263,33 @@ function renderThreads() {
       const time = document.createElement('time');
       time.textContent = formatAge(modifiedAt(thread));
       meta.append(time);
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'thread-delete session-options';
-      remove.setAttribute('aria-label', '会话选项 · '+titleOf(thread));
-      remove.textContent = '•••';
-      remove.onkeydown = event => event.stopPropagation();
-      remove.onclick = event => {
+      const options = document.createElement('button');
+      options.type = 'button';
+      options.className = 'session-options';
+      options.title = '会话选项';
+      options.setAttribute('aria-label', '会话选项 · '+titleOf(thread));
+      options.setAttribute('aria-haspopup', 'dialog');
+      options.setAttribute('aria-controls', 'sessionDialog');
+      options.setAttribute('aria-expanded', 'false');
+      options.innerHTML = codexIcon('ellipsis');
+      options.onclick = event => {
         event.stopPropagation();
-        sessionOptions(thread)
+        sessionOptions(thread, options)
       };
       const spinner = document.createElement('span');
       spinner.className = 'turn-working-spinner thread-working-spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      row.append(spinner, name, meta, remove);
+      row.append(spinner, name, meta, options);
       syncThreadWorkingRow(row, thread.status);
       const open = () => {
         openThread(thread.id)
       };
       row.onclick = event => {
-        if (event.target.closest('.thread-delete')) return;
+        if (event.target.closest('.session-options')) return;
         open()
       };
       row.onkeydown = event => {
-        if (event.target.closest('.thread-delete')) return;
+        if (event.target.closest('.session-options')) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           open()
@@ -280,7 +303,7 @@ function renderThreads() {
   list.replaceChildren(sections);
   if (!list.children.length) list.innerHTML = '<div class="list-state">没有匹配的任务</div>';
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
-  const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasDelete ? ' .thread-delete' : ''}`) :
+  const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasOptions ? ' .session-options' : ''}`) :
   groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > .sidebar-project-row`) : null;
   restore?.focus({preventScroll: true});
 }
@@ -313,6 +336,7 @@ function showEmpty() {
 }
 
 export {
+  archiveThread,
   deleteThread,
   ACTIVE_THREAD_STORAGE_KEY,
   addStartedThread,

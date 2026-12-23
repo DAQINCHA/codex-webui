@@ -247,7 +247,8 @@ document.addEventListener('visibilitychange', () => {
   scheduleActiveThreadSync(0)
 });
 addEventListener('keydown', e => {
-  if ($('#filePreview').open || $('#usageDialog').open || $('#skillDialog').open || $('#taskDialog').open) return;
+  if ($('#filePreview').open || $('#usageDialog').open || $('#skillDialog').open || $('#taskDialog').open
+    || $('#sessionDialog').open || $('#renameDialog').open || $('#sessionHistoryDialog').open) return;
   if (e.key === 'Escape') {
     if ($('#imageViewer').open) {
       e.preventDefault();

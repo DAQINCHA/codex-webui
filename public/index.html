@@ -56,7 +56,6 @@ __STARTUP__
     </div>
     <div class="thread-heading"><span id="threadTitle">新任务</span><span id="threadPath"></span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span></div>
     <div class="top-actions">
-      <button id="sessionMenu" type="button" aria-label="会话选项" hidden>•••</button>
       <button class="icon-button" id="mobileNew" type="button" aria-label="新会话"><span class="icon-slot" data-icon="plus"></span></button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
       <button class="icon-button" id="toggleSummaryPanel" type="button" title="切换摘要" aria-label="切换摘要" aria-controls="summaryPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="fileText"></span></button>
@@ -69,7 +68,6 @@ __STARTUP__
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-top">
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
-      <button type="button" class="sidebar-row" id="manageTasks"><span class="icon-slot" data-icon="list"></span><span>任务模板</span></button>
     </div>
     <div class="sidebar-scroll">
       <span id="projectName" hidden>codex-webui</span><span id="projectPath" hidden>~/projects/codex-webui</span>
@@ -88,6 +86,7 @@ __STARTUP__
           <span class="account-avatar account-initials" id="accountAvatar"></span>
         </button>
         <button type="button" class="sidebar-tool" id="cycleTheme" aria-label="切换主题" title="切换主题"></button>
+        <button type="button" class="sidebar-tool" id="manageTasks" data-icon="list" title="任务模板" aria-label="任务模板" aria-haspopup="dialog" aria-controls="taskDialog"></button>
         <button type="button" class="sidebar-tool" id="taskNotifications" aria-label="任务完成通知" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.6 2.6 0 0 0 4 0"/><path class="bell-off" d="m3 3 18 18"/></svg>
         </button>
@@ -271,14 +270,26 @@ __STARTUP__
   <div id="templateList"></div>
   <p id="taskError" role="alert"></p>
 </dialog>
-<dialog class="tool-dialog" id="sessionDialog" aria-label="会话选项">
-  <header><strong>会话选项</strong><button type="button" data-dismiss>关闭</button></header>
+<dialog class="session-actions" id="sessionDialog" aria-label="会话选项" closedby="any">
+  <div>
+    <button type="button" id="pinSession"><span class="icon-slot" data-icon="pin"></span>置顶</button>
+    <button type="button" id="renameSession"><span class="icon-slot" data-icon="pencil"></span>修改会话名</button>
+    <button type="button" id="showVersions" hidden><span class="icon-slot" data-icon="gitBranch"></span>历史版本和分支</button>
+    <button type="button" id="archiveSession"><span class="icon-slot" data-icon="archive"></span>归档</button>
+    <hr>
+    <button type="button" id="deleteSession" class="destructive"><span class="icon-slot" data-icon="trash"></span>删除</button>
+  </div>
+</dialog>
+<dialog class="tool-dialog" id="renameDialog" aria-label="修改会话名">
+  <header><strong>修改会话名</strong><button type="button" data-dismiss>取消</button></header>
   <form id="renameForm" class="tool-row">
-    <input id="sessionName" required maxlength="120" aria-label="会话名称">
-    <button type="submit">改名</button>
+    <input id="sessionName" required maxlength="120" aria-label="会话名称" autocomplete="off" autofocus>
+    <button class="primary" type="submit">保存</button>
   </form>
-  <div class="tool-row"><button id="pinSession" type="button">置顶</button>
-    <button id="deleteSession" class="destructive" type="button">删除会话</button></div>
+  <p id="renameError" role="alert"></p>
+</dialog>
+<dialog class="tool-dialog" id="sessionHistoryDialog" aria-label="历史版本和分支">
+  <header><strong>历史版本和分支</strong><button type="button" data-dismiss>关闭</button></header>
   <div id="sessionVersions"></div>
 </dialog>
 <dialog class="tool-dialog" id="versionDialog" aria-label="重新尝试">
