@@ -1,8 +1,10 @@
 import { codexIcon } from "../codex-icons.js";
+import { taskNotificationThread } from "../codex-surfaces.js";
+import { rpc } from "./bridge.js";
 import { $, scrollBottom, state } from "./context.js";
 import { openThread } from "./history.js";
 import { setMobileSidebarOpen, setSidePanelOpen, setSummaryPanelOpen } from "./panels.js";
-import { titleOf } from "./threads.js";
+import { threadWorkspaceName, titleOf } from "./threads.js";
 
 const preferenceKeys = {
   notifyBanner: 'codex-webui-task-banner',
@@ -112,9 +114,11 @@ function showBanner(threadId, label, title, failed) {
   const list = $('#taskBanners'), row = document.createElement('div');
   row.className = 'task-banner' + (failed ? ' failed' : '');
   row.innerHTML = `<button type="button" class="task-banner-open">
-    ${codexIcon(failed ? 'triangleAlert' : 'check')}<span><strong>${label}</strong><small></small></span>
+    ${codexIcon(failed ? 'triangleAlert' : 'check')}<span><strong></strong><small></small></span>
   </button><button type="button" class="icon-button" aria-label="关闭通知">${codexIcon('x')}</button>`;
+  row.querySelector('strong').textContent = label;
   row.querySelector('small').textContent = title;
+  row.querySelector('.task-banner-open').title = label + '\n' + title;
   row.querySelector('.task-banner-open').onclick = () => {
     row.remove();
     visitThread(threadId);
@@ -152,16 +156,19 @@ function claimTurn(id) {
   return true;
 }
 
-export function notifyTaskCompleted({threadId, turn}) {
-  if (!threadId || !turn?.id || !['completed', 'failed'].includes(turn.status)) return;
-  if ($('#taskNotifications').dataset.enabled !== 'true') return;
-  const thread = state.threads.find(t => t.id === threadId) || (state.active?.id === threadId ? state.active : null);
-  if (thread?.ephemeral || thread?.source?.subAgent) return;
-  const id = threadId + ':' + turn.id;
-  const failed = turn.status === 'failed', label = failed ? '任务失败' : '任务完成';
-  const title = thread?.name || '会话 ' + threadId.slice(0, 8);
+export async function notifyTaskCompleted(params) {
+  const {threadId, turn} = params;
+  if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId)) return;
+  const cached = state.active?.id === threadId ? state.active : state.threads.find(t => t.id === threadId);
+  const thread = await taskNotificationThread(params, rpc, cached);
+  if (!thread) return;
+  const id = thread.id + ':' + turn.id;
+  const failed = turn.status === 'failed';
+  const workspace = threadWorkspaceName(thread);
+  const label = (failed ? '任务失败' : '任务完成') + ' · ' + workspace;
+  const title = thread.name?.trim() || '新对话';
   function deliver() {
-    if (!claimTurn(id)) return;
+    if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId) || !claimTurn(id)) return;
     if ($('#notifySound').checked) {
       try { playSound(failed) } catch {}
     }
@@ -177,7 +184,7 @@ export function notifyTaskCompleted({threadId, turn}) {
         return;
       } catch {}
     }
-    if ($('#notifyBanner').checked) showBanner(threadId, label, thread ? titleOf(thread) : title, failed);
+    if ($('#notifyBanner').checked) showBanner(threadId, label, thread.name || thread.preview ? titleOf(thread) : title, failed);
   }
   const delay = document.hidden ? 300 : document.hasFocus() ? 0 : 100;
   setTimeout(() => {

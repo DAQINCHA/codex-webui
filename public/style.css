@@ -1259,7 +1259,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .task-banner-open .icon-slot { color:var(--app-success) }
 .task-banner.failed .task-banner-open .icon-slot { color:var(--app-danger) }
 .task-banner-open span:last-child { min-width:0 }
-.task-banner small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.task-banner strong, .task-banner small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .task-banner button:focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
 @media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
   #taskBanners {

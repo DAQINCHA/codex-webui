@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { inside, privatePath, defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./lib/folder-service.js";
 import { applyReviewPatch } from "./lib/review-service.js";
 import { ReviewDiffStore, parseReviewPatchRequest } from "./lib/review-state.js";
-import { unifiedDiffFromFileChanges } from "./public/codex-surfaces.js";
+import { taskNotificationThread, unifiedDiffFromFileChanges } from "./public/codex-surfaces.js";
 import { rpcErrorPayload } from "./public/bridge-errors.js";
 import { readWorkspaceContext } from "./lib/workspace-context.js";
 import { searchWorkspaceFiles } from "./lib/file-search.js";
@@ -273,13 +273,15 @@ function handleCodex(message) {
 
 async function notifyNtfyTurnCompleted(params) {
   if (!ntfyTopic) return;
-  const turnId = typeof params?.turn?.id === "string" ? params.turn.id : "";
-  const threadId = typeof params?.threadId === "string" ? params.threadId : "";
-  const body = `Codex task completed${threadId ? ` (thread ${threadId.slice(0, 8)})` : ""}`;
+  const thread = await taskNotificationThread(params, request);
+  if (!thread) return;
+  const failed = params.turn.status === "failed";
+  const title = failed ? "Codex task failed" : "Codex task completed";
+  const body = `${title} (thread ${thread.id.slice(0, 8)})`;
   try {
     await fetch(`${ntfyUrl}/${encodeURIComponent(ntfyTopic)}`, {
       method: "POST",
-      headers: { Title: "Codex task completed", Tags: "white_check_mark", ...(turnId ? { "X-Turn-Id": turnId } : {}) },
+      headers: { Title: title, Tags: failed ? "warning" : "white_check_mark", "X-Turn-Id": params.turn.id },
       body,
       signal: AbortSignal.timeout(10000),
     });

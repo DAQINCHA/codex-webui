@@ -302,18 +302,22 @@ function modifiedAt(thread) {
   return thread.updatedAt ?? thread.createdAt ?? 0;
 }
 
+export function threadWorkspaceName(thread) {
+  const key = sidebarProjectKey(thread);
+  return key === '__tasks__' ? '无项目' : thread.sidebarProject?.name || sidebarProjectName(key);
+}
+
 function threadLabel(thread, pinned) {
   const name = document.createElement('span');
   name.className = 'thread-name';
   name.textContent = titleOf(thread);
   if (!pinned) return name;
 
-  const key = sidebarProjectKey(thread);
-  const projectless = key === '__tasks__';
+  const projectless = sidebarProjectKey(thread) === '__tasks__';
   const workspace = document.createElement('span');
   workspace.className = 'thread-workspace';
   workspace.innerHTML = codexIcon(projectless ? 'messageSquare' : 'folderOpen');
-  workspace.append(projectless ? '无项目' : thread.sidebarProject?.name || sidebarProjectName(key));
+  workspace.append(threadWorkspaceName(thread));
   const label = document.createElement('span');
   label.className = 'pinned-thread-label';
   label.append(name, workspace);

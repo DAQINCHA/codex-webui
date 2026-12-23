@@ -4,6 +4,28 @@ export const CODEX_MOTION = Object.freeze({
   accordion: Object.freeze({ durationMs: 300, easing: "cubic-bezier(.19,1,.22,1)" }),
 });
 
+// 子代理会独立发出 turn/completed，而且不一定在普通会话列表中。
+// 只接受能确认来源的主会话。用户自己创建的分支也有独立的主会话编号。
+function isMainThread(thread) {
+  return thread.ephemeral === false && !thread.sideTask && !thread.parentThreadId &&
+    !thread.attachedToThreadId && thread.threadSource !== "subagent" && !thread.source?.subAgent &&
+    ["cli", "vscode", "appServer", "exec"].includes(thread.source);
+}
+
+export async function taskNotificationThread({threadId, turn}, request, cached) {
+  if (!threadId || !turn?.id || !["completed", "failed"].includes(turn.status)) return null;
+  if (cached?.id === threadId && cached.source && typeof cached.ephemeral === "boolean") {
+    if (!isMainThread(cached)) return null;
+    if (cached.name?.trim() && (cached.cwd || cached.sidebarProject || cached.projectless)) return cached;
+  }
+  try {
+    const {thread} = await request("thread/read", {threadId, includeTurns:false});
+    return thread?.id === threadId && isMainThread(thread) ? thread : null;
+  } catch {
+    return null;
+  }
+}
+
 const hasDecision = (available, name) => !Array.isArray(available) || available.some((decision) => {
   if (typeof decision === "string") return decision === name;
   return decision && typeof decision === "object" && name in decision;
