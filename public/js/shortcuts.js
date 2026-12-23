@@ -2,7 +2,7 @@ import { setMobileSidebarOpen } from "./panels.js";
 import { $, state } from "./context.js";
 import { rpc } from "./bridge.js";
 import { resizePrompt } from "./sync.js";
-import { setPlanMode, currentComposerCwd, renderContextTray } from "./composer.js";
+import { setPlanMode, currentComposerCwd, selectSkill } from "./composer.js";
 import { createLatestRequestGate } from "../ui-core.js";
 
 export function customCommands() {
@@ -64,6 +64,25 @@ async function changeTemplate(action) {
 }
 
 const skillRequests = createLatestRequestGate();
+let skillCache;
+
+// 同一工作区连续输入、打开技能列表和提交时共用一次读取。
+export function workspaceSkills(cwd) {
+  if (skillCache?.cwd === cwd && skillCache.expires > Date.now()) return skillCache.request;
+  const request = rpc('host/skills', {cwd}).then(skills => skills.map(skill => {
+    const prefix = skill.name.lastIndexOf(':');
+    return {
+      ...skill, id:'skill:' + skill.path, source:'skill', icon:'wrench',
+      title:prefix < 0 ? '技能' : '技能 · ' + skill.name.slice(0, prefix),
+      command:skill.name.slice(prefix + 1)
+    };
+  }));
+  skillCache = {cwd, request, expires:Date.now() + 30000};
+  request.catch(() => {
+    if (skillCache?.request === request) skillCache = null;
+  });
+  return request;
+}
 
 export async function openSkills() {
   const dialog = $('#skillDialog');
@@ -75,23 +94,18 @@ export async function openSkills() {
   list.textContent = '正在读取技能…';
   dialog.showModal();
   try {
-    const skills = await rpc('host/skills', {cwd});
+    const skills = await workspaceSkills(cwd);
     if (!isCurrent()) return;
     list.textContent = skills.length ? '' : '当前工作区未找到可用技能';
-    for (const {name, path, description} of skills) {
+    for (const skill of skills) {
       const button = document.createElement('button');
-      button.textContent = '$' + name;
+      button.textContent = '$' + skill.name;
       const detail = document.createElement('small');
-      detail.textContent = description;
+      detail.textContent = skill.description;
       button.append(detail);
       button.onclick = () => {
         dialog.close();
-        const id = 'skill:' + path;
-        if (!state.composerMentions.some(item => item.id === id)) {
-          state.composerMentions.push({id, source:'skill', name, path, title:name, icon:'wrench'});
-          renderContextTray();
-          append('$' + name + ' ');
-        }
+        selectSkill(skill);
       };
       list.append(button);
     }

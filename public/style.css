@@ -459,6 +459,9 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .composer-autocomplete[data-type=slash] .autocomplete-copy {
   display:grid; grid-template-columns:minmax(0,1fr) fit-content(50%); column-gap:12px; align-items:baseline
 }
+.composer-autocomplete[data-type=slash] .autocomplete-skill .autocomplete-copy {
+  grid-template-columns:fit-content(35%) minmax(0,1fr)
+}
 .composer-autocomplete[data-type=slash] .autocomplete-title, .autocomplete-command {
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap
 }

@@ -1,5 +1,5 @@
 import { compactBlockReason, currentQueue, renderQueue, syncCompactHint } from "./queue.js";
-import { customCommands, openSkills } from "./shortcuts.js";
+import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
 import { openSideChat } from "./side-chat.js";
 import {
   activeThreadSyncGeneration,
@@ -35,9 +35,9 @@ import {
 import { upsertItem } from "./timeline.js";
 import { openFolderPicker, refreshComposerPlaceholder } from "./workspace.js";
 
-const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: ''};
+const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: '', pending: null};
 const slashCommandCatalog = [
-  {id: 'skills', title: '技能', description: '从当前工作区选择技能', icon: 'wrench'},
+  {id: 'skills', title: '技能', description: '浏览全部技能，也可直接输入 /技能名', icon: 'wrench'},
   {
     id: 'plan', title: '计划模式', icon: 'list',
     get description() { return state.planMode ? '退出计划模式，恢复原有权限' : '先制定计划，暂不修改文件' }
@@ -55,6 +55,7 @@ function closeComposerAutocomplete() {
   menu.replaceChildren();
   delete menu.dataset.type;
   autocompleteState.match = null;
+  autocompleteState.pending = null;
   autocompleteState.items = [];
   autocompleteState.selected = 0;
   autocompleteState.message = ''
@@ -77,8 +78,12 @@ function renderComposerAutocomplete() {
     button.dataset.autocompleteId = item.id;
     button.role = 'option';
     button.setAttribute('aria-selected', String(index === autocompleteState.selected));
+    if (item.source === 'skill') {
+      button.classList.add('autocomplete-skill');
+      button.title = item.name;
+    }
     const command = menu.dataset.type === 'slash'
-      ? `<span class="autocomplete-command">/${escapeHtml(item.id)}</span>` : '';
+      ? `<span class="autocomplete-command">/${escapeHtml(item.command || item.id)}</span>` : '';
     button.innerHTML = `${codexIcon(item.icon || 'file')}<span class="autocomplete-copy">
       <strong class="autocomplete-title">${escapeHtml(item.title)}</strong>${command}
       <small class="autocomplete-description">${escapeHtml(item.description)}</small>
@@ -89,6 +94,8 @@ function renderComposerAutocomplete() {
   }
   if (menu.dataset.type === 'slash') syncCompactHint();
   menu.hidden = false;
+  menu.scrollTop = 0;
+  if (autocompleteState.selected) menu.children[autocompleteState.selected]?.scrollIntoView({block:'nearest'});
 }
 
 function currentComposerCwd() {
@@ -159,6 +166,47 @@ async function searchMentionSuggestions(match) {
   }
 }
 
+function slashSuggestions(query, skills = []) {
+  const items = [...slashCommandCatalog, ...customCommands(), ...skills];
+  if (!query) return items;
+  const rank = item => {
+    const command = (item.command || item.id).toLowerCase();
+    const name = item.name?.toLowerCase() || command;
+    if (name === query) return -1;
+    if (command === query) return 0;
+    if (command.startsWith(query) || name.startsWith(query)) return 1;
+    if (name.includes(query) || item.title.toLowerCase().includes(query)) return 2;
+    return 3;
+  };
+  return items.filter(item => rank(item) < 3).sort((a, b) => rank(a) - rank(b));
+}
+
+async function searchSlashSuggestions(match) {
+  const cwd = currentComposerCwd() || state.config.home;
+  const requestId = ++autocompleteState.requestId;
+  const isCurrent = () => requestId === autocompleteState.requestId && (currentComposerCwd() || state.config.home) === cwd;
+  const query = match.query.toLowerCase();
+  autocompleteState.items = slashSuggestions(query);
+  autocompleteState.message = '正在读取技能…';
+  renderComposerAutocomplete();
+  try {
+    const skills = await workspaceSkills(cwd);
+    if (!isCurrent()) return;
+    const items = slashSuggestions(query, skills);
+    if (autocompleteState.selected) {
+      const selected = autocompleteState.items[autocompleteState.selected];
+      autocompleteState.selected = Math.max(0, items.findIndex(item => item.id === selected.id));
+    }
+    autocompleteState.items = items;
+    autocompleteState.message = '没有匹配的命令或技能';
+  } catch (error) {
+    if (!isCurrent()) return;
+    autocompleteState.message = error.message;
+  }
+  autocompleteState.pending = null;
+  renderComposerAutocomplete();
+}
+
 function updateComposerAutocomplete() {
   const input = $('#prompt'), match = getComposerAutocomplete(input.value, input.selectionStart ?? input.value.length);
   if (!match) {
@@ -167,13 +215,9 @@ function updateComposerAutocomplete() {
   }
   autocompleteState.match = match;
   autocompleteState.selected = 0;
+  autocompleteState.pending = null;
   if (match.type === 'slash') {
-    autocompleteState.requestId++;
-    const query = match.query.trim().toLowerCase();
-    autocompleteState.items = [...slashCommandCatalog, ...customCommands()].filter(item =>
-      item.id.includes(query) || item.title.toLowerCase().includes(query));
-    autocompleteState.message = '';
-    renderComposerAutocomplete();
+    autocompleteState.pending = searchSlashSuggestions(match);
     return
   }
   searchMentionSuggestions(match)
@@ -181,8 +225,15 @@ function updateComposerAutocomplete() {
 
 function moveComposerAutocomplete(delta) {
   if (!autocompleteState.items.length) return;
+  const menu = $('#composerAutocomplete');
+  const previous = menu.children[autocompleteState.selected];
+  previous.classList.remove('selected');
+  previous.setAttribute('aria-selected', 'false');
   autocompleteState.selected = (autocompleteState.selected+delta+autocompleteState.items.length)%autocompleteState.items.length;
-  renderComposerAutocomplete()
+  const selected = menu.children[autocompleteState.selected];
+  selected.classList.add('selected');
+  selected.setAttribute('aria-selected', 'true');
+  selected.scrollIntoView({block:'nearest'});
 }
 
 function setPlanMode(active) {
@@ -198,6 +249,22 @@ function applyAutocompleteToken(match, replacement) {
   input.value = result.text;
   input.setSelectionRange(result.cursor, result.cursor);
   resizePrompt()
+}
+
+export function selectSkill({id, name, path}, match) {
+  const input = $('#prompt');
+  const exists = state.composerMentions.some(item => item.id === id);
+  if (!exists) {
+    state.composerMentions.push({id, source:'skill', name, path, title:name, icon:'wrench'});
+    renderContextTray();
+  }
+  if (match) {
+    applyAutocompleteToken(match, '$' + name);
+  } else if (!exists) {
+    const end = input.value.length;
+    applyAutocompleteToken({start:end, end}, (end ? '\n' : '') + '$' + name);
+  }
+  input.focus();
 }
 
 function renderContextTray() {
@@ -228,6 +295,7 @@ function selectComposerAutocomplete(index = autocompleteState.selected) {
   }
   closeComposerAutocomplete();
   if (item.id === 'side') return runSideCommand();
+  if (item.source === 'skill') return selectSkill(item, match);
   if (item.source === 'action') return openFolderPicker();
   if (item.source) {
     applyAutocompleteToken(match, '@' + (item.source === 'task' ? item.title : item.path));
@@ -262,7 +330,8 @@ function handlePromptInput() {
 function handlePromptKeydown(event) {
   // Some browsers report an IME key as 229 at the composition boundary.
   if (event.isComposing || event.keyCode === 229) return;
-  if (!$('#composerAutocomplete').hidden && autocompleteState.items.length) {
+  const {items, pending, match} = autocompleteState;
+  if (!$('#composerAutocomplete').hidden && (items.length || pending)) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       moveComposerAutocomplete(event.key === 'ArrowDown' ? 1 : -1);
@@ -270,7 +339,10 @@ function handlePromptKeydown(event) {
     }
     if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
       event.preventDefault();
-      selectComposerAutocomplete();
+      if (!pending || !match.query || autocompleteState.selected || items[0]?.id === match.query.toLowerCase()) selectComposerAutocomplete();
+      else pending.then(() => {
+        if (autocompleteState.match === match) selectComposerAutocomplete();
+      });
       return;
     }
     if (event.key === 'Escape') {
@@ -495,16 +567,18 @@ async function startTurn(turn) {
 export async function sendDraft({insert = false, attachments = [], replay = false} = {}) {
   if (submitting) return;
   const field = $('#prompt');
-  const turnId = activeTurnId();
   const origin = state.active?.id;
   let text = field.value.trim();
   if (!text) {
+    const turnId = activeTurnId();
     if (turnId && origin && !insert) await interrupt(origin, turnId);
     return;
   }
   if (pendingAttachmentUploads) return;
   closeComposerAutocomplete();
   closePermissionMenu();
+  const draft = composerDraftId;
+  const cwd = currentComposerCwd() || state.config.home;
   const command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
   if (command) {
     const id = command[1].toLowerCase();
@@ -525,18 +599,46 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
       resizePrompt();
       runCommand(id);
       return;
+    } else {
+      // 直接粘贴「/技能名 任务」或点发送时也要附上技能路径。
+      const before = field.value;
+      let available;
+      submitting = true;
+      try {
+        available = await workspaceSkills(cwd);
+      } catch (error) {
+        return toast(error.message);
+      } finally {
+        submitting = false;
+      }
+      if (draft !== composerDraftId || origin !== state.active?.id || field.value !== before ||
+          cwd !== (currentComposerCwd() || state.config.home)) return;
+      const exact = available.filter(skill => skill.name.toLowerCase() === id);
+      const matches = exact.length ? exact : available.filter(skill => skill.command.toLowerCase() === id);
+      if (matches.length) {
+        const start = before.indexOf('/');
+        const end = start + command[1].length + 1;
+        if (matches.length > 1) {
+          field.focus();
+          field.setSelectionRange(end, end);
+          updateComposerAutocomplete();
+          return toast('有多个同名技能，请从列表中选择');
+        }
+        selectSkill(matches[0], {start, end});
+        if (!command[2]) return;
+        text = field.value.trim();
+      }
     }
   }
+  const turnId = activeTurnId();
   if (insert && (!turnId || state.planMode)) return toast('计划消息需要单独执行');
   if (!state.selectedModel) return toast('请等待模型加载完成');
   if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
-  const draft = composerDraftId;
   const raw = field.value;
   const mentions = state.composerMentions;
   const skills = mentions.filter(item => item.source === 'skill' && text.includes('$' + item.name))
   .map(({name, path}) => ({type: 'skill', name, path}));
   const input = [{type: 'text', text}, ...skills, ...attachments];
-  const cwd = currentComposerCwd() || state.config.home;
   const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
   const queue = Boolean(turnId || currentQueue()?.items.length);
   submitting = true;
