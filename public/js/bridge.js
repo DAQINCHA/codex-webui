@@ -8,7 +8,7 @@ import { openThread } from "./history.js";
 import { loadPermissionProfiles, renderModels, syncModelLabel } from "./models.js";
 import { loadAccount } from "./settings.js";
 import {
-  applyThreadSummaries,
+  loadThreadSummaries,
   scheduleActiveThreadSync,
   scheduleThreadListRefresh,
   syncTurnWorkingIndicator
@@ -134,8 +134,7 @@ async function loadInitial(refreshAccount = false) {
   try {
     await Promise.all([
       restore,
-      rpc('thread/list', {limit: 50, sortKey: 'recency_at', sortDirection: 'desc'}).then(result => {
-        applyThreadSummaries(result.data || []);
+      loadThreadSummaries().then(() => {
         scheduleThreadListRefresh();
       }).catch (error => {
         const placeholder = list.querySelector('.startup-pending');

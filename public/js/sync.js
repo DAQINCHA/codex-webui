@@ -11,10 +11,12 @@ const ACTIVE_THREAD_SYNC_ACTIVE_MS = 10_000, ACTIVE_THREAD_SYNC_IDLE_MS = 30_000
 let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSyncPromise = null, activeThreadSyncPromiseGeneration = -1, activeThreadSyncSignature = '', threadListTimer = null, threadListInFlight = false;
 
 function threadSummarySignature(threads) {
-  return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, thread.recencyAt, thread.name, thread.status, thread.cwd, thread.sidebarProject]))
+  return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, thread.name, thread.status, thread.cwd, thread.sidebarProject]))
 }
 
-function applyThreadSummaries(threads) {
+async function loadThreadSummaries() {
+  const result = await rpc('thread/list', {limit: 50, sortKey: 'updated_at', sortDirection: 'desc'});
+  const threads = result.data || [];
   const previousKey = currentSidebarProjectKey();
   const nextSignature = threadSummarySignature(threads), changed = nextSignature !== state.threadListSignature;
   state.threadListSignature = nextSignature;
@@ -41,8 +43,7 @@ async function refreshThreadList() {
   }
   threadListInFlight = true;
   try {
-    const result = await rpc('thread/list', {limit: 50, sortKey: 'recency_at', sortDirection: 'desc'});
-    applyThreadSummaries(result.data || [])
+    await loadThreadSummaries()
   } catch {} finally {
     threadListInFlight = false;
     scheduleThreadListRefresh()
@@ -201,7 +202,7 @@ export {
   activeThreadSyncGeneration,
   activeThreadSyncTimer,
   activeTurnId,
-  applyThreadSummaries,
+  loadThreadSummaries,
   refreshThreadList,
   refreshThreadsSoon,
   resetActiveThreadSync,

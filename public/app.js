@@ -143,6 +143,8 @@ $('#folderPathInput').onkeydown = e => {
   }
 };
 $('#folderUp').onclick = () => loadFolders(folderBrowse.parent);
+$('#folderHome').onclick = () => loadFolders(state.config.home);
+$('#folderRoot').onclick = () => loadFolders('/');
 $('#folderFavorite').onclick = toggleFolderFavorite;
 $('#folderConfirm').onclick = useSelectedFolder;
 $('#toggleSummaryPanel').onclick = () => setSummaryPanelOpen($('#summaryPanel').hidden);

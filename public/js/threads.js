@@ -17,6 +17,8 @@ import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "./
 const ACTIVE_THREAD_STORAGE_KEY = 'codex-webui-active-thread';
 const SIDEBAR_PROJECT_EXPANSION_KEY = 'codex-webui-sidebar-project-expansion';
 const sidebarActiveTurns = new Map();
+// 切换会话时保留已自动展开的分组，只有手动折叠或展开才写入本地设置。
+const expandedByDefault = new Set(['__pinned__']);
 const sidebarProjectExpansion = (() => {
   try {
     return JSON.parse(localStorage.getItem(SIDEBAR_PROJECT_EXPANSION_KEY) || '{}')
@@ -94,9 +96,9 @@ function withSidebarProject(thread) {
 
 function addStartedThread(thread) {
   const index = state.threads.findIndex(item => item.id === thread.id);
-  const existing = index < 0 ? null : state.threads.splice(index, 1)[0];
-  const started = withSidebarProject({...existing, ...thread});
-  state.threads.unshift(started);
+  const started = withSidebarProject({...state.threads[index], ...thread});
+  if (index < 0) state.threads.unshift(started);
+  else state.threads[index] = started;
   state.threadListSignature = '';
   return started;
 }
@@ -174,6 +176,10 @@ function updateSidebarThreadActivity(method, params) {
   state.threadListSignature = '';
 }
 
+function modifiedAt(thread) {
+  return thread.updatedAt ?? thread.createdAt ?? 0;
+}
+
 function renderThreads() {
   renderSessionMenu();
   renderQueue();
@@ -181,17 +187,25 @@ function renderThreads() {
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
   const rowId = focused?.closest('.thread-item')?.dataset.id, wasDelete = focused?.classList.contains('thread-delete');
   const groupKey = focused?.closest('.sidebar-project-row')?.parentElement?.dataset.project;
-  list.innerHTML = '';
-  for (const thread of state.threads) {
+  const sections = document.createDocumentFragment();
+  const pins = new Set(state.library.pins);
+  // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
+  const ordered = [...state.threads].sort((a, b) =>
+    Number(pins.has(b.id)) - Number(pins.has(a.id)) || modifiedAt(b) - modifiedAt(a) || b.id.localeCompare(a.id));
+  for (const thread of ordered) {
     if (q && !titleOf(thread).toLowerCase().includes(q) && !thread.cwd?.toLowerCase().includes(q) && !thread.sidebarProject?.name?.toLowerCase().includes(q)) continue;
-    const key = state.library.pins.includes(thread.id) ? "__pinned__" : sidebarProjectKey(thread), group = groups.get(key) || {key, name: key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads: [], recency: 0};
+    const key = pins.has(thread.id) ? '__pinned__' : sidebarProjectKey(thread);
+    const group = groups.get(key) || {key, name: key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads: []};
     group.threads.push(thread);
-    group.recency = Math.max(group.recency, Number(thread.recencyAt || thread.updatedAt) || 0);
     groups.set(key, group)
   }
-  const currentKey = currentSidebarProjectKey(), ordered = [...groups.values()].sort((a, b) => (a.key === '__pinned__' ? -1 : b.key === '__pinned__' ? 1 : a.key === currentKey ? -1 : b.key === currentKey ? 1 : b.recency-a.recency));
-  for (const group of ordered) {
-    const containsActive = group.threads.some(thread => thread.id === state.active?.id), expanded = Boolean(q) || (Object.hasOwn(sidebarProjectExpansion, group.key) ? sidebarProjectExpansion[group.key] : containsActive || group.key === "__pinned__" || group.key === currentKey), section = document.createElement('section');
+  const currentKey = currentSidebarProjectKey();
+  for (const group of groups.values()) {
+    if (!q && (group.key === currentKey || group.threads.some(thread => thread.id === state.active?.id))) {
+      expandedByDefault.add(group.key);
+    }
+    const expanded = Boolean(q) || (sidebarProjectExpansion[group.key] ?? expandedByDefault.has(group.key));
+    const section = document.createElement('section');
     section.className = 'sidebar-project-group';
     section.dataset.project = group.key;
     const heading = document.createElement('button');
@@ -216,6 +230,7 @@ function renderThreads() {
     for (const thread of group.threads) {
       const row = document.createElement('div');
       row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
+      if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
       row.dataset.id = thread.id;
       row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
       row.setAttribute('role', 'button');
@@ -226,7 +241,7 @@ function renderThreads() {
       const meta = document.createElement('span');
       meta.className = 'thread-meta';
       const time = document.createElement('time');
-      time.textContent = formatAge(thread.recencyAt || thread.updatedAt);
+      time.textContent = formatAge(modifiedAt(thread));
       meta.append(time);
       const remove = document.createElement('button');
       remove.type = 'button';
@@ -260,8 +275,9 @@ function renderThreads() {
       threads.append(row)
     }
     section.append(threads);
-    list.append(section)
+    sections.append(section)
   }
+  list.replaceChildren(sections);
   if (!list.children.length) list.innerHTML = '<div class="list-state">没有匹配的任务</div>';
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
   const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasDelete ? ' .thread-delete' : ''}`) :

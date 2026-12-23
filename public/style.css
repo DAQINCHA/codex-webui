@@ -483,16 +483,20 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .model-option strong{font-size:13px;font-weight:400}
 .model-option small{display:none}
 .model-option .model-check{width:16px;height:16px;margin-left:auto;color:var(--app-text-secondary)}
-.projectless-option{display:flex;align-items:center;gap:10px;margin:8px 10px 2px;padding:8px 10px;border-radius:8px;color:var(--app-text);text-align:left}
-.projectless-option:hover,.projectless-option.selected{background:var(--app-hover)}
-.projectless-option>.icon-slot{width:16px;height:16px;color:var(--app-text-secondary)}
-.projectless-option>span:nth-child(2){min-width:0;display:flex;flex:1;flex-direction:column}
-.projectless-option strong{font-size:13px;font-weight:500}
-.projectless-option small{font-size:11px;line-height:16px;color:var(--app-text-tertiary)}
-.projectless-option .projectless-check{visibility:hidden;color:var(--app-text-secondary)}
-.projectless-option.selected .projectless-check{visibility:visible}
 .folder-dialog{width:min(520px,calc(100vw - 28px));max-height:min(560px,calc(100vh - 28px))}
 .folder-dialog::backdrop{backdrop-filter:blur(1.5px)}
+.folder-head{padding:10px 12px 4px 16px;border-bottom:0}
+.folder-path-row{padding:6px 12px 8px;border-bottom:0}
+.folder-path-row input{font-size:12px}
+.folder-navigation{display:flex;align-items:center;gap:6px;padding:0 12px 8px;white-space:nowrap}
+.folder-navigation button{min-height:30px;padding:0 10px;border-radius:8px;color:var(--app-text-secondary);background:var(--app-fog)}
+.folder-navigation button:enabled:hover,.folder-navigation .selected{color:var(--app-text);background:var(--app-hover)}
+.folder-navigation button[aria-current=location]{color:var(--app-link);background:color-mix(in srgb,var(--app-link) 10%,transparent)}
+.folder-navigation #projectlessOption{display:flex;align-items:center;gap:5px;margin-left:auto}
+#projectlessOption:not(:hover,.selected){background:transparent}
+.folder-list{border-top:1px solid var(--app-border)}
+.folder-note{padding:4px 9px 6px;color:var(--app-text-secondary);font-size:12px}
+.folder-confirm{background:var(--app-text);color:var(--app-main);font-weight:500}
 .image-viewer{width:calc(100vw - 32px);height:calc(100dvh - 32px);max-width:none;max-height:none;margin:auto;overflow:hidden;border:1px solid color-mix(in srgb,#fff 16%,transparent);border-radius:12px;background:#101010;color:#f2f2f2;box-shadow:0 30px 100px rgba(0,0,0,.6)}
 .image-viewer::backdrop{background:rgba(0,0,0,.76);backdrop-filter:blur(5px)}
 .image-viewer-card{width:100%;height:100%;display:flex;min-width:0;min-height:0;flex-direction:column}
@@ -515,7 +519,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .file-preview-stage>p{margin-bottom:12px;color:var(--app-text-secondary)}
 .file-preview-text{font:13px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .file-preview-text mark{background:var(--app-selection);color:inherit}
-.folder-card{min-height:360px;max-height:min(560px,calc(100vh - 28px))}
+.folder-card{min-height:0;height:min(540px,calc(100dvh - 30px))}
 #folderGo{border:1px solid var(--app-border-default);background:var(--app-fog);color:var(--app-text)}
 .dictation-control{border:0}
 .send-button{width:32px;height:32px;flex:0 0 32px;border-radius:50%;margin-left:1px;background:var(--app-text);color:var(--app-main)}
@@ -674,7 +678,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .sidebar-project-threads.expanded{max-height:calc(var(--sidebar-thread-count,1)*30px);opacity:1}
 .thread-item{height:30px;padding:0 8px 0 32px;border-radius:10px;color:var(--app-text-secondary)}
 .thread-item:hover{background:var(--app-hover);color:var(--app-text)}
-.thread-item.active{background:var(--app-selection);color:var(--app-text)}
+.thread-item.active{background:color-mix(in srgb,var(--app-text) 10%,transparent);color:var(--app-text)}
 .thread-item .thread-working-spinner{position:absolute;left:12px;width:12px;height:12px}
 .thread-working-spinner[hidden]{display:none}
 .thread-delete{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:0 0 22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--app-text-secondary);opacity:0;cursor:pointer}
@@ -841,7 +845,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 #sessionMenu:hover, #folderFavorites button:hover, #taskState button:hover { background:var(--app-hover) }
 #taskState, .tool-row, #queuePanel>div { display:flex; align-items:center; gap:8px }
 #folderFavorites:not([hidden]) {
-  display:flex; flex:none; gap:8px; padding:4px 14px; overflow-x:auto; scrollbar-width:thin;
+  display:flex; flex:none; gap:8px; padding:0 12px 8px; overflow-x:auto; scrollbar-width:thin;
 }
 #folderFavorites>span {
   display:flex; flex:none; max-width:100%; border-radius:9px; background:var(--app-input);
@@ -955,11 +959,20 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .tool-dialog { padding:12px 14px }
   .tool-dialog input, .tool-dialog textarea, .plan-questions input, #folderPathInput, #passwordInput, #passwordConfirmInput { font-size:16px }
   .tool-dialog button, .plan-questions button, #queuePanel button, #taskState button { min-height:40px }
-  #folderFavorites button, #folderFavorite { min-width:44px; min-height:44px }
+  .folder-head .icon-button, .folder-path-row > *, .folder-navigation button, .folder-actions button,
+  .folder-item, #folderFavorites button { min-width:44px; min-height:44px }
+  .folder-navigation { gap:4px }
+  .folder-navigation button { padding-inline:7px }
+  .folder-item span:last-child { font-size:13px }
   #folderFavorite { margin-right:auto }
   .history-actions { min-height:32px }
   .folder-dialog .folder-card { min-height:0; max-height:calc(100dvh - var(--phone-header) - var(--bottom-safe) - 16px) }
   #toast { max-width:90vw; overflow-wrap:anywhere; bottom:calc(90px + var(--bottom-safe)) }
+}
+@media screen and (max-height:480px) {
+  .folder-card { overflow-y:auto }
+  .folder-list { flex:none; overflow:visible }
+  .folder-actions { position:sticky; bottom:0; margin-top:auto; background:var(--app-panel) }
 }
 @media screen and (max-width:375px) {
   .composer #contextUsage { display:none }

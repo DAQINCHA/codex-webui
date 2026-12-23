@@ -17,6 +17,7 @@ function folderName(path) {
 }
 
 function selectFolder(path) {
+  if (folderBrowse.navigationOnly) path = null;
   folderBrowse.selected = path;
   $('#folderSelection').textContent = path || '尚未选择文件夹';
   $('#folderConfirm').disabled = !path;
@@ -96,16 +97,26 @@ window.addEventListener('storage', event => {
   }
 });
 
-async function folderListing(path) {
-  // 顶层只展示服务端提供的位置，不请求它们共同的上级目录。
-  if (path === null) {
-    return {
-      path: null, parent: null,
-      folders: state.config.browseRoots.map(root => ({
-        path: root, name: root === state.config.home ? '主目录' : root
-      }))
-    };
+// 工作区以外的上级目录仅用于导航。只从授权路径推算下一层，不读取系统目录。
+function workspaceAncestors(path) {
+  if (!path?.startsWith('/')) return null;
+  const current = path.replace(/\/+$/, '') || '/';
+  const prefix = current === '/' ? '/' : current + '/';
+  const names = new Set();
+  for (const root of state.config.browseRoots) {
+    if (root === current) return null;
+    if (root.startsWith(prefix)) names.add(root.slice(prefix.length).split('/')[0]);
   }
+  if (!names.size) return null;
+  return {
+    path: current, navigationOnly: true,
+    folders: [...names].sort().map(name => ({name, path: prefix + name}))
+  };
+}
+
+async function folderListing(path) {
+  const ancestors = workspaceAncestors(path);
+  if (ancestors) return ancestors;
   const response = await fetch(`/api/folders?path=${encodeURIComponent(path)}`);
   const data = await response.json();
   if (!response.ok) {
@@ -121,23 +132,28 @@ async function loadFolders(path = folderBrowse.path) {
   const up = $('#folderUp');
   selectFolder(null);
   up.disabled = true;
+  $('#folderHome').removeAttribute('aria-current');
+  $('#folderRoot').removeAttribute('aria-current');
   list.innerHTML = '<div class="list-state inline-pending">正在加载文件夹…</div>';
   try {
     const data = await folderListing(path);
     if (request !== folderListRequest) return;
-    folderBrowse = {path: data.path, parent: data.parent, selected: null};
-    $('#folderPathInput').value = data.path ?? '';
+    const parent = data.parent || data.path.slice(0, data.path.lastIndexOf('/')) || '/';
+    folderBrowse = {path: data.path, parent, selected: null, navigationOnly: data.navigationOnly};
+    $('#folderPathInput').value = data.path;
     selectFolder(data.path);
-    up.disabled = data.path === null || data.path === '/';
-    up.title = data.path === '/' ? '已到系统根目录' : data.parent ? '上一级文件夹' : '查看可浏览的位置';
-    list.innerHTML = '';
+    up.disabled = data.path === '/';
+    up.title = up.disabled ? '已到系统根目录' : '上一级文件夹';
+    if (data.path === state.config.home) $('#folderHome').setAttribute('aria-current', 'location');
+    if (data.path === '/') $('#folderRoot').setAttribute('aria-current', 'location');
+    list.innerHTML = data.navigationOnly ? '<div class="folder-note">仅显示可访问的路径，请继续选择子目录。</div>' : '';
     for (const folder of data.folders) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'folder-item';
       b.innerHTML = `${codexIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
       b.onclick = () => {
-        if (data.path === null || folderBrowse.selected === folder.path) return loadFolders(folder.path);
+        if (data.navigationOnly || folderBrowse.selected === folder.path) return loadFolders(folder.path);
         $('#folderPathInput').value = data.path;
         selectFolder(folder.path);
         list.querySelectorAll('.folder-item').forEach(x => x.classList.remove('selected'));
@@ -148,10 +164,10 @@ async function loadFolders(path = folderBrowse.path) {
     if (!data.folders.length) list.innerHTML = '<div class="list-state">没有子文件夹</div>'
   } catch (e) {
     if (request !== folderListRequest) return;
-    folderBrowse = {path: null, parent: null, selected: null};
+    folderBrowse = {path: null, parent: '/', selected: null};
     $('#folderPathInput').value = path ?? '';
     up.disabled = false;
-    up.title = '查看可浏览的位置';
+    up.title = '返回根目录';
     list.innerHTML = `<div class="list-state">${escapeHtml(e.message)}</div>`
   } finally {
     finish()
@@ -160,8 +176,9 @@ async function loadFolders(path = folderBrowse.path) {
 
 function openFolderPicker() {
   readFavorites();
+  $('#folderHome').title = state.config.home;
   $('#folderPathInput').oninput = event => {
-    const current = !$('#folderList').hasAttribute('aria-busy') && event.target.value === folderBrowse.path;
+    const current = $('#folderList').getAttribute('aria-busy') !== 'true' && event.target.value === folderBrowse.path;
     selectFolder(current ? folderBrowse.path : null);
     $('#folderList .selected')?.classList.remove('selected');
   };
