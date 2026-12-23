@@ -261,6 +261,24 @@ function modifiedAt(thread) {
   return thread.updatedAt ?? thread.createdAt ?? 0;
 }
 
+function threadLabel(thread, pinned) {
+  const name = document.createElement('span');
+  name.className = 'thread-name';
+  name.textContent = titleOf(thread);
+  if (!pinned) return name;
+
+  const key = sidebarProjectKey(thread);
+  const projectless = key === '__tasks__';
+  const workspace = document.createElement('span');
+  workspace.className = 'thread-workspace';
+  workspace.innerHTML = codexIcon(projectless ? 'messageSquare' : 'folderOpen');
+  workspace.append(projectless ? '无项目' : thread.sidebarProject?.name || sidebarProjectName(key));
+  const label = document.createElement('span');
+  label.className = 'pinned-thread-label';
+  label.append(name, workspace);
+  return label;
+}
+
 function renderThreads() {
   renderQueue();
   const list = $('#threadList'), q = $('#threadSearch').value.trim().toLowerCase(), groups = new Map;
@@ -295,9 +313,11 @@ function renderThreads() {
     heading.className = 'sidebar-project-row';
     heading.setAttribute('aria-expanded', String(expanded));
     heading.title = group.name || (group.key === '__tasks__' ? '任务' : shortPath(group.key));
-    heading.innerHTML = `${codexIcon(group.key === '__tasks__' ? 'messageSquare' : 'folderOpen')}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
+    const pinned = group.key === '__pinned__';
+    const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
+    heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
     section.append(heading);
-    if (group.key !== '__pinned__' && group.key !== '__tasks__') {
+    if (!pinned && group.key !== '__tasks__') {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'icon-button small workspace-remove';
@@ -332,9 +352,6 @@ function renderThreads() {
       row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
-      const name = document.createElement('span');
-      name.className = 'thread-name';
-      name.textContent = titleOf(thread);
       const meta = document.createElement('span');
       meta.className = 'thread-meta';
       const time = document.createElement('time');
@@ -356,7 +373,7 @@ function renderThreads() {
       const spinner = document.createElement('span');
       spinner.className = 'turn-working-spinner thread-working-spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      row.append(spinner, name, meta, options);
+      row.append(spinner, threadLabel(thread, pinned), meta, options);
       syncThreadWorkingRow(row, thread.status);
       const open = () => {
         openThread(thread.id)
