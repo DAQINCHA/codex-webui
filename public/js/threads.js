@@ -308,7 +308,7 @@ function renderThreads() {
         event.stopPropagation();
         if (!saveWorkspaceVisibility(group.key, heading.title)) return;
         renderThreads();
-        toast('已从侧栏移除，可在“项目”中恢复。');
+        toast('已从侧栏移除，可在“工作区”中恢复。');
       };
       section.append(remove);
     }
@@ -379,7 +379,7 @@ function renderThreads() {
   }
   list.replaceChildren(sections);
   if (!list.children.length) {
-    const message = !q && removedWorkspaces.size ? '可在“项目”中恢复已移除的工作区' : '没有匹配的任务';
+    const message = !q && removedWorkspaces.size ? '点击“工作区”可恢复已移除的分组' : '没有匹配的任务';
     list.innerHTML = `<div class="list-state">${message}</div>`;
   }
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
