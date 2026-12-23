@@ -58,37 +58,38 @@ function updateEfforts(preferred) {
   $('#effortLabel').textContent = reasoningLabel(effort.value);
 }
 
-function contextUsageValue(tokenUsage) {
-  const contextWindow = Number(tokenUsage?.modelContextWindow), totalTokens = Number(tokenUsage?.last?.totalTokens);
-  if (!Number.isFinite(contextWindow) || contextWindow <= 0 || !Number.isFinite(totalTokens) || totalTokens < 0) return null;
-  const usedTokens = Math.min(totalTokens, contextWindow), percent = usedTokens/contextWindow*100;
-  return Number.isFinite(percent) ? {percent, usedTokens, contextWindow, remainingTokens: Math.max(contextWindow-usedTokens, 0)} : null
+export function updateContextUsage(threadId, tokenUsage) {
+  if (!threadId) return;
+  if (tokenUsage === null) {
+    state.tokenUsage.delete(threadId);
+  } else {
+    const contextWindow = tokenUsage?.modelContextWindow, usedTokens = tokenUsage?.last?.totalTokens;
+    if (!Number.isFinite(contextWindow) || contextWindow <= 0 || !Number.isFinite(usedTokens) || usedTokens < 0) return;
+    const percent = Math.min(100, usedTokens / contextWindow * 100);
+    state.tokenUsage.set(threadId, {contextWindow, usedTokens, percent});
+  }
+  if (threadId === state.active?.id) renderContextUsage();
 }
 
 function renderContextUsage() {
   const indicator = $('#contextUsage');
   const threadId = state.active?.id;
-  const usage = threadId ? contextUsageValue(state.tokenUsage.get(threadId)) : null;
-  const showDetails = $('#usageDialog').open;
-  if (showDetails) {
+  const usage = state.tokenUsage.get(threadId);
+  const rounded = usage ? Math.round(usage.percent) : null;
+  const summary = usage
+    ? `已用 ${rounded}%，剩余 ${100 - rounded}%\n${usage.usedTokens.toLocaleString('zh-CN')} / ${usage.contextWindow.toLocaleString('zh-CN')} tokens`
+    : '暂未收到当前会话的上下文用量';
+  indicator.hidden = !threadId;
+  $('#contextUsageLabel').textContent = usage ? rounded + '%' : '—';
+  indicator.style.setProperty('--context-percent', String(usage?.percent ?? 0));
+  indicator.classList.toggle('high', usage?.percent >= 80);
+  indicator.setAttribute('aria-label', '上下文用量，' + summary);
+  indicator.dataset.tooltip = '上下文用量\n' + summary;
+  if ($('#usageDialog').open) {
     $('#usageThread').hidden = !threadId;
     $('#usageThreadId').textContent = threadId || '';
+    $('#usageContext').textContent = summary;
   }
-  if (!usage) {
-    indicator.hidden = true;
-    indicator.removeAttribute('data-tooltip');
-    if (showDetails) $('#usageContext').textContent = '暂无上下文用量数据';
-    return
-  }
-  const rounded = Math.round(usage.percent);
-  const status = `已使用 ${rounded}%（剩余 ${100 - rounded}%）`;
-  const tokens = `${Math.round(usage.usedTokens / 1000)}k / ${Math.round(usage.contextWindow / 1000)}k 令牌`;
-  const summary = status + '\n' + tokens;
-  if (showDetails) $('#usageContext').textContent = summary;
-  indicator.hidden = false;
-  indicator.style.setProperty('--context-percent', String(usage.percent));
-  indicator.setAttribute('aria-label', `上下文用量 ${rounded}%`);
-  indicator.dataset.tooltip = '上下文窗口\n' + summary;
 }
 
 function menuTitle(text, back = false) {

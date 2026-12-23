@@ -5,7 +5,7 @@ import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from 
 import { $, escapeHtml, scrollBottom, state, toast } from "./context.js";
 import { pendingApprovals, respondToCodex } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
-import { maybeNotifyTaskCompleted, renderContextUsage } from "./models.js";
+import { maybeNotifyTaskCompleted, updateContextUsage } from "./models.js";
 import { openReviewPanel } from "./panels.js";
 import { questionForm } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
@@ -42,7 +42,14 @@ function onNotification(method, p) {
     }
     return;
   }
-  if (method === 'thread/compacted' && p.threadId === state.active?.id) toast('上下文压缩完成');
+  if (method === 'thread/compacted') {
+    updateContextUsage(p.threadId, null);
+    if (p.threadId === state.active?.id) {
+      toast('上下文压缩完成');
+      scheduleActiveThreadSync(0);
+    }
+    return;
+  }
   if (method === 'account/updated') loadAccount(true);
   else if (method === 'account/rateLimits/updated' && (!p.rateLimits?.limitId || p.rateLimits.limitId === 'codex')) scheduleAccountUsageRefresh();
   else if (method === 'thread/started') {
@@ -112,9 +119,7 @@ function onNotification(method, p) {
     refreshThreadsSoon()
   }
   else if (method === 'thread/tokenUsage/updated') {
-    const threadId = p.threadId || state.active?.id;
-    if (threadId && p.tokenUsage) state.tokenUsage.set(threadId, p.tokenUsage);
-    if (threadId === state.active?.id) renderContextUsage()
+    if (p.tokenUsage) updateContextUsage(p.threadId || state.active?.id, p.tokenUsage);
   }
   else if (method === 'thread/status/changed') {
     if (p.threadId === state.active?.id) {

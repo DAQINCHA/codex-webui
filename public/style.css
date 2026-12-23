@@ -454,13 +454,17 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .model-trigger #modelLabel{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--app-text-secondary);font-variant-numeric:tabular-nums}
 .model-trigger #effortLabel{color:var(--app-text-secondary);white-space:nowrap}
 .model-trigger .chevron{margin-left:0}
-.context-usage{position:relative;width:18px;height:28px;display:inline-flex;flex:0 0 18px;align-items:center;justify-content:center;color:var(--app-text-tertiary);outline:none}
+.context-usage{position:relative;display:inline-flex;flex:none;align-items:center;gap:5px;height:30px;padding:0 7px;border-radius:8px;color:var(--app-text-secondary);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .context-usage[hidden]{display:none}
-.context-usage svg{width:12px;height:12px;overflow:visible;fill:none;stroke:currentColor;stroke-width:2}
-.context-usage-track{opacity:.16}
+.context-usage:is(:hover,:focus-visible){background:var(--app-hover);color:var(--app-text)}
+.context-usage:focus-visible{outline:2px solid var(--app-link);outline-offset:1px}
+.context-usage.high{color:var(--app-danger)}
+.context-usage svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.context-usage-track{opacity:.22}
 .context-usage-progress{stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--context-percent,0));transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset 120ms ease-out}
-.context-usage::after{content:attr(data-tooltip);position:absolute;z-index:80;left:50%;bottom:34px;width:152px;padding:7px 9px;border:1px solid var(--app-border-default);border-radius:8px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow);color:var(--app-text-secondary);font-size:11px;line-height:16px;text-align:center;white-space:pre-line;opacity:0;pointer-events:none;transform:translate(-50%,4px);transition:opacity 100ms,transform 100ms}
-.context-usage:hover::after,.context-usage:focus-visible::after{opacity:1;transform:translate(-50%,0)}
+.context-usage::after{content:attr(data-tooltip);position:absolute;z-index:80;right:0;bottom:calc(100% + 5px);width:max-content;max-width:calc(100vw - 80px);padding:8px 12px;border:1px solid var(--app-border-default);border-radius:8px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow);color:var(--app-text);font-size:12px;line-height:18px;text-align:left;white-space:pre-line;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity 100ms,transform 100ms}
+.context-usage:focus-visible::after{opacity:1;transform:none}
+@media (hover:hover){.context-usage:hover::after{opacity:1;transform:none}}
 .model-menu{left:auto;right:0;bottom:36px;width:224px;max-height:min(420px,70vh);padding:6px;border:1px solid var(--app-border-default);border-radius:10px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow)}
 .model-menu-view{display:flex;min-width:0;flex-direction:column}
 .model-menu-title-row{height:28px;display:flex;align-items:center;padding:0 7px}
@@ -552,7 +556,6 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .model-trigger #modelLabel{max-width:54px}
   .composer-left{min-width:0;flex:1}
 }
-@media(max-width:360px){.context-usage{display:none}}
 
 /* Composer permission surface and native side-panel utilities. */
 .permission-picker{position:relative;min-width:0}
@@ -993,6 +996,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .mobile-device .composer-dock { padding:4px max(8px,env(safe-area-inset-right)) max(8px,var(--bottom-safe)) max(8px,env(safe-area-inset-left)) }
   .composer .composer-footer { overflow:visible; gap:1px; padding:0 5px 5px }
   .composer .composer-left, .composer .composer-right { gap:0 }
+  .composer .context-usage { height:44px; padding-inline:6px; gap:4px }
   .composer .composer-circle-button, .composer #modeButton { width:36px; height:40px; flex-basis:36px }
   .composer .composer-project-control { max-width:76px; padding-inline:4px; height:40px }
   .composer .composer-project-control>.icon-slot:first-child, .composer #modeButton .control-label { display:none }
@@ -1019,7 +1023,6 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .folder-actions { position:sticky; bottom:0; margin-top:auto; background:var(--app-panel) }
 }
 @media screen and (max-width:375px) {
-  .composer #contextUsage { display:none }
   .composer .composer-project-control { max-width:55px }
   .composer #modelLabel { max-width:49px }
   .mobile-device .topbar .icon-button { min-width:34px; width:auto }

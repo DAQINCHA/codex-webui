@@ -135,12 +135,13 @@ __STARTUP__
             </div>
           </div>
           <div class="composer-right">
-            <span class="context-usage" id="contextUsage" role="img" tabindex="0" aria-label="上下文用量" hidden>
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                <circle class="context-usage-track" cx="6" cy="6" r="5" pathLength="100"></circle>
-                <circle class="context-usage-progress" cx="6" cy="6" r="5" pathLength="100"></circle>
+            <button type="button" class="context-usage" id="contextUsage" aria-label="上下文用量" aria-haspopup="dialog" aria-controls="usageDialog" hidden>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <circle class="context-usage-track" cx="8" cy="8" r="6" pathLength="100"></circle>
+                <circle class="context-usage-progress" cx="8" cy="8" r="6" pathLength="100"></circle>
               </svg>
-            </span>
+              <span id="contextUsageLabel">—</span>
+            </button>
             <button class="send-button" id="sendButton" data-composer-control="send" type="submit" title="发送消息" aria-label="发送消息"><span class="icon-slot" data-icon="arrowUp"></span></button>
           </div>
         </div>

@@ -179,6 +179,7 @@ function openUsage() {
   loadAccountUsage();
 }
 $('#sidebarUsage').onclick = openUsage;
+$('#contextUsage').onclick = openUsage;
 const notifications = $('#taskNotifications');
 notifications.onclick = () => setTaskNotifyEnabled(notifications.getAttribute('aria-pressed') !== 'true');
 syncTaskNotifySettings();

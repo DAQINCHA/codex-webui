@@ -4,6 +4,7 @@ import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "./composer.js";
 import { $, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
+import { updateContextUsage } from "./models.js";
 import { currentSidebarProjectKey, renderThreads } from "./threads.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
@@ -70,7 +71,13 @@ function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS) {
 
 async function latestThreadTurn(threadId) {
   try {
+    const generation = activeThreadSyncGeneration, previousUsage = state.tokenUsage.get(threadId);
     const live = await rpc('host/thread/live', {threadId});
+    // 打开历史会话时补回用量，保留请求发出后收到的实时更新。
+    if (live?.tokenUsage !== undefined && generation === activeThreadSyncGeneration &&
+        threadId === state.active?.id && state.tokenUsage.get(threadId) === previousUsage) {
+      updateContextUsage(threadId, live.tokenUsage);
+    }
     if (live?.active && live.turn) return live.turn
   } catch {}
   try {
