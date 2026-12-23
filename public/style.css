@@ -675,6 +675,10 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .workspace-action{align-self:center}
 .workspace-action:focus-visible{outline:2px solid var(--app-link);outline-offset:-2px}
 .workspace-action[data-workspace-action=remove] svg{width:14px;height:14px}
+@media (hover:hover) and (pointer:fine) {
+  .workspace-action{transition:opacity .12s}
+  .sidebar-project-group:not(:has(> :is(.sidebar-project-row,.workspace-action):is(:hover,:focus-visible))) > .workspace-action{opacity:0}
+}
 .sidebar-project-row{width:100%;height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:10px;color:var(--app-text);font-size:14px;text-align:left}
 .sidebar-project-row:hover{background:var(--app-hover)}
 .sidebar-project-row>.icon-slot:first-child,.sidebar-project-row>.icon-slot:first-child svg{width:16px;height:16px;min-width:16px;color:var(--app-text-secondary)}
