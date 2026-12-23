@@ -37,12 +37,10 @@ Codex WebUI 直接连接 `codex app-server --stdio`，通过响应式浏览器�
 - 常用 Markdown 排版、表格、代码块和链接，数学公式保留原文
 - 带目录边界检查的项目文件夹选择器
 - Codex 风格的侧栏账号身份，支持姓名、同源代理头像 fallback 和套餐
-- Codex Desktop 风格的 46px 顶栏，分别提供 Bottom Panel、Summary 和 Task Side Panel 控制；Bottom Panel 打开官方式 New tab 启动页
-- 默认收起的 Summary 面板，对齐原生 Environment、Scheduled、Computer Use、Plan、Side tasks 和 Sources 区块；app-server 可提供的数据会真实展示，仅原生 store 可提供的区块使用明确的不可用或空状态，不会伪造内容
-- 右侧面板保留变更审查、文件浏览、网页及子任务入口
+- 顶栏可打开右侧面板，在“新标签页”选择旁聊、审阅、浏览器、文件或子任务。
 - 使用统一 Codex 风格 token 的浅色/深色界面，以及灰色透明背景的单色 Codex Knot
 - 长会话先显示最近 5 轮。向上滚动到顶部附近，或点击「加载更早的消息」，每次再加载 5 轮并保持阅读位置。
-- 桌面与移动端响应式布局，手机端使用全屏 Summary 与 Task Side Panel 抽屉
+- 桌面与移动端响应式布局，手机端使用全屏右侧面板
 - 移动端点击会话侧栏外的内容区或新建会话时，侧栏自动收起
 - 默认只监听 localhost；局域网访问需显式启用认证
 

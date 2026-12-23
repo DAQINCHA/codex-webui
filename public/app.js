@@ -33,13 +33,10 @@ import {
   openImageViewer,
   openReviewPanel,
   openUtilityPanel,
-  setBottomPanelOpen,
-  setBottomPanelView,
   setMobileSidebarOpen,
   setSidePanelOpen,
   setSidePanelView,
   setSidebarSearchOpen,
-  setSummaryPanelOpen,
   syncOverlayPanelMode
 } from "./js/panels.js";
 import { syncCompactHint } from "./js/queue.js";
@@ -88,7 +85,6 @@ $('#emptyCodexMark').innerHTML = codexInterfaceMark('empty-codex-mark');
 $('#newTab').onclick = () => setSidePanelView('launcher', '新标签页');
 $('#reviewTab').onclick = () => openReviewPanel(state.activeReview);
 $('#utilityTab').onclick = () => setSidePanelView($('#utilityTab').dataset.sidePanelTab, $('#utilityTab').textContent);
-$('#openSidePanelTab').onclick = () => setSidePanelView('launcher', '新标签页');
 for (const action of document.querySelectorAll('[data-side-panel-action]')) action.onclick = () => action.dataset.sidePanelAction === 'review' ? openReviewPanel() : openUtilityPanel(action.dataset.sidePanelAction);
 $('#browserAddressForm').onsubmit = event => {
   event.preventDefault();
@@ -97,8 +93,6 @@ $('#browserAddressForm').onsubmit = event => {
 $('#browserBack').onclick = () => moveBrowserHistory(-1);
 $('#browserForward').onclick = () => moveBrowserHistory(1);
 $('#browserRefresh').onclick = () => browserState.index >= 0 && navigateBrowser(browserState.history[browserState.index], {push: false});
-$('#bottomPanelTab').onclick = () => setBottomPanelView();
-for (const action of document.querySelectorAll('[data-bottom-panel-action]')) action.onclick = () => setBottomPanelView(action.dataset.bottomPanelAction);
 $('#reviewMode').onclick = () => {
   reviewPreferences.mode = reviewPreferences.mode === 'unified' ? 'split' : 'unified';
   saveReviewPreferences();
@@ -140,7 +134,6 @@ $('#folderHome').onclick = () => loadFolders(state.config.home);
 $('#folderRoot').onclick = () => loadFolders('/');
 $('#folderFavorite').onclick = toggleFolderFavorite;
 $('#folderConfirm').onclick = useSelectedFolder;
-$('#toggleSummaryPanel').onclick = () => setSummaryPanelOpen($('#summaryPanel').hidden);
 $('#closeImageViewer').onclick = closeImageViewer;
 $('#imageViewerImage').onload = () => {
   $('#imageViewerImage').hidden = false;
@@ -205,10 +198,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 $('#toggleSidePanel').onclick = () => setSidePanelOpen($('#sidePanel').hidden);
-$('#toggleBottomPanel').onclick = () => setBottomPanelOpen($('#bottomPanel').hidden);
-$('#closeBottomPanel').onclick = () => setBottomPanelOpen(false);
 $('#closeSidePanel').onclick = () => setSidePanelOpen(false);
-$('#closeSummaryPanel').onclick = () => setSummaryPanelOpen(false);
 document.addEventListener('click', event => {
   const target = event.target instanceof Element ? event.target : null;
   const image = target?.closest('[data-image-src]');
@@ -264,15 +254,11 @@ addEventListener('keydown', e => {
     closeModelMenu();
     closePermissionMenu();
     toggleAccountMenu(false);
-    if (document.body.classList.contains('side-panel-open')) setSidePanelOpen(false); else if (document.body.classList.contains('summary-panel-open')) setSummaryPanelOpen(false)
+    if (document.body.classList.contains('side-panel-open')) setSidePanelOpen(false);
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault();
     startNewTask()
-  }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'j') {
-    e.preventDefault();
-    $('#toggleBottomPanel').click()
   }
 });
 addEventListener('resize', syncOverlayPanelMode);

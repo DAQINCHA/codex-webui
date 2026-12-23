@@ -17,7 +17,7 @@
   button.setAttribute('aria-haspopup', 'menu');
   const label = document.createElement('span');
   button.append(label);
-  actions.insertBefore(button, document.getElementById('toggleSummaryPanel'));
+  actions.insertBefore(button, document.getElementById('toggleSidePanel'));
   button.addEventListener('click', event => {
     event.stopPropagation();
     const rect = button.getBoundingClientRect();

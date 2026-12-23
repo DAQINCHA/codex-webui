@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { inside, privatePath, defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./lib/folder-service.js";
 import { applyReviewPatch } from "./lib/review-service.js";
 import { ReviewDiffStore, parseReviewPatchRequest } from "./lib/review-state.js";
-import { taskNotificationThread, unifiedDiffFromFileChanges } from "./public/codex-surfaces.js";
+import { unifiedDiffFromFileChanges } from "./public/codex-surfaces.js";
 import { rpcErrorPayload } from "./public/bridge-errors.js";
 import { readWorkspaceContext } from "./lib/workspace-context.js";
 import { searchWorkspaceFiles } from "./lib/file-search.js";
@@ -72,8 +72,6 @@ const localhostOnly = listeners.every(({address}) => ["127.0.0.1", "::1", "local
 const homeDir = process.env.HOME || process.cwd();
 const projectless = process.env.CODEX_WEBUI_PROJECTLESS === "true";
 const configuredReviewRoot = process.env.CODEX_WEBUI_REVIEW_ROOT || null;
-const ntfyTopic = process.env.CODEX_WEBUI_NTFY_TOPIC || null;
-const ntfyUrl = (process.env.CODEX_WEBUI_NTFY_URL || "https://ntfy.sh").replace(/\/+$/, "");
 if (projectless && !configuredReviewRoot) {
   throw new Error("CODEX_WEBUI_REVIEW_ROOT is required when CODEX_WEBUI_PROJECTLESS=true");
 }
@@ -266,27 +264,7 @@ function handleCodex(message) {
       recordFileChangeDiff({ ...message.params, changes: message.params.item.changes });
     }
     tasks.notify(message.method, message.params);
-    if (message.method === "turn/completed") notifyNtfyTurnCompleted(message.params || {});
     broadcast({ type: "codex/notification", payload: message });
-  }
-}
-
-async function notifyNtfyTurnCompleted(params) {
-  if (!ntfyTopic) return;
-  const thread = await taskNotificationThread(params, request);
-  if (!thread) return;
-  const failed = params.turn.status === "failed";
-  const title = failed ? "Codex task failed" : "Codex task completed";
-  const body = `${title} (thread ${thread.id.slice(0, 8)})`;
-  try {
-    await fetch(`${ntfyUrl}/${encodeURIComponent(ntfyTopic)}`, {
-      method: "POST",
-      headers: { Title: title, Tags: failed ? "warning" : "white_check_mark", "X-Turn-Id": params.turn.id },
-      body,
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch (error) {
-    console.error("ntfy notification failed:", error instanceof Error ? error.message : error);
   }
 }
 

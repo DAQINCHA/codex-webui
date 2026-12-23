@@ -130,7 +130,7 @@ function addHistoryControl(threadId, cursor) {
   const history = {threadId, cursor, button, controls: [button], retryRequired: false};
   state.turnWindow = history;
   $('#conversation').prepend(button);
-  for (const target of ['#changeList', '#sideTaskList', '#summarySideTasks']) {
+  for (const target of ['#changeList', '#sideTaskList']) {
     const notice = document.createElement('div');
     notice.className = 'history-scope';
     notice.innerHTML = '<span>仅显示已加载消息中的结果。</span><button type="button"></button>';

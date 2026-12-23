@@ -6,7 +6,6 @@ import { codexIcon, codexIconNodes, hydrateCodexIcons } from "../public/codex-ic
 describe("Codex icon assets", () => {
   test("uses the exact Lucide 0.456 paths extracted from Codex.app", () => {
     assert.ok((codexIconNodes.panelLeft).includes('width="18" height="18" x="3" y="3" rx="2"'));
-    assert.ok((codexIconNodes.panelBottom).includes("M3 15h18"));
     assert.ok((codexIconNodes.refreshCw).includes("M3 12a9 9 0 0 1 9-9"));
     assert.ok((codexIconNodes.folderOpen).includes("m6 14 1.5-2.9"));
   });

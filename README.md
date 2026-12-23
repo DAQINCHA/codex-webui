@@ -37,12 +37,10 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Type `/` to list commands, including `/skills`. Manage templates and custom commands from the sidebar under New chat. The interface uses Simplified Chinese. The theme button cycles through system, light and dark. `/plan` requests read-only collaboration. `/compact` starts native context compaction.
 - While busy, sending queues another turn. Pause, resume, cancel or steer a running turn from the queue. Queues survive a closed tab but are cleared on server restart. Pins, version links and templates are shared in `data/webui-library.json`.
 - Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
-- Codex Desktop-style 46px header with separate Bottom Panel, Summary, and Task Side Panel controls; the Bottom Panel opens its native-style New tab launcher
-- Collapsed-by-default Summary panel matching the native Environment, Scheduled, Computer Use, Plan, Side tasks, and Sources sections; app-server data is shown when available and native-store-only sections use explicit unavailable or empty states instead of fabricated content
-- Side panel with Review, Files, Browser and Side task views
+- Open the side panel from the header and use New tab to access Side chat, Review, Browser, Files or Side tasks.
 - Light and dark surfaces driven by shared Codex-style color tokens, including the monochrome transparent Codex Knot
 - Long conversations open on the latest five turns. Scroll toward the top or select **Load earlier messages** to load five more turns without losing your place.
-- Responsive desktop and mobile layouts with full-screen Summary and Task Side Panel drawers on phones
+- Responsive desktop and mobile layouts with a full-screen side panel on phones
 - On mobile, tap outside the session sidebar or start a new chat to close it
 - Localhost-only by default; authenticated LAN access is opt-in
 

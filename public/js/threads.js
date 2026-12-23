@@ -10,7 +10,7 @@ import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft } from "./drafts.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { renderContextUsage } from "./models.js";
-import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen, syncSummaryPanel } from "./panels.js";
+import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
 import { disposeSideChat } from "./side-chat.js";
 import { resetReviewState } from "./review.js";
 import { renderSideTasks } from "./timeline.js";
@@ -76,7 +76,6 @@ function startNewTask({cwd} = {}) {
     setWorkspace(cwd);
   } else {
     syncProjectControl();
-    if (!$('#summaryPanel').hidden) syncSummaryPanel();
     showEmpty();
     renderSideFiles();
   }

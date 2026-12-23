@@ -3,7 +3,7 @@ import { taskNotificationThread } from "../codex-surfaces.js";
 import { rpc } from "./bridge.js";
 import { $, scrollBottom, state } from "./context.js";
 import { openThread } from "./history.js";
-import { setMobileSidebarOpen, setSidePanelOpen, setSummaryPanelOpen } from "./panels.js";
+import { setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
 import { threadWorkspaceName, titleOf } from "./threads.js";
 
 const preferenceKeys = {
@@ -108,7 +108,6 @@ export function initTaskNotifications() {
 function visitThread(id) {
   setMobileSidebarOpen(false);
   if ($('#sidePanel').getAttribute('aria-modal') === 'true') setSidePanelOpen(false);
-  if ($('#summaryPanel').getAttribute('aria-modal') === 'true') setSummaryPanelOpen(false);
   if (state.active?.id !== id) return openThread(id, {id});
   state.readingHistory = false;
   scrollBottom();

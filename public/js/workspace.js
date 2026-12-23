@@ -3,7 +3,7 @@ import { codexIcon } from "../codex-icons.js";
 import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
-import { renderSideFiles, syncSummaryPanel } from "./panels.js";
+import { renderSideFiles } from "./panels.js";
 import { rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
 import { restoreComposerDraft } from "./composer.js";
 
@@ -232,7 +232,6 @@ function setWorkspace(path) {
   localStorage.setItem('codex-webui-project', path);
   syncProjectControl();
   if (!state.active) showEmpty();
-  if (!$('#summaryPanel').hidden) syncSummaryPanel();
   syncWorkspaceContext(resolved);
   if (state.connected) loadPermissionProfiles();
   renderSideFiles()
@@ -247,7 +246,6 @@ function setProjectless() {
   localStorage.setItem('codex-webui-project', '~');
   syncProjectControl();
   if (!state.active) showEmpty();
-  if (!$('#summaryPanel').hidden) syncSummaryPanel();
   if (state.connected) loadPermissionProfiles();
   renderSideFiles()
 }

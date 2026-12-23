@@ -239,8 +239,6 @@ function renderSideTasks() {
     list.append(button)
   }
   if (!state.sideTasks.size) list.innerHTML = '<div class="side-task-empty">此对话启动的子任务会显示在这里。</div>';
-  const summary = $('#summarySideTasks');
-  if (summary) summary.textContent = state.sideTasks.size ? `${state.sideTasks.size} 个子任务`: '没有子任务'
 }
 
 function upsertItem(item, turnId, root = $('#conversation'), live = true, steering) {

@@ -8,17 +8,9 @@ import { toggleAccountMenu } from "./settings.js";
 import { disposeSideChat, openSideChat } from "./side-chat.js";
 import { shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
-import { openFolderPicker } from "./workspace.js";
 
-let sidePanelReturnFocus = null, summaryPanelReturnFocus = null;
-let bottomPanelLastView = null;
+let sidePanelReturnFocus = null;
 const browserState = {history: [], index: -1, loadTimer: null, loadRequest: 0};
-
-function syncSummaryPanel() {
-  const workspace = state.projectless ? '无项目' : ($('#projectName').textContent || '本地工作区');
-  $('#summaryWorkspace').textContent = workspace;
-  $('#summaryBranch').textContent = state.projectless ? '' : state.active?.source === 'remote' ? '远程工作区' : '本地工作区'
-}
 
 function overlayPanelsEnabled() {
   return matchMedia('(max-width:1200px)').matches
@@ -116,9 +108,7 @@ for (const handle of panelResizers) bindPanelResizer(handle);
 function setOverlayBackgroundInert(inert) {
   $('.topbar').inert = inert;
   $('#sidebar').inert = inert || $('#toggleSidebar').getAttribute('aria-expanded') !== 'true';
-  const contentInert = inert || document.body.classList.contains('mobile-sidebar-open');
-  $('.conversation-shell').inert = contentInert;
-  $('.bottom-panel').inert = contentInert || $('.bottom-panel').hidden;
+  $('.conversation-shell').inert = inert || document.body.classList.contains('mobile-sidebar-open');
 }
 
 function focusPanel(panel, closeButton) {
@@ -130,19 +120,18 @@ function focusPanel(panel, closeButton) {
 
 function restorePanelFocus(panel, target) {
   panel.setAttribute('aria-modal', 'false');
-  if (!document.body.classList.contains('side-panel-open') && !document.body.classList.contains('summary-panel-open')) setOverlayBackgroundInert(false);
+  setOverlayBackgroundInert(false);
   if (overlayPanelsEnabled() && target?.isConnected) requestAnimationFrame(() => target.focus())
 }
 
 function syncOverlayPanelMode() {
   syncPanelWidths();
-  const overlay = overlayPanelsEnabled(), sideOpen = document.body.classList.contains('side-panel-open'), summaryOpen = document.body.classList.contains('summary-panel-open');
-  setOverlayBackgroundInert(overlay && (sideOpen || summaryOpen));
-  $('#sidePanel').setAttribute('aria-modal', String(overlay && sideOpen));
-  $('#summaryPanel').setAttribute('aria-modal', String(overlay && summaryOpen));
-  if (overlay) {
-    const panel = summaryOpen ? $('#summaryPanel') : sideOpen ? $('#sidePanel') : null, close = summaryOpen ? $('#closeSummaryPanel') : sideOpen ? $('#closeSidePanel') : null;
-    if (panel && close && !panel.contains(document.activeElement)) requestAnimationFrame(() => close.focus())
+  const panel = $('#sidePanel');
+  const modal = overlayPanelsEnabled() && !panel.hidden;
+  setOverlayBackgroundInert(modal);
+  panel.setAttribute('aria-modal', String(modal));
+  if (modal && !panel.contains(document.activeElement)) {
+    requestAnimationFrame(() => $('#closeSidePanel').focus());
   }
   renderChanges()
 }
@@ -361,7 +350,6 @@ function setSidePanelOpen(open, reset = true) {
   panel.inert = !open;
   if (open) {
     setMobileSidebarOpen(false);
-    setSummaryPanelOpen(false);
     if (!wasOpen) {
       sidePanelReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : trigger;
       panel.hidden = false;
@@ -381,29 +369,6 @@ function setSidePanelOpen(open, reset = true) {
     trigger.setAttribute('aria-expanded', 'false');
     restorePanelFocus(panel, sidePanelReturnFocus);
     sidePanelReturnFocus = null
-  }
-}
-
-function setSummaryPanelOpen(open) {
-  const panel = $('#summaryPanel'), trigger = $('#toggleSummaryPanel');
-  panel.inert = !open;
-  if (open) {
-    setMobileSidebarOpen(false);
-    setSidePanelOpen(false, false);
-    summaryPanelReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : trigger;
-    panel.hidden = false;
-    document.body.classList.add('summary-panel-open');
-    trigger.setAttribute('aria-pressed', 'true');
-    trigger.setAttribute('aria-expanded', 'true');
-    syncSummaryPanel();
-    focusPanel(panel, $('#closeSummaryPanel'))
-  } else {
-    panel.hidden = true;
-    document.body.classList.remove('summary-panel-open');
-    trigger.setAttribute('aria-pressed', 'false');
-    trigger.setAttribute('aria-expanded', 'false');
-    restorePanelFocus(panel, summaryPanelReturnFocus);
-    summaryPanelReturnFocus = null
   }
 }
 
@@ -515,36 +480,6 @@ $('#filePreview').addEventListener('close', () => {
   if (!$('#filePreview').open) filePreviewRequest?.abort()
 });
 
-function setBottomPanelView(kind = 'launcher') {
-  const launcher = kind === 'launcher', labels = {
-    browser: ['浏览器', 'globe', '请从右侧面板打开浏览器，以便与对话并排显示。'],
-    files: ['文件', 'folderOpen', '选择或切换此 WebUI 可访问的本地项目文件夹。']
-  };
-  $('#bottomPanelLauncher').hidden = !launcher;
-  $('#bottomPanelUtility').hidden = launcher;
-  $('#bottomPanelTab').textContent = launcher ? '新标签页' : labels[kind]?.[0] || '新标签页';
-  if (launcher) return;
-  bottomPanelLastView = kind;
-  const[title, icon, description] = labels[kind];
-  $('#bottomPanelIcon').innerHTML = codexIcon(icon);
-  $('#bottomPanelUtilityTitle').textContent = title;
-  $('#bottomPanelDescription').textContent = description;
-  const action = $('#bottomPanelAction');
-  action.hidden = kind !== 'files';
-  action.textContent = '选择项目文件夹';
-  action.onclick = kind === 'files' ? openFolderPicker : null
-}
-
-function setBottomPanelOpen(open) {
-  const panel = $('#bottomPanel');
-  panel.inert = !open;
-  panel.hidden = !open;
-  document.body.classList.toggle('bottom-panel-open', open);
-  $('#toggleBottomPanel').setAttribute('aria-pressed', String(open));
-  $('#toggleBottomPanel').setAttribute('aria-expanded', String(open));
-  if (open) setBottomPanelView(bottomPanelLastView || 'launcher')
-}
-
 function syncSidebar() {
   syncPanelWidths();
   const root = document.documentElement;
@@ -560,7 +495,7 @@ function syncSidebar() {
     setSidebarSearchOpen(false);
     toggleAccountMenu(false);
   }
-  const panelOpen = document.body.matches('.side-panel-open,.summary-panel-open');
+  const panelOpen = document.body.matches('.side-panel-open');
   setOverlayBackgroundInert(overlayPanelsEnabled() && panelOpen);
 }
 
@@ -613,13 +548,9 @@ export {
   openReviewPanel,
   openUtilityPanel,
   renderSideFiles,
-  setBottomPanelOpen,
-  setBottomPanelView,
   setMobileSidebarOpen,
   setSidePanelOpen,
   setSidePanelView,
   setSidebarSearchOpen,
-  setSummaryPanelOpen,
-  syncOverlayPanelMode,
-  syncSummaryPanel
+  syncOverlayPanelMode
 };
