@@ -106,8 +106,11 @@ function withSidebarProject(thread) {
 function addStartedThread(thread) {
   const index = state.threads.findIndex(item => item.id === thread.id);
   const started = withSidebarProject({...state.threads[index], ...thread});
-  if (index < 0) state.threads.unshift(started);
-  else state.threads[index] = started;
+  if (index < 0) {
+    // 首条消息写入前，thread/list 可能还查不到新会话。空会话不长期占用侧栏。
+    if (!started.ephemeral) started.pendingListUntil = Date.now() + 60_000;
+    state.threads.unshift(started);
+  } else state.threads[index] = started;
   state.threadListSignature = '';
   return started;
 }

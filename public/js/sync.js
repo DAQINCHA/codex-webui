@@ -1,5 +1,6 @@
 import { renderQueue } from "./queue.js";
 import { codexIcon } from "../codex-icons.js";
+import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "./composer.js";
 import { scheduleDraftSave } from "./drafts.js";
@@ -11,20 +12,29 @@ import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
 const ACTIVE_THREAD_SYNC_ACTIVE_MS = 10_000, ACTIVE_THREAD_SYNC_IDLE_MS = 30_000, THREAD_LIST_POLL_MS = 30_000;
+const threadListRequests = createLatestRequestGate();
 let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSyncPromise = null, activeThreadSyncPromiseGeneration = -1, activeThreadSyncSignature = '', threadListTimer = null, threadListInFlight = false;
 
 function threadSummarySignature(threads) {
-  return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, thread.name, thread.status, thread.cwd, thread.sidebarProject]))
+  return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, titleOf(thread), thread.status, thread.cwd, thread.sidebarProject]))
 }
 
 async function loadThreadSummaries() {
+  const request = threadListRequests.next();
   const result = await rpc('thread/list', {limit: 50, sortKey: 'updated_at', sortDirection: 'desc'});
-  const threads = result.data || [];
+  if (!threadListRequests.isCurrent(request)) return;
+  const listed = result.data || [];
+  const listedIds = new Set(listed.map(thread => thread.id));
+  const now = Date.now();
+  // 按响应到达时的侧栏合并。服务器首次列出同一 ID 后，直接使用正式记录。
+  const pending = state.threads.filter(thread => thread.pendingListUntil && !listedIds.has(thread.id) &&
+    (thread.pendingListUntil > now || thread.status?.type === 'active'));
+  const threads = [...pending, ...listed];
   const previousKey = currentSidebarProjectKey();
   const nextSignature = threadSummarySignature(threads), changed = nextSignature !== state.threadListSignature;
   state.threadListSignature = nextSignature;
   state.threads = threads;
-  const summary = state.active && threads.find(thread => thread.id === state.active.id);
+  const summary = state.active && listed.find(thread => thread.id === state.active.id);
   if (summary) {
     const {turns, status:previousStatus} = state.active;
     const previousTitle = titleOf(state.active);

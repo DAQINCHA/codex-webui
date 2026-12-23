@@ -23,7 +23,12 @@ import {
 import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
 function onNotification(method, p) {
-  if (method === 'thread/archived' || method === 'thread/unarchived') return refreshThreadsSoon();
+  if (method === 'thread/archived' || method === 'thread/deleted') {
+    const thread = state.threads.find(item => item.id === p.threadId);
+    if (thread) delete thread.pendingListUntil;
+    return refreshThreadsSoon();
+  }
+  if (method === 'thread/unarchived') return refreshThreadsSoon();
   if (method === 'serverRequest/resolved') pendingApprovals.delete(p.requestId);
   if (method === 'thread/status/changed' || method === 'turn/started' || method === 'turn/completed') updateSidebarThreadActivity(method, p);
   if (method === 'turn/completed') notifyTaskCompleted(p);
