@@ -560,6 +560,18 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .model-trigger #modelLabel{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--app-text-secondary);font-variant-numeric:tabular-nums}
 .model-trigger #effortLabel{color:var(--app-text-secondary);white-space:nowrap}
 .model-trigger .chevron{margin-left:0}
+/* 桌面输入栏：模型名、思考强度和箭头分别占一列。窄窗口先把整个按钮移到下一行。 */
+:root:not(.mobile-device) .composer-left { flex:1; flex-wrap:wrap }
+:root:not(.mobile-device) #modelPicker { flex:none; width:max-content; max-width:100% }
+:root:not(.mobile-device) #modelButton {
+  display:grid; grid-template-columns:minmax(0,max-content) max-content 15px;
+  grid-auto-flow:column; grid-auto-columns:max-content;
+  width:max-content; max-width:100%; height:auto; min-height:28px;
+}
+:root:not(.mobile-device) #modelLabel {
+  max-width:none; overflow:visible; text-overflow:clip;
+  white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
 .context-usage{position:relative;display:inline-flex;flex:none;align-items:center;gap:5px;height:30px;padding:0 7px;border-radius:8px;color:var(--app-text-secondary);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .context-usage[hidden]{display:none}
 .context-usage:is(:hover,:focus-visible){background:var(--app-hover);color:var(--app-text)}

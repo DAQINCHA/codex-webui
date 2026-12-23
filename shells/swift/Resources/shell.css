@@ -7,19 +7,6 @@
   transition: none;
 }
 
-/* 模型按实际文字宽度占位，空间不足时先压缩项目名。 */
-.composer #modelPicker {
-  width: max-content;
-  min-width: 0;
-}
-.composer #modelButton {
-  display: flex;
-  width: max-content;
-  max-width: 100%;
-}
-.composer #modelLabel { max-width: none }
-.composer #composerProjectButton { min-width: 56px; flex-shrink: 10 }
-
 /* 保留网页原有的顶栏高度，分隔线画在内部，不占内容高度。 */
 :root .topbar {
   border-bottom: 0;

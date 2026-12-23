@@ -40,9 +40,14 @@ function chooseModel(model, keepOpen = false) {
 
 function syncModelLabel() {
   const model = selectedModel();
-  $('#modelLabel').textContent = modelDisplay(model, true);
+  const compact = document.documentElement.classList.contains('mobile-device');
+  $('#modelLabel').textContent = modelDisplay(model, compact);
   $('#effortLabel').textContent = reasoningLabel($('#effortSelect').value)
 }
+
+window.addEventListener('codex-webui:layout-change', () => {
+  if (state.models.length) syncModelLabel();
+});
 
 function updateEfforts(preferred) {
   const model = selectedModel(), effort = $('#effortSelect');
