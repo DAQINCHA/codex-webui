@@ -853,9 +853,9 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   --tool-size:34px;
   min-height:46px; display:flex; align-items:center; justify-content:space-between;
 }
-/* 以全部七个入口可见时的宽度为上限，隐藏按钮只改变间距，不改变两端的中心位置。 */
+/* 以全部六个入口可见时的宽度为上限，隐藏按钮只改变间距，不改变两端的中心位置。 */
 .sidebar-footer-row :is(.sidebar-tool,.account-button) {
-  flex:0 1 min(var(--tool-size),100% / 7); min-width:0; height:var(--tool-size); display:grid; place-items:center;
+  flex:0 1 min(var(--tool-size),100% / 6); min-width:0; height:var(--tool-size); display:grid; place-items:center;
   padding:0; border-radius:10px; color:var(--app-text-secondary);
 }
 .sidebar-footer-row :is(.sidebar-tool,.account-button)[hidden] { display:none }
@@ -1197,7 +1197,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   }
   .mobile-device .sidebar { padding-bottom:var(--bottom-safe) }
   .mobile-device .sidebar { width:min(324px,100vw); padding-left:env(safe-area-inset-left) }
-  .mobile-device .sidebar-footer { padding-inline:clamp(0px,(100vw - 308px) / 2,8px) }
+  .mobile-device .sidebar-footer { padding-inline:clamp(0px,(100vw - 264px) / 2,8px) }
   .mobile-device .sidebar-search-field input { font-size:16px }
   .mobile-device :is(.sidebar-search-close,#searchMore) { min-width:44px; min-height:44px }
   .mobile-device .thread-list { --thread-row-height:42px }

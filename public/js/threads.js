@@ -193,10 +193,10 @@ function workspaceActions(group, label) {
   };
   const remove = actionButton('remove', 'x', '从侧栏移除');
   remove.onclick = () => {
-    if (!confirm(`确认从侧栏移除工作区“${label}”吗？\n文件和会话记录都会保留，之后可在“工作区”里恢复。`)) return;
+    if (!confirm(`确认从侧栏移除工作区“${label}”吗？\n文件和会话记录都会保留，之后可在“选择项目文件夹”里恢复。`)) return;
     if (!saveWorkspaceVisibility(group.key, label)) return;
     renderThreads();
-    toast('已从侧栏移除，可在“工作区”中恢复。');
+    toast('已从侧栏移除，可在“选择项目文件夹”中恢复。');
   };
   return [create, remove];
 }
@@ -438,7 +438,7 @@ function renderThreads() {
   }
   list.replaceChildren(sections);
   if (!list.children.length) {
-    const message = removedWorkspaces.size ? '点击“工作区”可恢复已移除的分组' : '暂无对话';
+    const message = removedWorkspaces.size ? '打开“选择项目文件夹”可恢复已移除的分组' : '暂无对话';
     list.innerHTML = `<div class="list-state">${message}</div>`;
   }
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.

@@ -138,7 +138,6 @@ $('#confirmFullAccess').onclick = () => {
   setPermissionMode('full-access');
 };
 $('#newTask').onclick = () => startNewTask();
-$('#projectButton').onclick = openFolderPicker;
 $('#composerProjectButton').onclick = openFolderPicker;
 $('#projectlessOption').onclick = useProjectless;
 $('#accountButton').onclick = () => toggleAccountMenu();
