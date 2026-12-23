@@ -2,7 +2,7 @@ import { browserSandboxFor, normalizeBrowserUrl } from "../browser-panel.js";
 import { codexIcon } from "../codex-icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../rendering.js";
 import { beginPending, endPending } from "../ui-motion.js";
-import { $, escapeHtml, state } from "./context.js";
+import { $, escapeHtml, state, toast } from "./context.js";
 import { renderChanges } from "./review.js";
 import { toggleAccountMenu } from "./settings.js";
 import { renderThreads, shortPath } from "./threads.js";
@@ -25,7 +25,7 @@ function overlayPanelsEnabled() {
 
 function setOverlayBackgroundInert(inert) {
   $('.topbar').inert = inert;
-  $('#sidebar').inert = inert || (document.documentElement.classList.contains('mobile-device') && !document.body.classList.contains('mobile-sidebar-open'));
+  $('#sidebar').inert = inert || $('#toggleSidebar').getAttribute('aria-expanded') !== 'true';
   const contentInert = inert || document.body.classList.contains('mobile-sidebar-open');
   $('.conversation-shell').inert = contentInert;
   $('.bottom-panel').inert = contentInert || $('.bottom-panel').hidden;
@@ -446,28 +446,54 @@ function setBottomPanelOpen(open) {
   if (open) setBottomPanelView(bottomPanelLastView || 'launcher')
 }
 
-function setMobileSidebarOpen(open) {
-  if (!document.documentElement.classList.contains('mobile-device')) return;
+function syncSidebar() {
+  const root = document.documentElement;
+  const mobile = root.classList.contains('mobile-device');
+  if (!mobile) document.body.classList.remove('mobile-sidebar-open');
+  const open = mobile ? document.body.classList.contains('mobile-sidebar-open') : !root.classList.contains('sidebar-collapsed');
   const toggle = $('#toggleSidebar');
-  document.body.classList.toggle('mobile-sidebar-open', open);
+  toggle.title = open ? '收起左侧栏' : '展开左侧栏';
+  toggle.setAttribute('aria-label', toggle.title);
   toggle.setAttribute('aria-expanded', String(open));
-  const panelOpen = document.body.matches('.side-panel-open,.summary-panel-open');
-  setOverlayBackgroundInert(overlayPanelsEnabled() && panelOpen);
   if (!open) {
     if ($('#sidebar').contains(document.activeElement) || $('#sidebarSearchPanel').contains(document.activeElement)) toggle.focus();
     setSidebarSearchOpen(false);
     toggleAccountMenu(false);
   }
+  const panelOpen = document.body.matches('.side-panel-open,.summary-panel-open');
+  setOverlayBackgroundInert(overlayPanelsEnabled() && panelOpen);
 }
-$('#toggleSidebar').onclick = () => setMobileSidebarOpen($('#toggleSidebar').getAttribute('aria-expanded') === 'false');
+
+function setSidebarOpen(open) {
+  const root = document.documentElement;
+  if (root.classList.contains('mobile-device')) {
+    document.body.classList.toggle('mobile-sidebar-open', open);
+  } else {
+    root.classList.toggle('sidebar-collapsed', !open);
+    try {
+      localStorage.setItem('codex-webui-sidebar-collapsed', String(!open));
+    } catch {
+      toast('浏览器无法记住左侧栏的开合状态。');
+    }
+  }
+  syncSidebar();
+}
+
+// 选择会话、打开面板时只收起手机抽屉，保留电脑上的开合状态。
+function setMobileSidebarOpen(open) {
+  if (document.documentElement.classList.contains('mobile-device')) setSidebarOpen(open);
+}
+$('#toggleSidebar').onclick = () => setSidebarOpen($('#toggleSidebar').getAttribute('aria-expanded') === 'false');
 $('#sidebarBackdrop').onclick = () => setMobileSidebarOpen(false);
+window.addEventListener('codex-webui:layout-change', syncSidebar);
+syncSidebar();
 
 function setSidebarSearchOpen(open) {
   const panel = $('#sidebarSearchPanel'), input = $('#threadSearch');
   panel.hidden = !open;
   $('#sidebarSearchButton').setAttribute('aria-expanded', String(open));
   if (open) {
-    setMobileSidebarOpen(true);
+    if ($('#toggleSidebar').getAttribute('aria-expanded') !== 'true') setSidebarOpen(true);
     requestAnimationFrame(() => input.focus());
     return
   }

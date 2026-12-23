@@ -175,7 +175,7 @@ body.side-panel-open,body.summary-panel-open{--right-panel-w:340px}
 body.review-split-open.side-panel-open{--right-panel-w:min(40vw,560px)}
 body.bottom-panel-open{--bottom-panel-h:min(34vh,300px)}
 body{background:var(--app-main);color:var(--app-text)}
-.app-shell{grid-template-columns:var(--sidebar-w) minmax(440px,1fr) var(--right-panel-w);grid-template-rows:46px minmax(0,1fr) var(--bottom-panel-h);background:var(--app-main)}
+.app-shell{grid-template-columns:var(--sidebar-column,var(--sidebar-w)) minmax(440px,1fr) var(--right-panel-w);grid-template-rows:46px minmax(0,1fr) var(--bottom-panel-h);background:var(--app-main)}
 .topbar{height:46px;grid-template-columns:var(--sidebar-w) minmax(0,1fr) auto;border-bottom:1px solid var(--app-border);background:var(--app-main);backdrop-filter:none}
 .window-brand{border-right:1px solid var(--app-border)}
 .top-actions{gap:2px;padding:0 8px;border-left:0}
@@ -627,13 +627,18 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 /* Current ChatGPT/Codex desktop sidebar and profile footer. */
 .topbar{background:linear-gradient(to right,var(--app-sidebar) 0 var(--sidebar-w),var(--app-main) var(--sidebar-w) 100%)}
 .window-brand{position:relative;min-width:0;gap:4px;padding:0 8px;border-right:0}
+#toggleSidebar{flex:none}
+#toggleSidebar:focus-visible{outline:2px solid var(--app-link);outline-offset:1px}
+.sidebar-collapsed:not(.mobile-device){--sidebar-column:0px}
+.sidebar-collapsed:not(.mobile-device) .topbar{grid-template-columns:84px minmax(0,1fr) auto;background:var(--app-main)}
+.sidebar-collapsed:not(.mobile-device) .sidebar-product{display:none}
+.sidebar-collapsed:not(.mobile-device) .sidebar{visibility:hidden;transform:translateX(-100%)}
 .mobile-device .topbar{grid-template-columns:156px minmax(0,1fr) auto;z-index:40}
-.mobile-sidebar-toggle,.sidebar-backdrop{display:none}
-.mobile-device .mobile-sidebar-toggle{display:grid;flex:none}
+.sidebar-backdrop{display:none}
 .mobile-device .sidebar-backdrop{position:fixed;z-index:25;inset:46px 0 0;background:rgba(0,0,0,.48)}
 .mobile-device .mobile-sidebar-open .sidebar-backdrop{display:block}
-.app-shell,.topbar{transition:grid-template-columns var(--sidebar-motion-duration) var(--sidebar-motion-easing)}
-.sidebar{width:var(--sidebar-w);border-right:0;transition:width var(--sidebar-motion-duration) var(--sidebar-motion-easing),transform var(--sidebar-motion-duration) var(--sidebar-motion-easing),opacity var(--sidebar-motion-duration) var(--sidebar-motion-easing)}
+.topbar{transition:grid-template-columns var(--motion-panel) var(--motion-ease)}
+.sidebar{width:var(--sidebar-w);border-right:0}
 .mobile-device .sidebar{position:fixed;z-index:30;inset:46px auto 0 0;width:min(275px,85vw);visibility:hidden;transform:translateX(-100%)}
 .mobile-device .mobile-sidebar-open .sidebar{visibility:visible;transform:translateX(0)}
 .mobile-device .app-shell:has(#sidebarSearchButton[aria-expanded=true]) .sidebar-top{padding-top:48px}
@@ -813,10 +818,10 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   :is(.model-menu,.permission-menu,.composer-autocomplete):not([hidden]),.model-menu-view {
     animation:menu-arrive var(--motion-fast) var(--motion-ease);transform-origin:bottom center;
   }
-  .mobile-device .sidebar {
+  .sidebar {
     transition:transform var(--motion-panel) var(--motion-ease),visibility 0s linear var(--motion-panel);
   }
-  .mobile-device .mobile-sidebar-open .sidebar{transition-delay:0s}
+  :root:not(.mobile-device,.sidebar-collapsed) .sidebar,.mobile-device .mobile-sidebar-open .sidebar{transition-delay:0s}
   .mobile-device .sidebar-backdrop {
     display:none;visibility:hidden;opacity:0;pointer-events:none;
     transition:opacity var(--motion-panel) var(--motion-ease),visibility 0s linear var(--motion-panel),display var(--motion-panel) allow-discrete;

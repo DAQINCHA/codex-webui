@@ -14,6 +14,7 @@ __STARTUP__
   const root = document.documentElement;
   const mobile = matchMedia('(max-width: 720px), (pointer: coarse)');
   const dark = matchMedia('(prefers-color-scheme: dark)');
+  root.classList.toggle('sidebar-collapsed', localStorage.getItem('codex-webui-sidebar-collapsed') === 'true');
   function applyAppearance() {
     root.classList.toggle('mobile-device', mobile.matches || navigator.maxTouchPoints > 0);
     const theme = localStorage.getItem('webui-theme');
@@ -23,7 +24,10 @@ __STARTUP__
   }
   applyAppearance();
   dark.addEventListener('change', applyAppearance);
-  mobile.addEventListener('change', applyAppearance);
+  mobile.addEventListener('change', () => {
+    applyAppearance();
+    dispatchEvent(new Event('codex-webui:layout-change'));
+  });
 </script>
 <title>Codex WebUI</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -46,7 +50,7 @@ __STARTUP__
 <div id="app" class="app-shell">
   <header class="topbar">
     <div class="window-brand">
-      <button class="icon-button mobile-sidebar-toggle" id="toggleSidebar" type="button" title="切换侧边栏" aria-label="切换侧边栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
+      <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
       <span class="sidebar-product"><strong>Codex</strong></span>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
       <div class="sidebar-search-panel" id="sidebarSearchPanel" hidden>
