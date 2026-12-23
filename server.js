@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { createTaskQueue } from "./lib/task-queue.js";
 import { createSideChats } from "./lib/side-chat.js";
 import { createThreadTitles } from "./lib/thread-titles.js";
+import { parseThreadSearch, searchThreads } from "./lib/thread-search.js";
 import { createLibrary } from "./lib/library.js";
 import { createHash } from "node:crypto";
 import { statSync, createReadStream, readFileSync } from "node:fs";
@@ -360,6 +361,7 @@ async function browserRpc(method, params, req) {
     throw new Error("请先处理会话中的队列或压缩操作");
   }
   if (method === "thread/archive" || method === "thread/delete") threadTitles.cancel(params.threadId);
+  if (method === "thread/unarchive") return request(method, {threadId: params.threadId});
   if (method === "thread/archive") {
     const {threadId} = params;
     const {thread} = await request("thread/read", {threadId, includeTurns: false});
@@ -383,9 +385,9 @@ async function dispatchBrowserMessage(message, req) {
       const result = await browserRpc(message.method, params, req);
       if (message.method === "thread/list" && Array.isArray(result.data)) {
         result.data = result.data.filter(thread => !thread.ephemeral);
-        if (!params.cursor) await library.addPinned(result.data);
+        if (!params.archived && !params.cursor) await library.addPinned(result.data);
         result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
-      } else if ((message.method === "thread/start" || message.method === "thread/read") && result.thread) {
+      } else if (["thread/start", "thread/read", "thread/unarchive"].includes(message.method) && result.thread) {
         [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
       }
       if (message.method === "thread/delete") library.forget(params.threadId);
@@ -713,6 +715,29 @@ async function handleHttp(req, res) {
     } catch (error) {
       res.writeHead(400, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+    }
+    return;
+  }
+  if (url.pathname === "/api/threads/search") {
+    if (req.method !== "POST") return sendAuthError(res, 405, "Method not allowed", {allow:"POST"});
+    const controller = new AbortController();
+    res.once("close", () => controller.abort());
+    let search;
+    try {
+      search = parseThreadSearch(await readJsonBody(req, 8192));
+    } catch (error) {
+      return sendAuthError(res, 400, error.message);
+    }
+    try {
+      const result = await searchThreads({
+        request, signal:controller.signal,
+        group:threads => sidebarProjects.group(threads, resolve(codexSessionsRoot, ".."))
+      }, search);
+      if (res.destroyed) return;
+      res.writeHead(200, {"content-type":"application/json; charset=utf-8", "cache-control":"no-store", "x-content-type-options":"nosniff"});
+      res.end(JSON.stringify(result));
+    } catch {
+      if (!res.destroyed) sendAuthError(res, 502, "无法读取历史会话，请稍后重试");
     }
     return;
   }

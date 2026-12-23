@@ -4,7 +4,8 @@ import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
 import { renderSideFiles, syncSummaryPanel } from "./panels.js";
-import { renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
+import { rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
+import { restoreComposerDraft } from "./composer.js";
 
 let folderBrowse = {path: '~', parent: null, selected: null};
 const workspaceContextRequestGate = createLatestRequestGate();
@@ -207,6 +208,7 @@ async function syncWorkspaceContext(path) {
 
 function syncProjectControl() {
   const button = $('#composerProjectButton'), label = $('#composerProjectLabel');
+  if (!state.active) restoreComposerDraft(rememberedThreadId);
   button.hidden = Boolean(state.active);
   label.textContent = state.projectless ? '任务' : ($('#projectName').textContent || '项目')
 }

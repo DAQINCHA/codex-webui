@@ -1,8 +1,32 @@
 import { $, state, toast } from "./context.js";
 import { historyPage, loadOlderTurns, stopHistoryAnchor } from "./history.js";
-import { activeTurnId } from "./sync.js";
+import { activeThreadSyncGeneration, activeTurnId } from "./sync.js";
 
 const jumpInset = 18;
+let jumpId = 0, renderAfterJump;
+
+// 刻度和搜索共用一个跳转。连续翻页时暂缓重画刻度，新跳转会取消旧定位。
+export async function loadTurnForJump(turnId) {
+  const request = ++jumpId, generation = activeThreadSyncGeneration;
+  const history = state.turnWindow, rail = $('#messageRail');
+  rail.setAttribute('aria-busy', 'true');
+  try {
+    while (request === jumpId && generation === activeThreadSyncGeneration) {
+      const turn = state.active?.turns?.find(turn => turn.id === turnId);
+      if (turn) return turn;
+      if (!history || history !== state.turnWindow) {
+        toast('未找到这条历史消息');
+        return;
+      }
+      if (!await loadOlderTurns(history)) return;
+    }
+  } finally {
+    if (request === jumpId) {
+      rail.removeAttribute('aria-busy');
+      renderAfterJump?.();
+    }
+  }
+}
 
 function excerpt(value) {
   const text = value.replace(/\s+/g, ' ').trim();
@@ -41,7 +65,7 @@ export function initMessageRail() {
   const root = $('#conversation'), rail = $('#messageRail');
   const ticks = rail.querySelector('.rail-ticks'), tip = rail.querySelector('.rail-tip');
   let targets = [], active = null;
-  let indexedHistory = null, earlier = null, jumpId = 0;
+  let indexedHistory = null, earlier = null;
 
   function clearPreview() {
     active?.classList.remove('hot');
@@ -61,34 +85,19 @@ export function initMessageRail() {
   }
 
   async function jump(target) {
-    const request = ++jumpId;
     if (target.turnId) {
-      const history = state.turnWindow;
-      rail.setAttribute('aria-busy', 'true');
-      try {
-        while (true) {
-          const message = state.items.get(target.itemId);
-          if (message?.dataset.userTurnId === target.turnId) {
-            target = message;
-            break;
-          }
-          // 旧版会话的摘要和正文有时使用不同的消息编号。
-          if (state.active?.turns?.some(turn => turn.id === target.turnId)) {
-            target = root.querySelectorAll(`.user-turn[data-user-turn-id="${CSS.escape(target.turnId)}"]`)[target.ordinal];
-            break;
-          }
-          if (!history || state.turnWindow !== history) break;
-          const loaded = await loadOlderTurns(history);
-          if (!loaded || request !== jumpId) return;
-        }
-      } finally {
-        if (request === jumpId) {
-          rail.removeAttribute('aria-busy');
-          render();
-        }
+      if (!await loadTurnForJump(target.turnId)) return;
+      const message = state.items.get(target.itemId);
+      target = message?.dataset.userTurnId === target.turnId ? message :
+        root.querySelectorAll(`.user-turn[data-user-turn-id="${CSS.escape(target.turnId)}"]`)[target.ordinal];
+      if (!target) return toast('未找到这条历史消息');
+    } else {
+      jumpId++;
+      if (rail.hasAttribute('aria-busy')) {
+        rail.removeAttribute('aria-busy');
+        render();
       }
-      if (!target?.nodeType) return toast('未找到这条历史消息');
-    } else rail.removeAttribute('aria-busy');
+    }
     if (!root.contains(target)) return;
     if (target.classList.contains('load-older')) return target.click();
     stopHistoryAnchor();
@@ -177,5 +186,6 @@ export function initMessageRail() {
   new MutationObserver(records => {
     if (records.some(({target}) => target === root || target.classList.contains('turn-event-stream'))) render();
   }).observe(root, {childList:true, subtree:true});
+  renderAfterJump = render;
   render();
 }

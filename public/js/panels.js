@@ -6,7 +6,7 @@ import { $, escapeHtml, state, toast } from "./context.js";
 import { renderChanges } from "./review.js";
 import { toggleAccountMenu } from "./settings.js";
 import { disposeSideChat, openSideChat } from "./side-chat.js";
-import { renderThreads, shortPath } from "./threads.js";
+import { shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
 import { openFolderPicker } from "./workspace.js";
 
@@ -556,7 +556,7 @@ function syncSidebar() {
   toggle.setAttribute('aria-label', toggle.title);
   toggle.setAttribute('aria-expanded', String(open));
   if (!open) {
-    if ($('#sidebar').contains(document.activeElement) || $('#sidebarSearchPanel').contains(document.activeElement)) toggle.focus();
+    if ($('#sidebar').contains(document.activeElement)) toggle.focus();
     setSidebarSearchOpen(false);
     toggleAccountMenu(false);
   }
@@ -594,12 +594,12 @@ function setSidebarSearchOpen(open) {
   $('#sidebarSearchButton').setAttribute('aria-expanded', String(open));
   if (open) {
     if ($('#toggleSidebar').getAttribute('aria-expanded') !== 'true') setSidebarOpen(true);
-    requestAnimationFrame(() => input.focus());
+    requestAnimationFrame(() => { if (!panel.hidden) input.focus() });
     return
   }
-  if (input.value) {
+  if (input.value || !$('#threadSearchResults').hidden) {
     input.value = '';
-    renderThreads()
+    input.dispatchEvent(new Event('input'));
   }
 }
 

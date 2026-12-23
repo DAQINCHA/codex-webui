@@ -752,7 +752,6 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .sidebar{width:var(--sidebar-w);border-right:0}
 .mobile-device .sidebar{position:fixed;z-index:30;inset:46px auto 0 0;width:min(var(--left-panel-size,275px),85vw);visibility:hidden;transform:translateX(-100%)}
 .mobile-device .mobile-sidebar-open .sidebar{visibility:visible;transform:translateX(0)}
-.mobile-device .app-shell:has(#sidebarSearchButton[aria-expanded=true]) .sidebar-top{padding-top:48px}
 .sidebar>div{transition:opacity var(--sidebar-motion-duration) var(--sidebar-motion-easing)}
 .sidebar-top{position:relative;gap:8px;padding:8px 8px 0}
 .sidebar-product{min-width:0;height:32px;display:flex;align-items:center;gap:4px;padding:0 8px;border-radius:12px;color:var(--app-text);text-align:left}
@@ -763,8 +762,8 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .sidebar-toolbar-button{margin-left:auto}
 .sidebar-toolbar-button:hover{background:var(--app-hover);color:var(--app-text)}
 .sidebar-toolbar-button .icon-slot,.sidebar-toolbar-button .icon-slot svg{width:16px;height:16px;min-width:16px}
-.sidebar-search-panel{position:absolute;z-index:20;top:100%;left:8px;width:max(184px,calc(100% - 16px));height:40px;display:flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--app-border-default);border-radius:12px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow);opacity:1;transform:translateY(0) scale(1);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1),display .15s allow-discrete}
-.mobile-device .sidebar-search-panel{width:calc(min(var(--left-panel-size,275px),85vw) - 16px)}
+.sidebar-search-panel{flex:none;margin:8px 8px 0;display:flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--app-border-default);border-radius:12px;background:var(--app-panel)}
+.sidebar-search-panel:focus-within{border-color:color-mix(in srgb,var(--app-link) 52%,transparent)}
 .sidebar-search-panel[hidden]{display:none;pointer-events:none;opacity:0;transform:translateY(-4px) scale(.98)}
 .sidebar-search-field{height:30px;min-width:0;flex:1;display:flex;align-items:center;gap:7px;padding:0 7px}
 .sidebar-search-field .icon-slot,.sidebar-search-field .icon-slot svg{width:15px;height:15px;min-width:15px;color:var(--app-text-tertiary)}
@@ -773,6 +772,23 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .sidebar-search-close{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--app-text-tertiary)}
 .sidebar-search-close:hover{background:var(--app-hover);color:var(--app-text)}
 .sidebar-search-close .icon-slot,.sidebar-search-close .icon-slot svg{width:14px;height:14px;min-width:14px}
+#threadSearchResults:not([hidden]) ~ :is(.sidebar-top,.sidebar-scroll){display:none}
+#threadSearchResults{min-height:0;flex:1;overflow:auto;padding:8px;scrollbar-width:thin;overscroll-behavior:contain}
+#searchStatus{color:var(--app-text-secondary);font-size:12px;text-align:center;padding:10px 4px}
+#searchStatus:empty{display:none}
+#searchMore,.search-match{width:100%;border-radius:10px;padding:9px 8px}
+#searchMore{font-size:13px;color:var(--app-link)}
+.search-match{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;text-align:left;line-height:1.45}
+#threadSearchResults button:is(:hover,:focus-visible){background:var(--app-hover)}
+#threadSearchResults button:focus-visible{outline:2px solid var(--app-link);outline-offset:-2px}
+.search-match strong,.search-match small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-match strong{font-weight:550;font-size:14px}
+.search-match small,.search-match time{font-size:12px;color:var(--app-text-secondary)}
+.search-match time{align-self:center}
+.search-match small,.search-match .snippet{grid-column:1/-1}
+.search-match .snippet{font-size:13px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.search-match mark, .search-target{background:color-mix(in srgb,#eba72b 30%,transparent);color:inherit;border-radius:3px}
+::highlight(thread-hit){background-color:color-mix(in srgb,#eba72b 50%,transparent)}
 .sidebar-row{height:30px;min-height:30px;border-radius:10px;color:var(--app-text-secondary);font-size:14px}
 .sidebar-row:hover,.sidebar-row:focus-within{background:var(--app-hover);color:var(--app-text)}
 .new-task{font-size:14px;font-weight:500;color:var(--app-text)}
@@ -832,7 +848,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7;
   stroke-linecap:round; stroke-linejoin:round;
 }
-#taskNotifications[aria-pressed=true] .bell-off { display:none }
+#taskNotifications[data-enabled=true] .bell-off { display:none }
 .account-menu{left:8px;right:8px;bottom:44px;padding:6px;border-color:var(--app-border-default);border-radius:11px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow);opacity:1;transform:translateY(0) scale(1);transition:opacity .15s cubic-bezier(.23,1,.32,1),transform .15s cubic-bezier(.23,1,.32,1),display .15s allow-discrete}
 .account-menu[hidden]{display:none;pointer-events:none;opacity:0;transform:translateY(4px) scale(.98)}
 @starting-style{.sidebar-search-panel:not([hidden]){opacity:0;transform:translateY(-4px) scale(.98)}.account-menu:not([hidden]){opacity:0;transform:translateY(4px) scale(.98)}}
@@ -1065,6 +1081,31 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 #sessionVersions button:disabled { background:var(--app-hover); color:var(--app-text) }
 #skillList { max-height:min(60dvh,560px); overflow:auto }
 #skillList small { display:block; color:var(--app-text-secondary) }
+#archiveDialog { width:min(660px,calc(100vw - 28px)) }
+#archiveDialog[open] { display:flex; flex-direction:column }
+#archiveDialog header { flex:none; gap:4px; margin-bottom:6px }
+#archiveDialog header button { flex:none }
+#archiveBack .icon-slot { vertical-align:middle }
+#archiveTitle { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#archiveContent { display:contents }
+#archiveError { color:var(--app-danger); margin:6px 4px 0 }
+.archive-page {
+  min-height:0; max-height:min(66dvh,590px); padding:8px 3px; border-top:1px solid var(--app-border-default);
+  overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin;
+}
+.archive-row { display:flex; align-items:center; gap:6px }
+.archive-row button:first-child { flex:1; min-width:0; color:var(--app-text); padding-block:8px }
+.archive-row button:last-child { flex:none }
+.archive-row span, .archive-row small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.archive-row small { color:var(--app-text-secondary); font-size:12px }
+.archive-page .archive-more { width:100%; text-align:center }
+.archive-page .user-message { width:fit-content; max-width:88%; margin:8px 0 14px auto }
+.archive-page .message-text { margin:0 2px 20px }
+.archive-page .message-text p { color:inherit; font-size:inherit; line-height:inherit }
+@media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
+  #archiveDialog button { min-width:44px; min-height:44px }
+  .archive-row button:first-child { font-size:15px }
+}
 #questionDeck:empty, #questionDeck .question-card:not(:first-child) { display:none }
 .question-card {
   position:relative; margin-bottom:8px; padding:12px; max-height:min(44dvh,440px); overflow:auto;
@@ -1137,7 +1178,8 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   }
   .mobile-device .sidebar { padding-bottom:var(--bottom-safe) }
   .mobile-device .sidebar { width:min(324px,90vw); padding-left:env(safe-area-inset-left) }
-  .mobile-device .sidebar-search-panel { width:calc(min(324px,90vw) - 16px) }
+  .mobile-device .sidebar-search-field input { font-size:16px }
+  .mobile-device :is(.sidebar-search-close,#searchMore) { min-width:44px; min-height:44px }
   .mobile-device .thread-list { --thread-row-height:42px }
   .mobile-device .sidebar-project-row { height:42px; font-size:14px }
   .mobile-device .workspace-action { width:44px; height:44px }
@@ -1184,4 +1226,45 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .composer .composer-project-control { max-width:55px }
   .composer #modelLabel { max-width:49px }
   .mobile-device .topbar .icon-button { min-width:34px; width:auto }
+}
+
+#notificationDialog { width:min(400px,calc(100vw - 28px)) }
+#notificationDialog header { margin-bottom:4px }
+.notification-setting { display:flex; align-items:center; gap:10px; border-top:1px solid var(--app-border-default) }
+.notification-setting label { flex:1; padding:12px 0; font-size:14px; cursor:pointer }
+.notification-setting small, .task-banner small { display:block; margin-top:2px; color:var(--app-text-secondary); font-size:12px }
+#notificationDialog input {
+  appearance:none; flex:none; width:36px; height:22px; border:0; border-radius:12px; padding:3px;
+  background:color-mix(in srgb,var(--app-text) 26%,var(--app-panel)); cursor:pointer;
+}
+#notificationDialog input::before { content:""; display:block; width:16px; height:16px; background:white; border-radius:50% }
+#notificationDialog input:checked { background:var(--app-link) }
+#notificationDialog input:checked::before { transform:translateX(14px); background:var(--app-main) }
+#notificationDialog input:disabled { opacity:.55; cursor:not-allowed }
+#notifyStatus { color:var(--app-danger) }
+#taskBanners {
+  position:fixed; z-index:52; top:58px; right:14px; width:min(336px,calc(100vw - 28px));
+  display:grid; gap:8px; pointer-events:none;
+}
+.task-banner {
+  display:flex; align-items:center; gap:4px; min-width:0; padding:5px;
+  color:var(--app-text); background:var(--app-panel); box-shadow:var(--app-elevation-shadow);
+  border:1px solid var(--app-border-default); border-radius:14px; pointer-events:auto;
+}
+.task-banner-open {
+  display:flex; align-items:center; flex:1; min-width:0; gap:10px; padding:5px 8px;
+  text-align:left; border-radius:10px; font-size:14px;
+}
+.task-banner-open:hover { background:var(--app-hover) }
+.task-banner-open .icon-slot { color:var(--app-success) }
+.task-banner.failed .task-banner-open .icon-slot { color:var(--app-danger) }
+.task-banner-open span:last-child { min-width:0 }
+.task-banner small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.task-banner button:focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
+@media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
+  #taskBanners {
+    top:calc(var(--phone-header) + 8px); right:max(10px,env(safe-area-inset-right));
+    left:max(10px,env(safe-area-inset-left)); width:auto;
+  }
+  .task-banner .icon-button, #notificationDialog button { min-width:44px; min-height:44px }
 }

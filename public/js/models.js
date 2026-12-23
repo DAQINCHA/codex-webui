@@ -299,45 +299,6 @@ function renderPermissionMenu() {
   }
 }
 
-const TASK_NOTIFY_STORAGE_KEY = 'codex-webui-task-notify';
-
-function taskNotifyEnabled() {
-  return localStorage.getItem(TASK_NOTIFY_STORAGE_KEY) !== 'false'
-}
-
-function syncTaskNotifySettings() {
-  const toggle = $('#taskNotifications');
-  const supported = window.isSecureContext && typeof window.Notification?.requestPermission === 'function';
-  toggle.hidden = !supported;
-  if (!supported) return;
-  const on = taskNotifyEnabled() && Notification.permission === 'granted';
-  toggle.setAttribute('aria-pressed', String(on));
-  toggle.title = on ? '关闭任务完成通知' : '开启任务完成通知';
-  toggle.setAttribute('aria-label', toggle.title);
-}
-
-async function setTaskNotifyEnabled(enabled) {
-  if (enabled && window.Notification?.permission === 'default') {
-    try {
-      await Notification.requestPermission()
-    } catch {}
-  }
-  const on = enabled && window.Notification?.permission === 'granted';
-  localStorage.setItem(TASK_NOTIFY_STORAGE_KEY, String(on));
-  syncTaskNotifySettings();
-  if (enabled && !on) toast('浏览器通知已被阻止');
-}
-
-function maybeNotifyTaskCompleted(p) {
-  if (!taskNotifyEnabled()) return;
-  if (!('Notification'in window) || Notification.permission !== 'granted') return;
-  if (document.hasFocus() && !document.hidden) return;
-  const thread = state.threads.find(x => x.id === p.threadId), title = thread?.name || '任务完成';
-  try {
-    new Notification('任务完成', {body: title, tag: `codex-turn-${p.turn?.id || Date.now()}`})
-  } catch {}
-}
-
 function syncPermissionControl() {
   normalizePermissionMode();
   const selected = selectedPermission();
@@ -387,7 +348,6 @@ export {
   closeModelMenu,
   closePermissionMenu,
   loadPermissionProfiles,
-  maybeNotifyTaskCompleted,
   openModelMenu,
   permissionThreadPolicy,
   permissionTurnPolicy,
@@ -398,10 +358,8 @@ export {
   selectedPermission,
   setPermissionMode,
   setPermissionProfiles,
-  setTaskNotifyEnabled,
   syncModelLabel,
   syncPermissionControl,
-  syncTaskNotifySettings,
   toggleModelMenu,
   togglePermissionMenu
 };

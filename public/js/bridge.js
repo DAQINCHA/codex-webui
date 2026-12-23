@@ -13,7 +13,7 @@ import {
   scheduleThreadListRefresh,
   syncTurnWorkingIndicator
 } from "./sync.js";
-import { ACTIVE_THREAD_STORAGE_KEY, renderThreads } from "./threads.js";
+import { rememberedThreadId, renderThreads } from "./threads.js";
 
 async function postBridge(path, payload) {
   const response = await fetch(path, {
@@ -126,8 +126,7 @@ function setStatus(kind, text) {
 
 async function loadInitial(refreshAccount = false) {
   loadAccount(refreshAccount);
-  const remembered = localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
-  const restore = !state.active && remembered ? openThread(remembered) : null;
+  const restore = !state.active && rememberedThreadId ? openThread(rememberedThreadId) : null;
   const list = $('#threadList'), modelButton = $('#modelButton');
   const finishList = beginPending(list), finishModels = beginPending(modelButton);
   if (!state.models.length) $('#modelLabel').textContent = '正在加载模型…';

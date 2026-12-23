@@ -1,12 +1,13 @@
 import { renderQueue } from "./queue.js";
 import { sessionOptions } from "./versions.js";
-import { refreshThreadList, resetActiveThreadSync, resizePrompt, setActiveTurnId } from "./sync.js";
+import { refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
 import { revealScene } from "../ui-motion.js";
 import { $, escapeHtml, formatAge, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
-import { beginComposerDraft, closeComposerAutocomplete, renderContextTray } from "./composer.js";
+import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
+import { deleteThreadDraft } from "./drafts.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { renderContextUsage } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen, syncSummaryPanel } from "./panels.js";
@@ -16,6 +17,8 @@ import { renderSideTasks } from "./timeline.js";
 import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "./workspace.js";
 
 const ACTIVE_THREAD_STORAGE_KEY = 'codex-webui-active-thread';
+// 当前标签页的会话和草稿始终一起切换，断线重连时不采用其他窗口的新选择。
+let rememberedThreadId = localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
 const SIDEBAR_PROJECT_EXPANSION_KEY = 'codex-webui-sidebar-project-expansion';
 const REMOVED_WORKSPACES_KEY = 'codex-webui-removed-workspaces';
 let removedWorkspaces = readRemovedWorkspaces();
@@ -49,6 +52,7 @@ function clearConversationRuntime() {
 }
 
 function rememberActiveThread(id) {
+  rememberedThreadId = id;
   if (id) localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id)); else localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY)
 }
 
@@ -60,18 +64,14 @@ function startNewTask({cwd} = {}) {
   setActiveTurnId('');
   rememberActiveThread(null);
   state.active = null;
-  state.composerMentions = [];
   state.turnWindow = null;
   clearConversationRuntime();
   state.changes.clear();
   resetReviewState();
   closeComposerAutocomplete();
   $('#threadTitle').textContent = '新任务';
-  $('#prompt').value = '';
   refreshComposerPlaceholder();
-  renderContextTray();
   renderContextUsage();
-  resizePrompt();
   if (cwd) {
     setWorkspace(cwd);
   } else {
@@ -236,7 +236,7 @@ async function archiveThread(thread) {
   if (thread.status?.type === 'active') return toast('请等待当前任务结束后再归档');
   if (state.queues.has(id)) return toast('请先处理会话中的队列或压缩操作');
   const hasDraft = state.active?.id === id && ($('#prompt').value.trim() || state.composerMentions.length);
-  const warning = hasDraft ? '\n当前未发送的草稿会被清空。' : '';
+  const warning = hasDraft ? '\n恢复会话后，可在当前浏览器继续编辑草稿。' : '';
   if (!confirm(`归档“${titleOf(thread)}”？会话将从侧栏移除，记录仍保存在 Codex 中。${warning}`)) return;
   try {
     await rpc('thread/archive', {threadId: id});
@@ -254,6 +254,7 @@ async function deleteThread(thread) {
   if (!confirm(`删除“${title}”？这将永久删除此会话及其子会话。`)) return;
   try {
     await rpc('thread/delete', {threadId: thread.id});
+    deleteThreadDraft(thread.id);
     removeFromSidebar(thread.id);
     toast('任务已删除');
   } catch (error) {
@@ -335,7 +336,7 @@ function sessionOptionsButton(thread) {
 
 function renderThreads() {
   renderQueue();
-  const list = $('#threadList'), q = $('#threadSearch').value.trim().toLowerCase(), groups = new Map;
+  const list = $('#threadList'), groups = new Map;
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
   const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
   const groupKey = focused?.closest('.sidebar-project-group')?.dataset.project;
@@ -343,10 +344,14 @@ function renderThreads() {
   const sections = document.createDocumentFragment();
   const pins = new Set(state.library.pins);
   // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
-  const ordered = [...state.threads].sort((a, b) =>
+  const ordered = [...state.threads];
+  // 搜索和恢复能打开最近 50 条以外的会话，切走前保留当前行和会话菜单。
+  if (state.active?.openedFromHistory && !ordered.some(thread => thread.id === state.active.id)) {
+    ordered.push(state.active);
+  }
+  ordered.sort((a, b) =>
     Number(pins.has(b.id)) - Number(pins.has(a.id)) || modifiedAt(b) - modifiedAt(a) || b.id.localeCompare(a.id));
   for (const thread of ordered) {
-    if (q && !titleOf(thread).toLowerCase().includes(q) && !thread.cwd?.toLowerCase().includes(q) && !thread.sidebarProject?.name?.toLowerCase().includes(q)) continue;
     const key = pins.has(thread.id) ? '__pinned__' : sidebarProjectKey(thread);
     if (removedWorkspaces.has(key)) continue;
     const group = groups.get(key) || {key, name: key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads: []};
@@ -355,10 +360,10 @@ function renderThreads() {
   }
   const currentKey = currentSidebarProjectKey();
   for (const group of groups.values()) {
-    if (!q && (group.key === currentKey || group.threads.some(thread => thread.id === state.active?.id))) {
+    if (group.key === currentKey || group.threads.some(thread => thread.id === state.active?.id)) {
       expandedByDefault.add(group.key);
     }
-    const expanded = Boolean(q) || (sidebarProjectExpansion[group.key] ?? expandedByDefault.has(group.key));
+    const expanded = sidebarProjectExpansion[group.key] ?? expandedByDefault.has(group.key);
     const section = document.createElement('section');
     section.className = 'sidebar-project-group';
     section.dataset.project = group.key;
@@ -426,7 +431,7 @@ function renderThreads() {
   }
   list.replaceChildren(sections);
   if (!list.children.length) {
-    const message = !q && removedWorkspaces.size ? '点击“工作区”可恢复已移除的分组' : '没有匹配的任务';
+    const message = removedWorkspaces.size ? '点击“工作区”可恢复已移除的分组' : '暂无对话';
     list.innerHTML = `<div class="list-state">${message}</div>`;
   }
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
@@ -464,7 +469,7 @@ function showEmpty() {
 export {
   archiveThread,
   deleteThread,
-  ACTIVE_THREAD_STORAGE_KEY,
+  rememberedThreadId,
   addStartedThread,
   clearConversationRuntime,
   currentSidebarProjectKey,

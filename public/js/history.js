@@ -10,7 +10,7 @@ import { DEFAULT_TURN_PAGE_SIZE, createLatestRequestGate } from "../ui-core.js";
 import { beginPending, endPending, revealScene } from "../ui-motion.js";
 import { $, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
-import { beginComposerDraft, closeComposerAutocomplete, renderContextTray } from "./composer.js";
+import { beginComposerDraft, closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 import { onServerRequest } from "./events.js";
 import { renderContextUsage } from "./models.js";
 import { setMobileSidebarOpen } from "./panels.js";
@@ -73,13 +73,12 @@ function prepareThread(summary) {
   beginComposerDraft();
   setActiveTurnId('');
   state.active = summary;
-  state.composerMentions = [];
   state.turnWindow = null;
   clearConversationRuntime();
   state.changes.clear();
   resetReviewState();
   closeComposerAutocomplete();
-  renderContextTray();
+  restoreComposerDraft();
   renderContextUsage();
   $('#conversation').replaceChildren();
 }
@@ -283,7 +282,7 @@ export function openBranch(thread) {
   scheduleActiveThreadSync();
 }
 
-async function openThread(id, fallbackSummary = null) {
+async function openThread(id, fallbackSummary = null, {scrollToEnd = true} = {}) {
   finishConversationRead();
   const navigationRequest = threadNavigationRequestGate.next();
   setMobileSidebarOpen(false);
@@ -318,6 +317,7 @@ async function openThread(id, fallbackSummary = null) {
     if (!isCurrent()) return false;
     const latest = state.threads.find(item => item.id === id);
     const thread = withSidebarProject({...(latest ?? summary), ...result.thread});
+    if (deferred && !summary.sideTask) thread.openedFromHistory = true;
     if (latest && latest !== listedSummary) {
       thread.sidebarProject = latest.sidebarProject;
       thread.projectId = latest.projectId;
@@ -332,18 +332,22 @@ async function openThread(id, fallbackSummary = null) {
     for (const request of pendingApprovals.values()) onServerRequest(request);
     addHistoryControl(id, result.nextCursor);
     revealScene(root);
-    scrollOpenedThreadToBottom();
+    if (scrollToEnd) scrollOpenedThreadToBottom();
     scheduleActiveThreadSync(0);
     void subscribeToLoadedThread(thread);
     return true;
   } catch (e) {
     if (!isCurrent()) return false;
     if (deferred) {
-      toast(e?.message || '无法加载子任务');
+      toast(e?.message || '无法加载会话');
       return false
     }
     if (!summary || state.active?.id !== id) {
-      if (!state.active) showEmpty();
+      if (!state.active) {
+        rememberActiveThread(null);
+        restoreComposerDraft();
+        showEmpty();
+      }
       return false
     }
     if (root.querySelector('.turn')) toast('无法加载历史记录。可以发送消息重新开始。');

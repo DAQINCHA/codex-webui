@@ -14,6 +14,7 @@ import { codexIcon } from "../codex-icons.js";
 import { applyComposerSuggestion, getComposerAutocomplete } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
 import { $, escapeHtml, hasComposerInput, state, toast } from "./context.js";
+import { attachDraftToThread, captureDraft, clearSentDraft, restoreDraft } from "./drafts.js";
 import { rpc } from "./bridge.js";
 import {
   closePermissionMenu,
@@ -26,6 +27,7 @@ import {
 import {
   addStartedThread,
   rememberActiveThread,
+  rememberedThreadId,
   renderHeader,
   renderThreads,
   restoreSelectedWorkspace,
@@ -377,6 +379,12 @@ function beginComposerDraft() {
   activeUploadController?.abort();
 }
 
+export function restoreComposerDraft(threadId = state.active?.id) {
+  restoreDraft(threadId, currentComposerCwd());
+  renderContextTray();
+  resizePrompt();
+}
+
 function syncAttachmentUploadControls() {
   const uploading = pendingAttachmentUploads > 0;
   attachmentButton.disabled = uploading;
@@ -513,6 +521,7 @@ async function startConversation(cwd) {
   });
   if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
   state.active = addStartedThread({...result.thread, projectless, canAcceptDirectInput: true});
+  attachDraftToThread(state.active.id);
   if (!projectless) restoreSelectedWorkspace(cwd);
   rememberActiveThread(state.active.id);
   renderContextUsage();
@@ -567,6 +576,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (submitting) return;
   const field = $('#prompt');
   const origin = state.active?.id;
+  if (!origin && rememberedThreadId) return toast('会话正在加载，请稍后发送。');
   let text = field.value.trim();
   if (!hasComposerInput()) {
     const turnId = activeTurnId();
@@ -633,9 +643,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (insert && (!turnId || state.planMode)) return toast('计划消息需要单独执行');
   if (!state.selectedModel) return toast('请等待模型加载完成');
   if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
-  const raw = field.value;
-  const mentions = state.composerMentions.slice();
-  const skills = mentions.filter(item => item.source === 'skill')
+  const submitted = captureDraft();
+  const skills = state.composerMentions.filter(item => item.source === 'skill')
     .map(({name, path}) => ({type:'skill', name, path}));
   // 标签只在提交时变成正文标记，技能路径仍随同一条消息发送。
   if (skills.length) {
@@ -664,10 +673,9 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     } else {
       await startTurn(turn);
     }
-    if (composerDraftId !== draft) return;
-    if (field.value === raw) {
+    if (clearSentDraft(threadId, submitted)) {
       field.value = '';
-      state.composerMentions = state.composerMentions.filter(item => !mentions.includes(item));
+      state.composerMentions = [];
       renderContextTray();
       resizePrompt();
     }

@@ -5,7 +5,8 @@ import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from 
 import { $, escapeHtml, scrollBottom, state, toast } from "./context.js";
 import { pendingApprovals, respondToCodex } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
-import { maybeNotifyTaskCompleted, updateContextUsage } from "./models.js";
+import { updateContextUsage } from "./models.js";
+import { notifyTaskCompleted } from "./notifications.js";
 import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
 import { questionForm, receiveQuestionItem, restoreQuestions } from "./questions.js";
@@ -25,9 +26,9 @@ function onNotification(method, p) {
   if (method === 'thread/archived' || method === 'thread/unarchived') return refreshThreadsSoon();
   if (method === 'serverRequest/resolved') pendingApprovals.delete(p.requestId);
   if (method === 'thread/status/changed' || method === 'turn/started' || method === 'turn/completed') updateSidebarThreadActivity(method, p);
+  if (method === 'turn/completed') notifyTaskCompleted(p);
   if (p.threadId && p.threadId !== state.active?.id) {
     if (method === 'turn/completed') {
-      maybeNotifyTaskCompleted(p);
       refreshThreadsSoon();
       return;
     }
@@ -117,7 +118,6 @@ function onNotification(method, p) {
     if (p.turn?.items) for (const i of p.turn.items) upsertItem(i, p.turn.id);
     restoreQuestions(p.turn);
     if (p.turn?.id) syncWorkedForDivider(p.turn.id, turnDurationMs(p.turn));
-    maybeNotifyTaskCompleted(p);
     scheduleActiveThreadSync(0);
     refreshThreadsSoon()
   }

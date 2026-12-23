@@ -1,4 +1,6 @@
 import { initShortcuts } from "./js/shortcuts.js";
+import { openArchives } from "./js/archives.js";
+import { initThreadSearch } from "./js/thread-search.js";
 import {
   activeThreadSyncTimer,
   scheduleActiveThreadSync,
@@ -26,13 +28,12 @@ import {
   selectedPermission,
   setPermissionMode,
   setPermissionProfiles,
-  setTaskNotifyEnabled,
   syncModelLabel,
   syncPermissionControl,
-  syncTaskNotifySettings,
   toggleModelMenu,
   togglePermissionMenu
 } from "./js/models.js";
+import { initTaskNotifications, syncTaskNotifySettings } from "./js/notifications.js";
 import {
   browserState,
   closeImageViewer,
@@ -70,7 +71,7 @@ import {
   scheduleAccountUsageRefresh,
   toggleAccountMenu
 } from "./js/settings.js";
-import { renderHeader, renderThreads, startNewTask } from "./js/threads.js";
+import { renderHeader, startNewTask } from "./js/threads.js";
 import {
   folderBrowse,
   loadFolders,
@@ -88,6 +89,8 @@ for (const button of document.querySelectorAll('[data-dismiss]')) {
   button.onclick = () => button.closest('dialog').close();
 }
 initShortcuts();
+initThreadSearch(openArchives);
+$('#showArchives').onclick = () => openArchives();
 initSideChat();
 initMessageRail();
 initAppearance();
@@ -128,7 +131,6 @@ $('#reviewPatch').onclick = applyActiveReviewPatch;
 $('#composer').addEventListener('submit', submitPrompt);
 $('#prompt').addEventListener('input', handlePromptInput);
 $('#prompt').addEventListener('keydown', handlePromptKeydown);
-$('#threadSearch').addEventListener('input', renderThreads);
 $('#modelButton').addEventListener('click', toggleModelMenu);
 $('#modeButton').onclick = togglePermissionMenu;
 $('#confirmFullAccess').onclick = () => {
@@ -175,7 +177,10 @@ $('#sidebarSearchButton').onclick = event => {
   event.stopPropagation();
   setSidebarSearchOpen($('#sidebarSearchPanel').hidden)
 };
-$('#sidebarSearchClose').onclick = () => setSidebarSearchOpen(false);
+$('#sidebarSearchClose').onclick = () => {
+  setSidebarSearchOpen(false);
+  $('#sidebarSearchButton').focus();
+};
 function openUsage() {
   toggleAccountMenu(false);
   $('#usageDetails').replaceChildren();
@@ -190,9 +195,7 @@ $('#compactContext').onclick = () => {
   $('#usageDialog').close();
   compactThread();
 };
-const notifications = $('#taskNotifications');
-notifications.onclick = () => setTaskNotifyEnabled(notifications.getAttribute('aria-pressed') !== 'true');
-syncTaskNotifySettings();
+initTaskNotifications();
 $('#accountLogout').onclick = async() => {
   if (!confirm('确定退出登录吗？')) return;
   try {
@@ -250,7 +253,9 @@ document.addEventListener('click', e => {
   if (!path.includes($('#modelPicker'))) closeModelMenu();
   if (!path.includes($('#permissionPicker'))) closePermissionMenu();
   if (!path.includes($('#accountMenu')) && !path.includes($('#accountButton'))) toggleAccountMenu(false);
-  if (!path.includes($('#sidebarSearchPanel')) && !path.includes($('#sidebarSearchButton'))) setSidebarSearchOpen(false);
+  if (!['#sidebarSearchPanel', '#sidebarSearchButton', '#threadSearchResults', '#archiveDialog'].some(selector => path.includes($(selector)))) {
+    setSidebarSearchOpen(false);
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
@@ -258,19 +263,18 @@ document.addEventListener('visibilitychange', () => {
   scheduleActiveThreadSync(0)
 });
 addEventListener('keydown', e => {
-  if ($('#filePreview').open || $('#usageDialog').open || $('#skillDialog').open || $('#taskDialog').open
-    || $('.session-actions[open]') || $('#renameDialog').open || $('#sessionHistoryDialog').open) return;
+  if ($('dialog[open]:not(#imageViewer)')) return;
   if (e.key === 'Escape') {
     if ($('#imageViewer').open) {
       e.preventDefault();
       closeImageViewer();
       return
     }
-    if ($('#folderDialog').open || $('#fullAccessDialog').open) return;
     if (e.defaultPrevented) return;
     if (!$('#sidebarSearchPanel').hidden) {
       e.preventDefault();
       setSidebarSearchOpen(false);
+      $('#sidebarSearchButton').focus();
       return
     }
     if (document.body.classList.contains('mobile-sidebar-open')) {

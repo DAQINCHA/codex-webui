@@ -2,6 +2,7 @@ import { renderQueue } from "./queue.js";
 import { codexIcon } from "../codex-icons.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "./composer.js";
+import { scheduleDraftSave } from "./drafts.js";
 import { $, hasComposerInput, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
@@ -192,6 +193,7 @@ async function runActiveThreadSync() {
 }
 
 function resizePrompt() {
+  scheduleDraftSave();
   const e = $('#prompt');
   e.style.height = 'auto';
   e.style.height = Math.min(190, e.scrollHeight)+'px';
