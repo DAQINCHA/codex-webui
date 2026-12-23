@@ -13,7 +13,7 @@ import { NO_ACTIVE_TURN, bridgeErrorCode, threadInputErrorMessage } from "../bri
 import { codexIcon } from "../codex-icons.js";
 import { applyComposerSuggestion, getComposerAutocomplete } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
-import { $, escapeHtml, state, toast } from "./context.js";
+import { $, escapeHtml, hasComposerInput, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 import {
   closePermissionMenu,
@@ -259,11 +259,10 @@ export function selectSkill({id, name, path}, match) {
     renderContextTray();
   }
   if (match) {
-    applyAutocompleteToken(match, '$' + name);
-  } else if (!exists) {
-    const end = input.value.length;
-    applyAutocompleteToken({start:end, end}, (end ? '\n' : '') + '$' + name);
+    input.value = input.value.slice(match.end).trimStart();
+    input.setSelectionRange(0, 0);
   }
+  resizePrompt();
   input.focus();
 }
 
@@ -276,9 +275,9 @@ function renderContextTray() {
     chip.dataset.contextId = mention.id;
     chip.innerHTML = `${codexIcon(mention.icon || 'file')}<span>${escapeHtml(mention.title)}</span><button type="button" aria-label="移除 ${escapeHtml(mention.title)}">${codexIcon('x')}</button>`;
     chip.querySelector('button').onclick = () => {
-      if (mention.source === 'skill') $('#prompt').value = $('#prompt').value.replace('$'+mention.name, '').trimStart();
       state.composerMentions = state.composerMentions.filter(item => item.id !== mention.id);
-      renderContextTray()
+      renderContextTray();
+      resizePrompt();
     };
     tray.append(chip)
   }
@@ -385,7 +384,7 @@ function syncAttachmentUploadControls() {
     if (attachmentButton.getAttribute('aria-busy') !== 'true') beginPending(attachmentButton)
   } else endPending(attachmentButton);
   attachmentButton.setAttribute('aria-label', uploading ? '正在上传附件…' : '附加文件');
-  const stopAvailable = Boolean(activeTurnId()) && !$('#prompt').value.trim();
+  const stopAvailable = Boolean(activeTurnId()) && !hasComposerInput();
   $('#sendButton').disabled = uploading && !stopAvailable;
 }
 
@@ -569,7 +568,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const field = $('#prompt');
   const origin = state.active?.id;
   let text = field.value.trim();
-  if (!text) {
+  if (!hasComposerInput()) {
     const turnId = activeTurnId();
     if (turnId && origin && !insert) await interrupt(origin, turnId);
     return;
@@ -635,9 +634,15 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (!state.selectedModel) return toast('请等待模型加载完成');
   if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
   const raw = field.value;
-  const mentions = state.composerMentions;
-  const skills = mentions.filter(item => item.source === 'skill' && text.includes('$' + item.name))
-  .map(({name, path}) => ({type: 'skill', name, path}));
+  const mentions = state.composerMentions.slice();
+  const skills = mentions.filter(item => item.source === 'skill')
+    .map(({name, path}) => ({type:'skill', name, path}));
+  // 标签只在提交时变成正文标记，技能路径仍随同一条消息发送。
+  if (skills.length) {
+    const markers = new Set(skills.map(skill => '$' + skill.name));
+    for (const token of text.match(/\$[\w-]+(?::[\w-]+)*/g) || []) markers.delete(token);
+    text = [...markers, text].join(' ').trim();
+  }
   const input = [{type: 'text', text}, ...skills, ...attachments];
   const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
   const queue = Boolean(turnId || currentQueue()?.items.length);
@@ -662,7 +667,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     if (composerDraftId !== draft) return;
     if (field.value === raw) {
       field.value = '';
-      state.composerMentions = [];
+      state.composerMentions = state.composerMentions.filter(item => !mentions.includes(item));
       renderContextTray();
       resizePrompt();
     }

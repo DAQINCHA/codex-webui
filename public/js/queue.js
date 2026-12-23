@@ -1,4 +1,4 @@
-import { $, state, toast } from "./context.js";
+import { $, hasComposerInput, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 import { activeTurnId } from "./sync.js";
 
@@ -56,7 +56,7 @@ export function renderQueue() {
   const queue = currentQueue();
   const count = queue?.items.length || 0;
   const running = Boolean(activeTurnId());
-  const typing = Boolean($('#prompt').value.trim());
+  const typing = hasComposerInput();
   const insert = $('#insertNow');
   insert.hidden = !running || !typing || state.planMode || !!queue?.compacting;
   $('#exitPlan').hidden = !state.planMode;

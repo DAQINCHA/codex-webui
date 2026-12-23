@@ -54,6 +54,10 @@ const icons = {
   check: codexIcon('check'),
 };
 
+export function hasComposerInput() {
+  return Boolean($('#prompt').value.trim()) || state.composerMentions.some(item => item.source === 'skill');
+}
+
 function scrollBottom() {
   requestAnimationFrame(() => {
     const root = $('#conversation');

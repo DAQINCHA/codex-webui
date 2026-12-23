@@ -1,4 +1,4 @@
-import { $, state, toast } from "./context.js";
+import { $, hasComposerInput, state, toast } from "./context.js";
 import { codexIcon } from "../codex-icons.js";
 import { rpc } from "./bridge.js";
 import { openThread, openBranch } from "./history.js";
@@ -146,7 +146,7 @@ export function historyActions(el, turnId, item) {
           hint.textContent = '请输入消息。';
           return;
         }
-        if ($('#prompt').value.trim()) {
+        if (hasComposerInput()) {
           hint.textContent = '输入框有未发送的草稿，请先保存或清空。';
           return;
         }

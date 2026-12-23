@@ -2,7 +2,7 @@ import { renderQueue } from "./queue.js";
 import { codexIcon } from "../codex-icons.js";
 import { rpc } from "./bridge.js";
 import { syncAttachmentUploadControls } from "./composer.js";
-import { $, scrollBottom, state } from "./context.js";
+import { $, hasComposerInput, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
 import { currentSidebarProjectKey, renderThreads } from "./threads.js";
@@ -98,7 +98,7 @@ function syncComposerSubmitState() {
   renderQueue();
   const button = $('#sendButton');
   if (!button) return;
-  const mode = activeTurnId() ? ($('#prompt').value.trim() ? 'queue' : 'stop') : 'send', label = mode === 'stop' ? '停止' : mode === 'queue' ? '加入队列' : '发送消息';
+  const mode = activeTurnId() ? (hasComposerInput() ? 'queue' : 'stop') : 'send', label = mode === 'stop' ? '停止' : mode === 'queue' ? '加入队列' : '发送消息';
   button.dataset.submitMode = mode;
   button.classList.toggle('stop', mode === 'stop');
   button.classList.toggle('steer', mode === 'queue');

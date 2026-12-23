@@ -102,9 +102,10 @@ function paintReadHistory(thread, root) {
   if (!alreadyLive) syncTurnRuntime(thread.turns?.at(-1));
 }
 
-async function historyPage(threadId, cursor = null) {
+export async function historyPage(threadId, cursor = null, itemsView = 'full') {
   const page = await rpc('thread/turns/list', {
-  threadId, cursor, limit: DEFAULT_TURN_PAGE_SIZE, sortDirection: 'desc', itemsView: 'full'
+    threadId, cursor, sortDirection:'desc', itemsView,
+    ...(itemsView === 'summary' ? {limit:100, deferImages:true} : {limit:DEFAULT_TURN_PAGE_SIZE})
   });
   if (!Array.isArray(page.data) || (page.nextCursor && page.nextCursor === cursor)) {
     throw new Error('会话数据格式错误');
@@ -223,7 +224,13 @@ function prependHistory(turns, history, nextCursor) {
   }
 }
 
-async function loadOlderTurns(history) {
+// 刻度跳转、滚动到顶部和手动翻页可能同时请求同一页。
+export function loadOlderTurns(history) {
+  history.loading ??= fetchOlderTurns(history).finally(() => { history.loading = null });
+  return history.loading;
+}
+
+async function fetchOlderTurns(history) {
   const {threadId, cursor, button} = history;
   const current = () => state.turnWindow === history && threadId === state.active?.id;
   if (button.disabled || !current()) return;
@@ -235,6 +242,7 @@ async function loadOlderTurns(history) {
     const older = page.turns.filter(turn => !known.has(turn.id) && !state.turns.has(turn.id));
     prependHistory(older, history, page.nextCursor);
     history.retryRequired = false;
+    return true;
   } catch (error) {
     if (!current()) return;
     history.retryRequired = true;

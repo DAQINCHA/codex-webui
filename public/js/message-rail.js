@@ -1,19 +1,47 @@
-import { $, state } from "./context.js";
-import { stopHistoryAnchor } from "./history.js";
+import { $, state, toast } from "./context.js";
+import { historyPage, loadOlderTurns, stopHistoryAnchor } from "./history.js";
 import { activeTurnId } from "./sync.js";
 
 const jumpInset = 18;
 
-function preview(target) {
-  if (target.classList.contains('load-older')) return target.textContent;
-  const text = target.querySelector('.user-message').textContent.replace(/\s+/g, ' ').trim();
+function excerpt(value) {
+  const text = value.replace(/\s+/g, ' ').trim();
   return text.length > 120 ? text.slice(0, 120) + '…' : text || '（图片消息）';
+}
+
+function preview(target) {
+  if (target.turnId) return target.label;
+  if (target.classList.contains('load-older')) return target.textContent;
+  return excerpt(target.querySelector('.user-message').textContent);
+}
+
+// 首屏已有完整消息。旧记录只保留定位信息和预览，不提前渲染工具输出或图片。
+async function readMessageIndex(history) {
+  const pages = [];
+  let cursor = history.cursor;
+  while (cursor && state.turnWindow === history) {
+    const page = await historyPage(history.threadId, cursor, 'summary');
+    if (state.turnWindow !== history) return;
+    const entries = [];
+    for (const turn of page.turns) {
+      let ordinal = 0;
+      for (const item of turn.items || []) {
+        if (item.type !== 'userMessage') continue;
+        const text = (item.content || []).filter(part => part.type === 'text').map(part => part.text).join(' ');
+        entries.push({turnId:turn.id, itemId:item.id, ordinal:ordinal++, label:excerpt(text)});
+      }
+    }
+    pages.push(entries);
+    cursor = page.nextCursor;
+  }
+  return pages.reverse().flat();
 }
 
 export function initMessageRail() {
   const root = $('#conversation'), rail = $('#messageRail');
   const ticks = rail.querySelector('.rail-ticks'), tip = rail.querySelector('.rail-tip');
   let targets = [], active = null;
+  let indexedHistory = null, earlier = null, jumpId = 0;
 
   function clearPreview() {
     active?.classList.remove('hot');
@@ -32,7 +60,35 @@ export function initMessageRail() {
     tip.style.top = Math.round(Math.max(0, Math.min(top, bounds.height - tip.offsetHeight))) + 'px';
   }
 
-  function jump(target) {
+  async function jump(target) {
+    const request = ++jumpId;
+    if (target.turnId) {
+      const history = state.turnWindow;
+      rail.setAttribute('aria-busy', 'true');
+      try {
+        while (true) {
+          const message = state.items.get(target.itemId);
+          if (message?.dataset.userTurnId === target.turnId) {
+            target = message;
+            break;
+          }
+          // 旧版会话的摘要和正文有时使用不同的消息编号。
+          if (state.active?.turns?.some(turn => turn.id === target.turnId)) {
+            target = root.querySelectorAll(`.user-turn[data-user-turn-id="${CSS.escape(target.turnId)}"]`)[target.ordinal];
+            break;
+          }
+          if (!history || state.turnWindow !== history) break;
+          const loaded = await loadOlderTurns(history);
+          if (!loaded || request !== jumpId) return;
+        }
+      } finally {
+        if (request === jumpId) {
+          rail.removeAttribute('aria-busy');
+          render();
+        }
+      }
+      if (!target?.nodeType) return toast('未找到这条历史消息');
+    } else rail.removeAttribute('aria-busy');
     if (!root.contains(target)) return;
     if (target.classList.contains('load-older')) return target.click();
     stopHistoryAnchor();
@@ -44,8 +100,27 @@ export function initMessageRail() {
   }
 
   function render() {
+    const history = state.turnWindow;
+    // 一次跳转可能跨多页，保持鼠标下的刻度不动，结束时再统一更新。
+    if (history && history === indexedHistory && rail.hasAttribute('aria-busy')) return;
+    if (indexedHistory !== history) {
+      indexedHistory = history;
+      earlier = null;
+      if (history && matchMedia('(hover:hover)').matches) {
+        readMessageIndex(history).then(entries => {
+          if (state.turnWindow !== history || !entries?.length) return;
+          earlier = entries;
+          render();
+        }).catch(() => {
+          // 不支持摘要或读取失败时保留手动翻页入口。
+        });
+      }
+    }
     // 按实际显示顺序收集，包含执行中追加的要求，同一轮可以有多条。
-    const next = [...root.querySelectorAll(':scope > .load-older, .user-turn')];
+    const loaded = [...root.querySelectorAll('.user-turn')];
+    const known = new Set(loaded.map(node => node.dataset.userTurnId));
+    const prefix = earlier ? earlier.filter(entry => !known.has(entry.turnId)) : history ? [history.button] : [];
+    const next = prefix.concat(loaded);
     if (next.length === targets.length && next.every((target, i) => targets[i] === target)) return;
     const focusIndex = [...ticks.children].indexOf(document.activeElement);
     const focused = targets[focusIndex];
@@ -54,7 +129,7 @@ export function initMessageRail() {
     rail.hidden = !targets.length;
     ticks.replaceChildren(...targets.map(target => {
       const tick = document.createElement('button');
-      const older = target.classList.contains('load-older');
+      const older = target === history?.button;
       tick.type = 'button';
       tick.className = older ? 'rail-older' : 'rail-tick';
       tick.setAttribute('aria-label', older ? '加载更早的消息' : '跳转到消息，' + preview(target));
@@ -91,8 +166,8 @@ export function initMessageRail() {
         document.activeElement?.closest('input, textarea, select, [contenteditable], aside, .composer-dock')) return;
     const line = root.getBoundingClientRect().top + jumpInset;
     const target = event.key === 'ArrowUp'
-      ? targets.findLast(node => node.classList.contains('load-older') || node.getBoundingClientRect().top < line - 1)
-      : targets.find(node => node.classList.contains('user-turn') && node.getBoundingClientRect().top > line + 1);
+      ? targets.findLast(node => node.turnId || node.classList.contains('load-older') || node.getBoundingClientRect().top < line - 1)
+      : targets.find(node => !node.turnId && node.classList.contains('user-turn') && node.getBoundingClientRect().top > line + 1);
     if (!target) return;
     event.preventDefault();
     jump(target);
