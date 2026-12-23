@@ -71,18 +71,13 @@ function showVersions(id, versions) {
 }
 
 export function sessionOptions(thread, trigger) {
-  const dialog = $('#sessionDialog');
   const {id} = thread;
   const versions = family(id);
   const pinned = state.library.pins.includes(id);
   $('#pinSession').innerHTML = pinned ? codexIcon('pinOff') + '取消置顶' : codexIcon('pin') + '置顶';
   $('#showVersions').hidden = versions.length < 2;
-  dialog.setAttribute('aria-label', trigger.getAttribute('aria-label'));
-  dialog.onclick = async event => {
-    const action = event.target.closest('button');
-    if (!action && event.target !== dialog) return;
-    dialog.close();
-    switch (action?.id) {
+  showSidebarMenu(trigger, async action => {
+    switch (action) {
       case 'pinSession':
         try {
           await rpc('host/library', {action:pinned ? 'unpin' : 'pin', threadId:id});
@@ -93,6 +88,17 @@ export function sessionOptions(thread, trigger) {
       case 'archiveSession': archiveThread(thread); break;
       case 'deleteSession': deleteThread(thread); break;
     }
+  });
+}
+
+export function showSidebarMenu(trigger, onAction) {
+  const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
+  dialog.setAttribute('aria-label', trigger.getAttribute('aria-label'));
+  dialog.onclick = event => {
+    const action = event.target.closest('button');
+    if (!action && event.target !== dialog) return;
+    dialog.close();
+    if (action) onAction(action.id);
   };
   dialog.onkeydown = event => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;

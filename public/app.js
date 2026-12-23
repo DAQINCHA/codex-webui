@@ -86,7 +86,7 @@ for (const button of document.querySelectorAll('[data-dismiss]')) {
 }
 initShortcuts();
 initAppearance();
-$('#mobileNew').onclick = startNewTask;
+$('#mobileNew').onclick = () => startNewTask();
 hydrateCodexIcons();
 $('#emptyCodexMark').innerHTML = codexInterfaceMark('empty-codex-mark');
 
@@ -130,7 +130,7 @@ $('#confirmFullAccess').onclick = () => {
   $('#fullAccessDialog').close();
   setPermissionMode('full-access');
 };
-$('#newTask').onclick = startNewTask;
+$('#newTask').onclick = () => startNewTask();
 $('#projectButton').onclick = openFolderPicker;
 $('#composerProjectButton').onclick = openFolderPicker;
 $('#projectlessOption').onclick = useProjectless;
@@ -248,7 +248,7 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('keydown', e => {
   if ($('#filePreview').open || $('#usageDialog').open || $('#skillDialog').open || $('#taskDialog').open
-    || $('#sessionDialog').open || $('#renameDialog').open || $('#sessionHistoryDialog').open) return;
+    || $('.session-actions[open]') || $('#renameDialog').open || $('#sessionHistoryDialog').open) return;
   if (e.key === 'Escape') {
     if ($('#imageViewer').open) {
       e.preventDefault();

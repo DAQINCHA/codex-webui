@@ -50,9 +50,9 @@ __STARTUP__
 <div id="app" class="app-shell">
   <header class="topbar">
     <div class="window-brand">
-      <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
       <span class="sidebar-product"><strong>Codex</strong></span>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
+      <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
       <div class="sidebar-search-panel" id="sidebarSearchPanel" hidden>
         <label class="sidebar-search-field"><span class="icon-slot" data-icon="search"></span><input id="threadSearch" type="search" placeholder="搜索对话" aria-label="搜索对话"></label>
         <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="关闭搜索" aria-label="关闭搜索"><span class="icon-slot" data-icon="x"></span></button>
@@ -273,6 +273,13 @@ __STARTUP__
   </form>
   <div id="templateList"></div>
   <p id="taskError" role="alert"></p>
+</dialog>
+<dialog class="session-actions" id="workspaceDialog" aria-label="工作区选项" closedby="any">
+  <div>
+    <button type="button" id="newWorkspaceSession"><span class="icon-slot" data-icon="plus"></span>新建会话</button>
+    <hr>
+    <button type="button" id="removeWorkspace"><span class="icon-slot" data-icon="x"></span>从侧栏移除</button>
+  </div>
 </dialog>
 <dialog class="session-actions" id="sessionDialog" aria-label="会话选项" closedby="any">
   <div>

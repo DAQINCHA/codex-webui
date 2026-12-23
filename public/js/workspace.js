@@ -258,9 +258,8 @@ function setProjectless() {
 function useSelectedFolder() {
   if (!folderBrowse.selected) return;
   restoreSelectedWorkspace(folderBrowse.selected);
-  setWorkspace(folderBrowse.selected);
   $('#folderDialog').close();
-  startNewTask()
+  startNewTask({cwd: folderBrowse.selected})
 }
 
 function useProjectless() {
