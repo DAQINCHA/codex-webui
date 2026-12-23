@@ -479,11 +479,18 @@ function encodeContentDispositionFilename(filename) {
 const mime = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
 const clientConfig = { browseRoots, home: homeDir, defaultCwd, reviewRoot: reviewRoots[0], projectless };
-const versionedAssets = new Set(["/assets/codex-app-icon-128.png", "/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg"]);
+const installIconPath = /^\/assets\/icons\/[a-z0-9-]+\.png$/;
+const loginAssets = new Set(["/style.css", "/favicon.svg", "/manifest.webmanifest", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
+const versionedAssets = new Set(["/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg", "/manifest.webmanifest"]);
 const assetVersions = new Map();
+
+function isVersionedAsset(path) {
+  return versionedAssets.has(path) || installIconPath.test(path);
+}
 
 function assetVersion(path) {
   const file = resolvePublicAsset(path, publicDir);
@@ -513,7 +520,7 @@ function sendShell(req, res, authenticated) {
   const html = readFileSync(file, "utf8")
     .replace("__ENTRY__", authenticated ? "/app.js" : "/auth-bootstrap.js")
     .replace(/(href|src)="(\/[^"]+)"/g, (tag, attr, path) => {
-      const version = versionedAssets.has(path) && assetVersion(path);
+      const version = isVersionedAsset(path) && assetVersion(path);
       return version ? `${attr}="${path}?v=${version}"` : tag;
     })
     .replace("__STARTUP__", startup);
@@ -536,7 +543,6 @@ async function handleHttp(req, res) {
     sendShell(req, res, authenticated);
     return;
   }
-  const loginAssets = new Set(["/assets/codex-app-icon-128.png", "/style.css", "/favicon.svg", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
   if (url.pathname === "/api/auth/status") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
     res.end(JSON.stringify({
@@ -617,7 +623,7 @@ async function handleHttp(req, res) {
     issueBrowserSession(req, res);
     return;
   }
-  if (!authenticated && !loginAssets.has(url.pathname)) {
+  if (!authenticated && !loginAssets.has(url.pathname) && !installIconPath.test(url.pathname)) {
     unauthorizedResponse(res);
     return;
   }
@@ -903,7 +909,7 @@ async function handleHttp(req, res) {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return;
   }
   const version = assetVersion(url.pathname);
-  const immutable = versionedAssets.has(url.pathname) && url.searchParams.get("v") === version;
+  const immutable = isVersionedAsset(url.pathname) && url.searchParams.get("v") === version;
   const asset = assetVersions.get(url.pathname);
   const type = mime[extname(file)] || "application/octet-stream";
   const compress = asset && /^(?:text\/|image\/svg)/.test(type) &&
