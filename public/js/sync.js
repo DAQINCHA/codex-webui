@@ -6,6 +6,7 @@ import { $, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
 import { currentSidebarProjectKey, renderThreads } from "./threads.js";
+import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
 const ACTIVE_THREAD_SYNC_ACTIVE_MS = 10_000, ACTIVE_THREAD_SYNC_IDLE_MS = 30_000, THREAD_LIST_POLL_MS = 30_000;
@@ -132,6 +133,7 @@ function setActiveTurnId(turnId = '') {
 }
 
 function syncTurnRuntime(turn) {
+  restoreQuestions(turn);
   const active = turn?.status === 'inProgress';
   if (active) setActiveTurnId(turn.id); else if (activeTurnId() === turn?.id) setActiveTurnId('')
 }

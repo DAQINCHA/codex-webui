@@ -289,6 +289,34 @@ body{background:var(--app-main);color:var(--app-text)}
 .side-panel-tab:hover,.side-panel-tab.active{background:var(--app-hover);color:var(--app-text)}
 .side-panel-tab span{color:var(--app-text-tertiary)}
 .side-panel-tools{display:flex;align-items:center;gap:1px;margin-left:auto}
+@media(min-width:1201px) {
+  body.side-panel-open.side-chat-open { --right-panel-w:clamp(360px,32vw,520px) }
+}
+.side-chat:not([hidden]) { display:flex; flex:1; min-height:0; flex-direction:column; padding:0 14px 14px }
+.side-chat-meta { display:flex; align-items:center; gap:5px; color:var(--app-text-secondary); font-size:12px; padding:10px 0 }
+.side-chat-meta svg { width:14px; height:14px }
+#sideChatLog { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding-block:6px; scrollbar-width:thin }
+#sideChatLog:empty, #sideChatLog:not(:empty)+.side-chat-empty { display:none }
+.side-chat-empty { flex:1; display:grid; justify-items:center; align-content:center; gap:6px; text-align:center; color:var(--app-text-secondary) }
+.side-chat-empty strong { color:var(--app-text); font-size:16px; font-weight:560 }
+.side-chat-empty .icon-slot, .side-chat-empty svg { width:28px; height:28px }
+.side-chat-empty .icon-slot { margin-bottom:6px }
+#sideChatLog .user-message { max-width:88%; width:fit-content; margin:0 0 14px auto; font-size:14px; line-height:1.55 }
+#sideChatLog .message-text { margin:0 0 18px; font-size:14px; line-height:1.65 }
+#sideChatStatus { padding:6px 2px; color:var(--app-text-secondary); overflow-wrap:anywhere }
+#sideChatStatus.error { color:var(--app-danger) }
+#sideChatForm {
+  display:flex; gap:8px; align-items:flex-end; padding:8px; border:1px solid var(--app-border-default);
+  border-radius:20px; background:var(--app-input);
+}
+#sideChatForm:focus-within { border-color:color-mix(in srgb,var(--app-text) 26%,transparent) }
+#sidePrompt {
+  flex:1; min-width:0; min-height:32px; max-height:min(24dvh,180px); resize:none;
+  background:transparent; border:0; outline:0; padding:5px 4px; font:14px/22px var(--ui);
+}
+#sidePrompt::placeholder { color:var(--app-text-tertiary) }
+#sideSend { background:var(--app-text); color:var(--app-main) }
+#sideSend svg { width:16px; height:16px }
 .side-panel-launcher,.review-panel-content,.side-panel-browser,.side-panel-files{min-height:0;flex:1;background:var(--app-panel)}
 .side-panel-launcher{display:flex;overflow:auto;padding:8px;align-items:center;justify-content:center}
 .side-panel-launcher[hidden],.review-panel-content[hidden],.side-panel-browser[hidden],.side-panel-files[hidden]{display:none}
@@ -936,15 +964,15 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .tool-dialog h3 { margin:14px 0; font-size:14px; font-weight:600 }
 .tool-dialog p { margin:10px 0; font-size:13px; color:var(--app-text-secondary); line-height:1.6 }
 .tool-dialog p:empty { display:none }
-.tool-dialog button, .plan-questions button {
+.tool-dialog button {
   min-height:36px; padding:6px 9px; border-radius:8px; font-size:14px; line-height:1.5;
   text-align:start; overflow-wrap:anywhere; color:var(--app-link)
 }
-.tool-dialog button:hover, .plan-questions button:hover { background:var(--app-hover) }
+.tool-dialog button:hover { background:var(--app-hover) }
 .tool-dialog button:disabled { color:var(--app-text-tertiary) }
-.tool-dialog button.primary, .plan-questions [type=submit] { color:var(--app-main); background:var(--app-text) }
+.tool-dialog button.primary { color:var(--app-main); background:var(--app-text) }
 .tool-dialog button.destructive, .tool-dialog #taskError { color:var(--app-danger) }
-.tool-dialog input, .tool-dialog textarea, .plan-questions input {
+.tool-dialog input, .tool-dialog textarea {
   width:100%; min-width:0; margin:4px 0; border:1px solid var(--app-border-default); border-radius:9px;
   background:var(--app-input); color:var(--app-text); padding:10px; font:15px/1.5 var(--ui)
 }
@@ -953,14 +981,38 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 #renameForm input, #templateList .tool-row>button:first-child { flex:1 }
 #templateList .tool-row, #sessionVersions, #skillList { border-top:1px solid var(--app-border-default); padding-block:5px }
 #templateList .tool-row>button:first-child, #skillList button { color:var(--app-text) }
-#sessionVersions button, #skillList button, .plan-questions fieldset button { display:block; width:100% }
+#sessionVersions button, #skillList button { display:block; width:100% }
 #sessionVersions button:disabled { background:var(--app-hover); color:var(--app-text) }
 #skillList { max-height:min(60dvh,560px); overflow:auto }
 #skillList small { display:block; color:var(--app-text-secondary) }
-.plan-questions { padding:16px; border-radius:14px; background:var(--app-panel); color:var(--app-text) }
-.plan-questions fieldset { margin:0 0 12px; padding:0; border:0; min-width:0 }
-.plan-questions legend { padding:4px 0; font-weight:550; line-height:1.5 }
-:is(.tool-dialog,.session-actions,#taskState,#queuePanel,.user-turn,.folder-dialog) :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
+#questionDeck:empty, #questionDeck .question-card:not(:first-child) { display:none }
+.question-card {
+  position:relative; margin-bottom:8px; padding:12px; max-height:min(44dvh,440px); overflow:auto;
+  overscroll-behavior:contain; border:1px solid var(--app-border-default); border-radius:16px;
+  background:var(--app-panel); color:var(--app-text); box-shadow:var(--app-elevation-shadow); font-size:14px;
+}
+.question-card fieldset { min-width:0; border:0 }
+.question-card fieldset+fieldset { margin-top:16px }
+.question-card legend { width:100%; padding:0 4px 7px; font-weight:560; overflow-wrap:anywhere; white-space:pre-wrap }
+.question-dismiss { position:absolute; top:6px; right:6px; width:30px; height:30px; display:grid; place-items:center; color:var(--app-text-secondary); border-radius:8px }
+.question-dismiss + fieldset legend { padding-right:30px }
+.question-option {
+  position:relative; display:block; text-align:start; width:100%; min-height:36px; padding:7px 10px 7px 32px;
+  border-radius:9px; line-height:1.5; overflow-wrap:anywhere;
+}
+.question-option::before {
+  content:""; position:absolute; top:12px; left:8px; width:12px; height:12px; border-radius:50%;
+  border:1px solid var(--app-text-tertiary);
+}
+.question-option small { display:block; color:var(--app-text-secondary); font-size:13px }
+.question-option:hover, .question-dismiss:hover, .question-option[aria-pressed=true] { background:var(--app-hover) }
+.question-option[aria-pressed=true]::before { background:var(--app-text); box-shadow:inset 0 0 0 3px var(--app-panel) }
+.question-custom { background:var(--app-input); margin-top:6px; border-radius:10px; display:flex; align-items:center; padding:4px }
+.question-custom input { flex:1; width:0; padding:4px 8px; border:0; border-radius:7px; background:transparent }
+.question-submit { display:grid; place-items:center; background:var(--app-text); color:var(--app-main); border-radius:50%; width:30px; height:30px }
+.question-card > .question-submit { width:auto; height:auto; margin:10px 0 0 auto; padding:7px 14px; border-radius:20px }
+.question-submit:disabled, .question-card[aria-busy=true] { opacity:.45; cursor:default }
+:is(.tool-dialog,.session-actions,#taskState,#queuePanel,.user-turn,.folder-dialog,.question-card) :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
 
 @media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
   .mobile-device .top-actions :is(#toggleBottomPanel,#toggleSummaryPanel,#toggleSidePanel) { display:none }
@@ -984,6 +1036,19 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .mobile-device .thread-heading { padding-inline:4px; justify-content:center; font-size:15px }
   .topbar .icon-button { min-width:40px; height:44px }
   #mobileNew { display:grid }
+  body.side-panel-open.side-chat-open .side-panel {
+    inset:0; width:auto; padding:var(--top-safe) env(safe-area-inset-right) var(--bottom-safe) env(safe-area-inset-left);
+    background:var(--app-main); border:0
+  }
+  .side-chat-open .side-panel-toolbar { flex-basis:52px; height:52px }
+  .side-chat-open .side-panel-tools button, #toggleSideChat, #sideSend { min-width:44px; min-height:44px }
+  .side-chat-open .side-panel-tab { height:44px; min-width:44px }
+  .side-chat-open .side-panel-tabs { overflow-x:auto; scrollbar-width:none }
+  .side-chat-open .side-panel-tab { flex-shrink:0 }
+  .side-chat:not([hidden]) { padding:0 12px 10px }
+  #sideChatLog .message-text, #sideChatLog .user-message { font-size:16px }
+  #sidePrompt { min-height:44px; font-size:16px; padding:11px 7px }
+  #sideChatForm { padding:5px; border-radius:26px }
   .mobile-device .sidebar-product, #effortLabel { display:none }
   .mobile-device .sidebar, .mobile-device .sidebar-backdrop, body.side-panel-open .side-panel,
   body.summary-panel-open .summary-panel { top:var(--phone-header) }
@@ -1011,8 +1076,12 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .composer #prompt { min-height:54px; font:16px/1.45 var(--ui) }
   .composer .permission-menu, .composer .model-menu { bottom:calc(108px + var(--bottom-safe)); max-height:52dvh; overflow-y:auto }
   .tool-dialog { padding:12px 14px }
-  .tool-dialog input, .tool-dialog textarea, .plan-questions input, #folderPathInput, #passwordInput, #passwordConfirmInput { font-size:16px }
-  .tool-dialog button, .plan-questions button, #queuePanel button, #taskState button { min-height:40px }
+  .tool-dialog input, .tool-dialog textarea, .question-custom input, #folderPathInput, #passwordInput, #passwordConfirmInput { font-size:16px }
+  .tool-dialog button, #queuePanel button, #taskState button { min-height:40px }
+  .question-card { font-size:15px; padding:10px; max-height:40dvh }
+  .question-card button { min-height:44px; min-width:44px }
+  .question-dismiss { top:0; right:0 }
+  .question-option::before { top:15px }
   .folder-head .icon-button, .folder-path-row > *, .folder-navigation button, .folder-actions button,
   .folder-item, #folderFavorites button { min-width:44px; min-height:44px }
   .folder-navigation { gap:4px }

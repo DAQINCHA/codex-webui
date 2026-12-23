@@ -6,7 +6,7 @@ import { setPlanMode, currentComposerCwd, renderContextTray } from "./composer.j
 import { createLatestRequestGate } from "../ui-core.js";
 
 export function customCommands() {
-  return state.library.templates.filter(row => row.command).map(row => ({
+  return state.library.templates.filter(row => row.command && row.command !== 'side').map(row => ({
     id:row.command, title:'/' + row.command + ' · ' + row.title,
     description:row.text.slice(0, 80), template:row, icon:'file'
   }));

@@ -52,6 +52,7 @@ import {
   syncOverlayPanelMode
 } from "./js/panels.js";
 import { syncCompactHint } from "./js/queue.js";
+import { initSideChat } from "./js/side-chat.js";
 import {
   applyActiveReviewPatch,
   recordTurnReview,
@@ -86,6 +87,7 @@ for (const button of document.querySelectorAll('[data-dismiss]')) {
   button.onclick = () => button.closest('dialog').close();
 }
 initShortcuts();
+initSideChat();
 initAppearance();
 $('#mobileNew').onclick = () => startNewTask();
 hydrateCodexIcons();

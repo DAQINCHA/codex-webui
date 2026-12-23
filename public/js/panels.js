@@ -5,6 +5,7 @@ import { beginPending, endPending } from "../ui-motion.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { renderChanges } from "./review.js";
 import { toggleAccountMenu } from "./settings.js";
+import { disposeSideChat } from "./side-chat.js";
 import { renderThreads, shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
 import { openFolderPicker } from "./workspace.js";
@@ -146,6 +147,12 @@ function openBrowserPanel() {
 
 function setSidePanelView(view, title) {
   const launcher = view === 'launcher', review = view === 'review', files = view === 'files', browser = view === 'browser', sideTask = view === 'side-task';
+  const sideChat = view === 'side-chat';
+  $('#sideChatPanel').hidden = !sideChat;
+  if (sideChat) $('#sideChatTab').hidden = false;
+  document.body.classList.toggle('side-chat-open', sideChat);
+  $('#toggleSideChat').setAttribute('aria-expanded', String(sideChat));
+  $('#toggleSideChat').setAttribute('aria-pressed', String(sideChat));
   $('#sidePanelLauncher').hidden = !launcher;
   $('#reviewPanelContent').hidden = !review;
   $('#browserPanel').hidden = !browser;
@@ -276,8 +283,13 @@ function setSidePanelOpen(open, reset = true) {
     if (reset) setSidePanelView('launcher', '新标签页');
     if (!wasOpen) focusPanel(panel, $('#closeSidePanel'))
   } else {
+    disposeSideChat();
+    $('#sideChatTab').hidden = true;
+    $('#sideChatPanel').hidden = true;
+    $('#toggleSideChat').setAttribute('aria-expanded', 'false');
+    $('#toggleSideChat').setAttribute('aria-pressed', 'false');
     panel.hidden = true;
-    document.body.classList.remove('side-panel-open', 'review-split-open');
+    document.body.classList.remove('side-panel-open', 'review-split-open', 'side-chat-open');
     trigger.setAttribute('aria-pressed', 'false');
     trigger.setAttribute('aria-expanded', 'false');
     restorePanelFocus(panel, sidePanelReturnFocus);

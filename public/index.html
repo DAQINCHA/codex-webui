@@ -66,6 +66,7 @@ __STARTUP__
     <div class="top-actions">
       <button class="icon-button" id="mobileNew" type="button" aria-label="新会话"><span class="icon-slot" data-icon="plus"></span></button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
+      <button class="icon-button" id="toggleSideChat" type="button" title="旁聊（/side）" aria-label="旁聊" aria-controls="sideChatPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="sideChat"></span></button>
       <button class="icon-button" id="toggleSummaryPanel" type="button" title="切换摘要" aria-label="切换摘要" aria-controls="summaryPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="fileText"></span></button>
       <button class="icon-button" id="toggleBottomPanel" title="切换底部面板（⌘J / Ctrl+J）" aria-keyshortcuts="Meta+J Control+J" aria-controls="bottomPanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelBottom"></span></button>
       <button class="icon-button" id="toggleSidePanel" title="切换右侧面板" aria-controls="sidePanel" aria-expanded="false" aria-pressed="false"><span class="icon-slot" data-icon="panelRight"></span></button>
@@ -112,6 +113,7 @@ __STARTUP__
     </section>
     <div class="composer-dock">
       <section id="queuePanel" aria-label="待发送消息" hidden></section>
+      <section id="questionDeck" aria-label="待回答问题" aria-live="polite"></section>
       <form class="composer" id="composer">
         <div class="composer-autocomplete" id="composerAutocomplete" role="listbox" aria-label="输入建议" hidden></div>
         <div class="composer-context-tray" id="composerContextTray" aria-label="已附加的上下文" hidden></div>
@@ -157,6 +159,7 @@ __STARTUP__
     <div class="side-panel-toolbar">
       <div class="side-panel-tabs" role="tablist" aria-label="任务右侧面板">
         <button class="side-panel-tab active" id="newTab" type="button" role="tab" aria-selected="true" data-side-panel-tab="launcher">新标签页</button>
+        <button class="side-panel-tab" id="sideChatTab" type="button" role="tab" aria-selected="false" aria-controls="sideChatPanel" data-side-panel-tab="side-chat" hidden>旁聊</button>
         <button class="side-panel-tab" id="reviewTab" type="button" role="tab" aria-selected="false" data-side-panel-tab="review" hidden>审阅 <span id="changeCount">0</span></button>
         <button class="side-panel-tab" id="utilityTab" type="button" role="tab" aria-selected="false" data-side-panel-tab="utility" hidden></button>
       </div>
@@ -166,6 +169,20 @@ __STARTUP__
       </div>
     </div>
     <span class="sr-only" id="sidePanelTitle">新标签页</span>
+    <section class="side-chat" id="sideChatPanel" role="tabpanel" aria-labelledby="sideChatTab" hidden>
+      <div class="side-chat-meta"><span class="icon-slot" data-icon="shield"></span>只读 · 关闭面板后清空</div>
+      <div id="sideChatLog" role="log" aria-label="旁聊消息"></div>
+      <div class="side-chat-empty">
+        <span class="icon-slot" data-icon="sideChat"></span>
+        <strong>想追问什么？</strong>
+        <span>沿用打开时的上下文，主任务会继续运行。</span>
+      </div>
+      <div id="sideChatStatus" role="status"></div>
+      <form id="sideChatForm">
+        <textarea id="sidePrompt" aria-label="旁聊输入" placeholder="在旁聊中提问…" rows="1"></textarea>
+        <button type="submit" class="send-button" id="sideSend" aria-label="发送旁聊消息" disabled><span class="icon-slot" data-icon="arrowUp"></span></button>
+      </form>
+    </section>
     <section class="side-panel-launcher" id="sidePanelLauncher" role="tabpanel">
       <div class="side-panel-launcher-list">
         <button class="side-panel-launcher-action" type="button" data-side-panel-action="review"><span class="icon-slot" data-icon="fileDiff"></span><span>审阅</span></button>

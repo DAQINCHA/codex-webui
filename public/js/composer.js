@@ -1,5 +1,6 @@
 import { compactBlockReason, currentQueue, renderQueue, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills } from "./shortcuts.js";
+import { openSideChat } from "./side-chat.js";
 import {
   activeThreadSyncGeneration,
   activeTurnId,
@@ -38,6 +39,7 @@ const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, me
 const slashCommandCatalog = [
   {id: 'skills', title: '技能', description: '从当前工作区选择技能', icon: 'wrench'},
   {id: 'plan', title: '计划模式', description: '开启计划模式', icon: 'list'},
+  {id: 'side', title: '旁聊 /side', description: '带入当前上下文，单独追问', icon: 'sideChat'},
   {id: 'compact', title: '压缩上下文', description: '压缩当前会话的上下文', icon: 'compress'},
 ];
 // 保留手动输入的命令，避免旧快捷指令被当作普通消息发送。
@@ -217,6 +219,7 @@ function selectComposerAutocomplete(index = autocompleteState.selected) {
     return;
   }
   closeComposerAutocomplete();
+  if (item.id === 'side') return runSideCommand();
   if (item.source === 'action') return openFolderPicker();
   if (item.source) {
     applyAutocompleteToken(match, '@' + (item.source === 'task' ? item.title : item.path));
@@ -227,6 +230,12 @@ function selectComposerAutocomplete(index = autocompleteState.selected) {
     resizePrompt();
     if (!item.template) runCommand(item.id);
   }
+}
+
+function runSideCommand(text = '') {
+  if (!openSideChat(text)) return;
+  $('#prompt').value = '';
+  resizePrompt();
 }
 
 function runCommand(id) {
@@ -434,6 +443,47 @@ async function startConversation(cwd) {
 }
 
 let submitting = false;
+// 答案始终按纯文本处理，不借用主输入框，也不把回答排到正在等待它的任务后面。
+export async function sendQuestionAnswer(threadId, sourceTurnId, text) {
+  if (submitting) throw new Error('正在发送消息，请稍后重试');
+  if (!state.connected || state.active?.id !== threadId) throw new Error('会话已切换或连接已断开');
+  if (currentQueue()?.compacting) throw new Error('请等待上下文压缩完成');
+  submitting = true;
+  try {
+    if (!activeTurnId() && state.active.canAcceptDirectInput !== true) await resumeActiveThread();
+    if (state.active?.id !== threadId) throw new Error('会话已切换，回答未发送');
+    const running = activeTurnId(), cwd = currentComposerCwd() || state.config.home;
+    const input = [{type: 'text', text}];
+    if (running) {
+      if (running !== sourceTurnId) throw new Error('当前任务已切换，回答未发送');
+      await rpc('turn/steer', {threadId, expectedTurnId: running, input, cwd});
+    } else {
+      await startTurn({threadId, input, cwd, model:state.selectedModel, effort:$('#effortSelect').value || null, ...turnOptions(cwd)});
+    }
+  } catch (error) {
+    throw new Error(threadInputErrorMessage(error));
+  } finally {
+    submitting = false;
+    scheduleActiveThreadSync(0);
+  }
+}
+
+async function startTurn(turn) {
+  state.readingHistory = false;
+  const optimisticId = 'local-' + Date.now();
+  upsertItem({id: optimisticId, type: 'userMessage', content: turn.input}, 'optimistic');
+  try {
+    const result = await rpc('turn/start', turn);
+    if (state.active?.id === turn.threadId && !activeTurnId() && result.turn?.status === 'inProgress') {
+      setActiveTurnId(result.turn.id);
+    }
+  } catch (error) {
+    state.items.get(optimisticId)?.remove();
+    state.items.delete(optimisticId);
+    throw error;
+  }
+}
+
 export async function sendDraft({insert = false, attachments = [], replay = false} = {}) {
   if (submitting) return;
   const field = $('#prompt');
@@ -450,6 +500,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const command = !replay && text.match(/^\/([^\s/]+)(?:\s+([\s\S]+))?$/);
   if (command) {
     const id = command[1].toLowerCase();
+    if (id === 'side') return runSideCommand(command[2]);
     const shortcut = customCommands().find(item => item.id === id);
     if (shortcut) {
       text = [shortcut.template.text, command[2]].filter(Boolean).join('\n');
@@ -480,7 +531,6 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const cwd = currentComposerCwd() || state.config.home;
   const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
   const queue = Boolean(turnId || currentQueue()?.items.length);
-  let optimisticId;
   submitting = true;
   try {
     if (!origin) {
@@ -497,13 +547,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     } else if (queue) {
       await rpc('host/queue', {threadId, action: 'add', expectedTurnId: turnId, turn});
     } else {
-      state.readingHistory = false;
-      optimisticId = 'local-' + Date.now();
-      upsertItem({id: optimisticId, type: 'userMessage', content: input}, 'optimistic');
-      const result = await rpc('turn/start', turn);
-      if (state.active?.id === threadId && !activeTurnId() && result.turn?.status === 'inProgress') {
-        setActiveTurnId(result.turn.id);
-      }
+      await startTurn(turn);
     }
     if (composerDraftId !== draft) return;
     if (field.value === raw) {
@@ -513,10 +557,6 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
       resizePrompt();
     }
   } catch (error) {
-    if (optimisticId) {
-      state.items.get(optimisticId)?.remove();
-      state.items.delete(optimisticId);
-    }
     toast(threadInputErrorMessage(error), 5200);
     scheduleActiveThreadSync(0);
   } finally {

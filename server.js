@@ -1,6 +1,7 @@
 import { createUsageReader } from "./lib/usage.js";
 import { gzipSync } from "node:zlib";
 import { createTaskQueue } from "./lib/task-queue.js";
+import { createSideChats } from "./lib/side-chat.js";
 import { createLibrary } from "./lib/library.js";
 import { createHash } from "node:crypto";
 import { statSync, createReadStream, readFileSync } from "node:fs";
@@ -111,6 +112,7 @@ const pending = new Map();
 const reviewDiffs = new ReviewDiffStore();
 const sidebarProjects = createSidebarProjects(request);
 const tasks = createTaskQueue({request, broadcast, workspace, approvals});
+const sideChats = createSideChats({request, sendRaw, workspace});
 const library = createLibrary({dataDir, request, workspace, broadcast});
 const liveSessions = new LiveSessionStore();
 const threadPaths = new Map();
@@ -165,6 +167,7 @@ function startCodex() {
     reviewDiffs.clear();
     approvals.clear();
     tasks.disconnect();
+    sideChats.disconnect();
     broadcast({ type: "bridge/status", status: "disconnected", code, signal });
     for (const item of pending.values()) item.reject(new Error("Codex app-server exited"));
     pending.clear();
@@ -235,6 +238,7 @@ function handleCodex(message) {
       return;
     }
   }
+  if (message.method && message.params && sideChats.route(message)) return;
   if (message.id !== undefined && message.method) {
     if (approvalMethods.has(message.method)) approvals.set(message.id, message);
     broadcast({ type: "codex/request", payload: message });
@@ -330,6 +334,7 @@ function localAccount(req) {
 }
 
 async function browserRpc(method, params, req) {
+  if (sideChats.owns(params.threadId)) throw new Error("临时旁聊只能在旁聊面板中操作");
   if (method === "host/library") return library.update(params);
   if (method === "host/thread/fork") return library.fork(params);
   if (method === "thread/name/set") {
@@ -367,6 +372,7 @@ async function dispatchBrowserMessage(message, req) {
       const params = message.params || {};
       const result = await browserRpc(message.method, params, req);
       if (message.method === "thread/list" && Array.isArray(result.data)) {
+        result.data = result.data.filter(thread => !thread.ephemeral);
         if (!params.cursor) await library.addPinned(result.data);
         result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
       } else if ((message.method === "thread/start" || message.method === "thread/read") && result.thread) {
@@ -651,7 +657,7 @@ async function handleHttp(req, res) {
     res.once("close", () => sseClients.delete(res));
     return;
   }
-  if (url.pathname === "/api/rpc" || url.pathname === "/api/codex/respond") {
+  if (url.pathname === "/api/rpc" || url.pathname === "/api/codex/respond" || url.pathname === "/api/side-chat") {
     if (req.method !== "POST") {
       res.writeHead(405, { "content-type": "application/json; charset=utf-8", allow: "POST" });
       res.end(JSON.stringify({ error: "Method not allowed" }));
@@ -659,6 +665,14 @@ async function handleHttp(req, res) {
     }
     try {
       const payload = await readJsonBody(req, 4 * 1024 * 1024);
+      if (url.pathname === "/api/side-chat") {
+        const result = await sideChats.handle(payload, res);
+        if (result) {
+          res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+          res.end(JSON.stringify(result));
+        }
+        return;
+      }
       const message = url.pathname === "/api/rpc"
         ? { type: "rpc", id: payload.id, method: payload.method, params: payload.params || {} }
         : { type: payload.error ? "codex/error" : "codex/response", requestId: payload.requestId, result: payload.result, error: payload.error };

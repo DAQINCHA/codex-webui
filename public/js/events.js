@@ -8,7 +8,7 @@ import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.
 import { maybeNotifyTaskCompleted, updateContextUsage } from "./models.js";
 import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
-import { questionForm } from "./questions.js";
+import { questionForm, receiveQuestionItem, restoreQuestions } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
 import { loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
 import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
@@ -72,7 +72,8 @@ function onNotification(method, p) {
   else if (method === 'item/started') upsertItem({...p.item, status: 'inProgress'}, p.turnId);
   else if (method === 'item/completed') {
     const status = ['failed', 'declined', 'interrupted', 'cancelled', 'canceled'].includes(p.item?.status) ? p.item.status : 'completed';
-    upsertItem({...p.item, status}, p.turnId)
+    upsertItem({...p.item, status}, p.turnId);
+    if (p.item?.questions?.length || p.item?.type === 'userMessage') receiveQuestionItem(p.item, p.turnId);
   }
   else if (method === 'item/agentMessage/delta') {
     let el = state.items.get(p.itemId);
@@ -114,6 +115,7 @@ function onNotification(method, p) {
   else if (method === 'turn/completed') {
     if ((!p.threadId || p.threadId === state.active?.id) && (!p.turn?.id || activeTurnId() === p.turn.id)) setActiveTurnId('');
     if (p.turn?.items) for (const i of p.turn.items) upsertItem(i, p.turn.id);
+    restoreQuestions(p.turn);
     if (p.turn?.id) syncWorkedForDivider(p.turn.id, turnDurationMs(p.turn));
     maybeNotifyTaskCompleted(p);
     scheduleActiveThreadSync(0);
@@ -192,14 +194,15 @@ async function onServerRequest(req) {
   resumeFollowingBeforeUpdate();
   const group = ensureActivity(p.turnId || 'approval', $('#conversation'), p.itemId);
   if (req.method === 'item/tool/requestUserInput') {
-    const card = questionForm(p.questions || [], async answers => {
-      await respondToCodex(req.id, answers);
+    const questions = p.questions || [];
+    const card = questionForm(questions, async values => {
+      const answers = Object.fromEntries(questions.map(({id}, index) => [id, {answers: [values[index]]}]));
+      await respondToCodex(req.id, {answers});
       pendingApprovals.delete(req.id);
       state.requestCards.delete(req.id);
       setApprovalWaiting(group, p.itemId, false);
-      card.remove();
-    }, toast);
-    group.after(card);
+    });
+    $('#questionDeck').prepend(card);
     state.requestCards.set(req.id, {card, group, itemId: p.itemId});
     setApprovalWaiting(group, p.itemId, true);
     scrollBottom();

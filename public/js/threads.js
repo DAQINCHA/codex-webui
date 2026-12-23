@@ -9,7 +9,8 @@ import { rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete, renderContextTray } from "./composer.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { renderContextUsage } from "./models.js";
-import { renderSideFiles, setMobileSidebarOpen, syncSummaryPanel } from "./panels.js";
+import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen, syncSummaryPanel } from "./panels.js";
+import { disposeSideChat } from "./side-chat.js";
 import { resetReviewState } from "./review.js";
 import { renderSideTasks } from "./timeline.js";
 import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "./workspace.js";
@@ -30,6 +31,8 @@ const sidebarProjectExpansion = (() => {
 })();
 
 function clearConversationRuntime() {
+  if (!$('#sideChatPanel').hidden) setSidePanelOpen(false);
+  else disposeSideChat();
   stopHistoryAnchor();
   clearHistoryControls();
   state.historyScrollTop = 0;
@@ -41,6 +44,7 @@ function clearConversationRuntime() {
   state.sideTasks.clear();
   state.dividers.clear();
   state.requestCards.clear();
+  $('#questionDeck').replaceChildren();
   renderSideTasks()
 }
 

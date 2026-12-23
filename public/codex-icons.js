@@ -29,6 +29,7 @@ export const codexIconNodes = {
   ellipsis: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   loaderCircle: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
   messageSquare: '<path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/>',
+  sideChat: '<path d="M2.5 6A3.5 3.5 0 0 1 6 2.5h7A3.5 3.5 0 0 1 16.5 6v4a3.5 3.5 0 0 1-3.5 3.5H7L2.5 17z"/><path d="M9 16.5A3.5 3.5 0 0 0 12.5 19H17l4.5 3V11.5A3.5 3.5 0 0 0 19 8.1"/>',
   mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
   moon: '<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>',
