@@ -82,6 +82,19 @@ Click a Markdown, text, log, or image link in a chat to preview it. Text preview
 
 For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.
 
+### macOS desktop app
+
+Build the Swift and WebKit app on a Mac with Xcode or Command Line Tools. Run these commands from the project root. The app targets macOS 13 and later.
+
+```bash
+./shells/swift/build.sh
+open "shells/swift/build/Codex WebUI.app"
+```
+
+Press ⇧⌘N to add a trusted remote WebUI address and sign in on its login page. Remote connections require no local Node.js or Codex CLI installation. Use the device menu to switch servers or open another window. The app remembers the last selected device.
+
+Local mode reuses Codex WebUI at `127.0.0.1:8899` or starts it from the project directory if the port is free. Select the directory containing `server.js` from the device menu if you move the app. Closing the last window stops any local server the app started and can interrupt its tasks. Independently started servers keep running.
+
 ### LAN password login
 
 To listen on a LAN and Tailscale together, replace both sample addresses with the server's IPv4 addresses and use the actual LAN prefix length.

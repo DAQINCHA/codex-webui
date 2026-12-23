@@ -13,3 +13,4 @@ dist/
 /.codex-desktop-reference/
 docs/codex-desktop-asar-map.md
 /tmp/
+/shells/swift/build/

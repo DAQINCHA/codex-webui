@@ -12,6 +12,7 @@ const preferenceKeys = {
   notifySystem: 'codex-webui-task-notify'
 };
 const AudioEngine = window.AudioContext || window.webkitAudioContext;
+const nativeNotifications = window.Notification?.codexShell === true;
 let audio;
 
 // 浏览器刷新后需要先有一次用户操作，才能在任务完成时直接播放。
@@ -39,7 +40,7 @@ function playSound(failed) {
 
 export function syncTaskNotifySettings() {
   const banner = $('#notifyBanner'), sound = $('#notifySound'), system = $('#notifySystem');
-  const supported = window.isSecureContext && typeof window.Notification?.requestPermission === 'function';
+  const supported = (nativeNotifications || window.isSecureContext) && typeof window.Notification?.requestPermission === 'function';
   banner.checked = localStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
   sound.disabled = $('#previewSound').disabled = !AudioEngine;
   sound.checked = !sound.disabled && localStorage.getItem(preferenceKeys.notifySound) === 'true';
@@ -50,15 +51,18 @@ export function syncTaskNotifySettings() {
   if (!AudioEngine) $('#notifySoundHint').textContent = '此浏览器不支持提示音';
   system.disabled = !supported || Notification.permission === 'denied';
   system.checked = supported && Notification.permission === 'granted' && localStorage.getItem(preferenceKeys.notifySystem) !== 'false';
-  $('#notifySystemHint').textContent = !window.isSecureContext ? '需要通过 HTTPS 或本机地址访问'
+  $('#notifySystemHint').textContent = !nativeNotifications && !window.isSecureContext ? '需要通过 HTTPS 或本机地址访问'
     : !supported ? '此浏览器不支持系统通知'
+    : system.disabled && nativeNotifications ? '请在 Mac 系统设置的「通知」中允许 Codex WebUI 发送通知'
     : system.disabled ? '请在浏览器的网站设置中允许通知'
+    : nativeNotifications ? '切换到其他窗口时在 Mac 上提醒'
     : '切换到其他窗口或标签页时提醒';
   $('#taskNotifications').dataset.enabled = String(banner.checked || sound.checked || system.checked);
   if (!banner.checked) $('#taskBanners').replaceChildren();
 }
 
 export function initTaskNotifications() {
+  if (nativeNotifications) window.addEventListener('codex-shell-permission', syncTaskNotifySettings);
   const status = $('#notifyStatus');
   $('#taskNotifications').onclick = () => {
     status.textContent = '';
@@ -82,7 +86,7 @@ export function initTaskNotifications() {
         input.disabled = true;
         try { await Notification.requestPermission() } catch {}
         input.checked = Notification.permission === 'granted';
-        if (!input.checked) status.textContent = '未获得浏览器通知权限。';
+        if (!input.checked) status.textContent = nativeNotifications ? '未获得 Mac 通知权限。' : '未获得浏览器通知权限。';
       }
       if (id === 'notifySound' && input.checked) void unlockSound().catch(audioError);
       try { localStorage.setItem(key, String(input.checked)) }

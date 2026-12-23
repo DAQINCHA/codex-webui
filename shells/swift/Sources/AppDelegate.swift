@@ -1,0 +1,382 @@
+import AppKit
+
+private final class HostMenuPayload: NSObject {
+    weak var controller: ShellWindowController?
+    let host: HostProfile
+    init(controller: ShellWindowController?, host: HostProfile) {
+        self.controller = controller
+        self.host = host
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let store = HostStore()
+    private var controllers: [ShellWindowController] = []
+    private weak var lastActiveController: ShellWindowController?
+    private var hostsMenu: NSMenu?
+    private var localServer: ServerProcess?
+    private var localServerStarting = false
+    private var localServerWaiters: [(ServerStartResult) -> Void] = []
+    private var signalSources: [DispatchSourceSignal] = []
+
+    private var localPort: Int {
+        guard let port = Int(ProcessInfo.processInfo.environment["PORT"] ?? ""),
+              (1...65535).contains(port) else { return ServerProcess.defaultPort }
+        return port
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationBridge.shared.install()
+        buildMenu()
+        installSignalHandlers()
+        let initialHost = resolveInitialHost()
+        openWindow(for: initialHost, isPrimary: true, remember: initialHost.id != "env-remote")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func resolveInitialHost() -> HostProfile {
+        let env = ProcessInfo.processInfo.environment
+        if let raw = env["CODEX_WEBUI_REMOTE_URL"], let url = HostStore.normalizeURL(raw) {
+            let label = (env["CODEX_WEBUI_REMOTE_NAME"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return HostProfile(id: "env-remote", name: label.isEmpty ? (url.host ?? "远程设备") : label, kind: .remote, urlString: url.absoluteString)
+        }
+        return store.activeHost()
+    }
+
+    private func activeController() -> ShellWindowController? {
+        if let keyWindow = NSApp.keyWindow, let matched = controllers.first(where: { $0.window === keyWindow }) { return matched }
+        if let last = lastActiveController, controllers.contains(where: { $0 === last }) { return last }
+        return controllers.first
+    }
+
+    private func openWindow(for host: HostProfile, isPrimary: Bool = false, remember: Bool = true) {
+        let controller = ShellWindowController(host: host, isPrimaryWindow: isPrimary)
+        controller.onRetry = { [weak self] target in self?.connect(controller: target, to: target.host, remember: false) }
+        controller.onRequestHostMenu = { [weak self] target in self?.makeHostMenu(for: target, includeShortcuts: false) ?? NSMenu() }
+        controller.onBecomeKey = { [weak self] target in self?.lastActiveController = target; self?.rebuildHostsMenu() }
+        controller.onClose = { [weak self] target in
+            self?.controllers.removeAll(where: { $0 === target })
+            if self?.lastActiveController === target { self?.lastActiveController = self?.controllers.first }
+            self?.rebuildHostsMenu()
+        }
+        if !isPrimary, let anchor = activeController()?.window {
+            controller.window.setFrameOrigin(NSPoint(x: anchor.frame.origin.x + 28, y: anchor.frame.origin.y - 28))
+        }
+        controllers.append(controller)
+        lastActiveController = controller
+        controller.window.makeKeyAndOrderFront(nil)
+        controller.alignTrafficLights()
+        connect(controller: controller, to: host, remember: remember)
+    }
+
+    private func connect(controller: ShellWindowController, to host: HostProfile, remember: Bool) {
+        controller.setHost(host)
+        if remember && host.id != "env-remote" { store.setActiveHostId(host.id) }
+        rebuildHostsMenu()
+        controller.showStarting()
+
+        if host.isLocal {
+            let expectedId = host.id
+            ensureLocalServer { [weak self, weak controller] result in
+                guard let self, let controller, controller.host.id == expectedId else { return }
+                switch result {
+                case .ready:
+                    if let url = self.localServer?.baseURL { controller.load(url) }
+                    else { controller.showFailure("本机服务地址无效，请重试。") }
+                case .failed(let message):
+                    controller.showFailure(message)
+                }
+            }
+            return
+        }
+
+        guard let remoteURL = host.remoteURL else {
+            controller.showFailure("设备「\(host.name)」的地址无效：\(host.urlString)\n\n请在「设备 → 编辑 / 删除远程设备」中修正地址。")
+            return
+        }
+        controller.load(remoteURL)
+    }
+
+    private func ensureLocalServer(completion: @escaping (ServerStartResult) -> Void) {
+        if localServerStarting { localServerWaiters.append(completion); return }
+        if localServer?.isProcessRunning == true {
+            completion(.ready); return
+        }
+        let server = ServerProcess(port: localPort)
+        localServer = server
+        localServerStarting = true
+        localServerWaiters.append(completion)
+
+        server.start { [weak self, weak server] result in
+            guard let self, let server, self.localServer === server else { return }
+            self.localServerStarting = false
+            let waiters = self.localServerWaiters
+            self.localServerWaiters.removeAll()
+            if case .failed = result { self.localServer = nil }
+            for waiter in waiters { waiter(result) }
+        }
+    }
+
+    private func installSignalHandlers() {
+        for sig in [SIGTERM, SIGINT] {
+            signal(sig, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            signalSources.append(source)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        localServer?.stopAndWait()
+        return .terminateNow
+    }
+
+    // MARK: - 菜单
+
+    private func menuItem(
+        _ title: String,
+        action: Selector? = nil,
+        key: String = "",
+        modifiers: NSEvent.ModifierFlags? = nil,
+        target: AnyObject? = nil,
+        represented: Any? = nil
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        if let modifiers { item.keyEquivalentModifierMask = modifiers }
+        item.target = target
+        item.representedObject = represented
+        return item
+    }
+
+    private func buildMenu() {
+        let mainMenu = NSMenu()
+        func addSubmenu(_ title: String, _ populate: (NSMenu) -> Void) -> NSMenu {
+            let item = NSMenuItem()
+            let sub = NSMenu(title: title)
+            populate(sub)
+            item.submenu = sub
+            mainMenu.addItem(item)
+            return sub
+        }
+
+        _ = addSubmenu("") { m in
+            m.addItem(menuItem("关于 Codex WebUI", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+            m.addItem(.separator())
+            m.addItem(menuItem("隐藏 Codex WebUI", action: #selector(NSApplication.hide(_:)), key: "h"))
+            m.addItem(.separator())
+            m.addItem(menuItem("关闭窗口", action: #selector(NSWindow.performClose(_:)), key: "w"))
+            m.addItem(.separator())
+            m.addItem(menuItem("退出 Codex WebUI", action: #selector(NSApplication.terminate(_:)), key: "q"))
+        }
+        _ = addSubmenu("编辑") { m in
+            m.addItem(menuItem("撤销", action: Selector(("undo:")), key: "z"))
+            m.addItem(menuItem("重做", action: Selector(("redo:")), key: "z", modifiers: [.command, .shift]))
+            m.addItem(.separator())
+            m.addItem(menuItem("剪切", action: #selector(NSText.cut(_:)), key: "x"))
+            m.addItem(menuItem("复制", action: #selector(NSText.copy(_:)), key: "c"))
+            m.addItem(menuItem("粘贴", action: #selector(NSText.paste(_:)), key: "v"))
+            m.addItem(menuItem("全选", action: #selector(NSText.selectAll(_:)), key: "a"))
+            m.addItem(.separator())
+            m.addItem(menuItem("查找会话", action: #selector(findSessions), key: "f", target: self))
+        }
+        _ = addSubmenu("显示") { m in
+            m.addItem(menuItem("重新载入", action: #selector(reloadPage), key: "r", target: self))
+            m.addItem(menuItem("切换全屏", action: #selector(NSWindow.toggleFullScreen(_:)), key: "f", modifiers: [.control, .command]))
+        }
+        self.hostsMenu = addSubmenu("设备") { _ in }
+        rebuildHostsMenu()
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func rebuildHostsMenu() {
+        guard let hostsMenu else { return }
+        populateHostMenu(hostsMenu, for: nil, includeShortcuts: true)
+    }
+
+    private func makeHostMenu(for target: ShellWindowController, includeShortcuts: Bool) -> NSMenu {
+        let menu = NSMenu(title: "设备")
+        populateHostMenu(menu, for: target, includeShortcuts: includeShortcuts)
+        return menu
+    }
+
+    private func displayAddress(for host: HostProfile) -> String {
+        let url = host.isLocal ? URL(string: "http://127.0.0.1:\(localPort)") : host.remoteURL
+        guard let url, let hostname = url.host else { return host.isLocal ? "127.0.0.1:\(localPort)" : host.urlString }
+        let scheme = url.scheme?.lowercased()
+        if let port = url.port, !((scheme == "http" && port == 80) || (scheme == "https" && port == 443)) {
+            return "\(hostname):\(port)"
+        }
+        return hostname
+    }
+
+    private func populateHostMenu(_ menu: NSMenu, for target: ShellWindowController?, includeShortcuts: Bool) {
+        menu.removeAllItems()
+        let hosts = store.loadHosts()
+        let currentHost = (target ?? activeController())?.host
+
+        for (index, host) in hosts.enumerated() {
+            let key = includeShortcuts && index < 9 ? "\(index + 1)" : ""
+            let item = menuItem("\(host.name) · \(displayAddress(for: host))", action: #selector(switchHostMenuItem(_:)), key: key, target: self, represented: HostMenuPayload(controller: target, host: host))
+            item.toolTip = host.isLocal ? "http://127.0.0.1:\(localPort)" : host.urlString
+            item.state = (currentHost?.id == host.id) ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+
+        let newWindowItem = menuItem("在新窗口打开")
+        let newWindowMenu = NSMenu(title: "在新窗口打开")
+        for host in hosts {
+            newWindowMenu.addItem(menuItem(host.name, action: #selector(openHostInNewWindowMenuItem(_:)), target: self, represented: HostMenuPayload(controller: target, host: host)))
+        }
+        newWindowItem.submenu = newWindowMenu
+        menu.addItem(newWindowItem)
+
+        menu.addItem(menuItem(
+            "添加远程设备…",
+            action: #selector(addRemoteHostMenuItem(_:)),
+            key: includeShortcuts ? "n" : "",
+            modifiers: includeShortcuts ? [.command, .shift] : nil,
+            target: self,
+            represented: target
+        ))
+
+        let remotes = hosts.filter { !$0.isLocal }
+        let manageItem = menuItem("编辑 / 删除远程设备")
+        if remotes.isEmpty {
+            manageItem.isEnabled = false
+        } else {
+            let manageMenu = NSMenu(title: "编辑 / 删除远程设备")
+            for host in remotes {
+                let hostItem = menuItem(host.name)
+                let actionsMenu = NSMenu(title: host.name)
+                let urlLabel = menuItem(host.urlString)
+                urlLabel.isEnabled = false
+                actionsMenu.addItem(urlLabel)
+                actionsMenu.addItem(.separator())
+                actionsMenu.addItem(menuItem("编辑…", action: #selector(editRemoteHostMenuItem(_:)), target: self, represented: HostMenuPayload(controller: target, host: host)))
+                actionsMenu.addItem(menuItem("删除", action: #selector(deleteRemoteHostMenuItem(_:)), target: self, represented: HostMenuPayload(controller: target, host: host)))
+                hostItem.submenu = actionsMenu
+                manageMenu.addItem(hostItem)
+            }
+            manageItem.submenu = manageMenu
+        }
+        menu.addItem(manageItem)
+        menu.addItem(.separator())
+        menu.addItem(menuItem("指定本机项目目录…", action: #selector(chooseLocalDirectoryMenuItem), target: self))
+    }
+
+    @objc private func reloadPage() { activeController()?.reload() }
+    @objc private func findSessions() { activeController()?.focusSearch() }
+
+    @objc private func switchHostMenuItem(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? HostMenuPayload else { return }
+        if let target = payload.controller ?? activeController() { connect(controller: target, to: payload.host, remember: true) }
+        else { openWindow(for: payload.host, isPrimary: controllers.isEmpty, remember: true) }
+    }
+
+    @objc private func openHostInNewWindowMenuItem(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? HostMenuPayload else { return }
+        openWindow(for: payload.host, isPrimary: false, remember: false)
+    }
+
+    @objc private func addRemoteHostMenuItem(_ sender: NSMenuItem) {
+        presentHostEditor(existing: nil, targetWindow: (sender.representedObject as? ShellWindowController) ?? activeController())
+    }
+
+    @objc private func editRemoteHostMenuItem(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? HostMenuPayload else { return }
+        presentHostEditor(existing: payload.host, targetWindow: payload.controller ?? activeController())
+    }
+
+    @objc private func deleteRemoteHostMenuItem(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? HostMenuPayload else { return }
+        let host = payload.host
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "删除远程设备「\(host.name)」？"
+        alert.informativeText = "只会从本机客户端移除快捷入口（\(host.urlString)），不会影响服务器上的会话或文件。"
+        alert.addButton(withTitle: "删除")
+        alert.addButton(withTitle: "取消")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        store.removeRemote(id: host.id)
+        for controller in controllers where controller.host.id == host.id {
+            connect(controller: controller, to: HostProfile.localDefault, remember: true)
+        }
+        rebuildHostsMenu()
+    }
+
+    @objc private func chooseLocalDirectoryMenuItem() {
+        guard let picked = ServerLocator.askUser() else { return }
+        ServerLocator.save(picked)
+        let previous = localServer
+        localServer = nil
+        localServerStarting = false
+        localServerWaiters.removeAll()
+        previous?.stopAndWait()
+        for controller in controllers where controller.host.isLocal {
+            connect(controller: controller, to: HostProfile.localDefault, remember: false)
+        }
+    }
+
+    private func presentHostEditor(
+        existing: HostProfile?,
+        targetWindow: ShellWindowController?,
+        draftName: String? = nil,
+        draftURL: String? = nil,
+        errorMessage: String? = nil
+    ) {
+        let isEditing = existing != nil
+        let alert = NSAlert()
+        alert.messageText = isEditing ? "编辑远程设备" : "添加远程设备"
+        alert.informativeText = errorMessage ?? "请填写可信的 Codex WebUI 局域网或 Tailscale 地址。登录密码在连接后输入。"
+        if errorMessage != nil { alert.alertStyle = .warning }
+
+        let width: CGFloat = 360
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 108))
+        let nameLabel = NSTextField(labelWithString: "设备名称")
+        nameLabel.frame = NSRect(x: 0, y: 88, width: width, height: 18)
+        nameLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let nameField = NSTextField(frame: NSRect(x: 0, y: 60, width: width, height: 24))
+        nameField.placeholderString = "例如：Ubuntu 局域网 / Ubuntu Tailscale"
+        nameField.stringValue = draftName ?? existing?.name ?? ""
+        let urlLabel = NSTextField(labelWithString: "服务地址")
+        urlLabel.frame = NSRect(x: 0, y: 32, width: width, height: 18)
+        urlLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let urlField = NSTextField(frame: NSRect(x: 0, y: 4, width: width, height: 24))
+        urlField.placeholderString = "http://192.168.1.10:8899 或 https://ubuntu.tailnet.ts.net"
+        urlField.stringValue = draftURL ?? existing?.urlString ?? ""
+        [nameLabel, nameField, urlLabel, urlField].forEach { container.addSubview($0) }
+
+        alert.accessoryView = container
+        alert.addButton(withTitle: isEditing ? "保存" : "添加并连接")
+        alert.addButton(withTitle: "取消")
+        alert.window.initialFirstResponder = nameField
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let enteredName = nameField.stringValue
+        let enteredURL = urlField.stringValue
+        let result = existing.map { store.updateRemote(id: $0.id, name: enteredName, rawURL: enteredURL) }
+            ?? store.addRemote(name: enteredName, rawURL: enteredURL)
+
+        switch result {
+        case .success(let saved):
+            rebuildHostsMenu()
+            if let existing {
+                for controller in controllers where controller.host.id == existing.id {
+                    if existing.urlString == saved.urlString { controller.updateHostLabel(saved) }
+                    else { connect(controller: controller, to: saved, remember: false) }
+                }
+            } else if let target = targetWindow ?? activeController() {
+                connect(controller: target, to: saved, remember: true)
+            } else {
+                openWindow(for: saved, isPrimary: controllers.isEmpty, remember: true)
+            }
+        case .failure(let error):
+            presentHostEditor(existing: existing, targetWindow: targetWindow, draftName: enteredName, draftURL: enteredURL, errorMessage: error.localizedDescription)
+        }
+    }
+}

@@ -1,0 +1,70 @@
+/* 随 App 打包。保留网页原有的顶栏高度，分隔线画在内部，不占内容高度。 */
+:root .topbar {
+  border-bottom: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root .topbar > .window-brand {
+  padding-left: var(--mac-controls-end, 84px);
+  container: mac-brand / inline-size;
+}
+:root:not(.mobile-device) .topbar > :is(.thread-heading, .top-actions) {
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--app-border);
+}
+:root.sidebar-collapsed:not(.mobile-device) .topbar {
+  /* 两个 32px 按钮，间距 4px，右侧留 8px。 */
+  grid-template-columns: calc(var(--mac-controls-end, 84px) + 76px) minmax(0, 1fr) auto;
+}
+:root.sidebar-collapsed .window-brand {
+  box-shadow: inset 0 -1px var(--app-border);
+}
+:root .window-brand .sidebar-product { padding: 0 }
+@container mac-brand (max-width: 134px) {
+  .window-brand .sidebar-product { display: none }
+}
+
+/* 右面板浮动时分隔条可以一直拖到最左边，避开顶栏的按钮。 */
+:root [data-resize-panel="right"] { top: var(--mac-toolbar-height, 46px) }
+:root:not(.mac-fullscreen) dialog.image-viewer {
+  margin-top: var(--mac-toolbar-height, 46px);
+  height: calc(100dvh - var(--mac-toolbar-height, 46px) - 16px);
+}
+:root:not(.mac-fullscreen) #archiveDialog {
+  max-width: calc(100vw - 2 * var(--mac-controls-end, 84px));
+}
+#macHostSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: clamp(96px, 15vw, 176px);
+  margin-right: 4px;
+  padding: 0 9px;
+  border-radius: 9px;
+  font: 500 13px/18px var(--ui);
+  color: var(--app-text-secondary);
+  cursor: pointer;
+}
+#macHostSwitch span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#macHostSwitch::after {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1.5px) rotate(45deg);
+}
+#macHostSwitch:hover, #macHostSwitch:focus-visible {
+  background: var(--app-hover);
+  color: var(--app-text);
+}
+#macHostSwitch:focus-visible { outline: 2px solid var(--app-link); outline-offset: 1px }
+@media (max-width: 940px) {
+  .top-actions .bridge-status { font-size: 0; gap: 0; max-width: none }
+}

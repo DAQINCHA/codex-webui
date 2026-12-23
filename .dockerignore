@@ -4,6 +4,7 @@ node_modules
 dist
 data/
 tmp/
+shells/swift/build/
 *.log
 .env
 .env.*
