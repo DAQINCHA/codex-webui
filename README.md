@@ -91,7 +91,7 @@ Build the Swift and WebKit app on a Mac with Xcode or Command Line Tools. Run th
 open "shells/swift/build/Codex WebUI.app"
 ```
 
-Press ⇧⌘N to add a trusted remote WebUI address and sign in on its login page. Remote connections require no local Node.js or Codex CLI installation. Use the device menu to switch servers or open another window. The app remembers the last selected device.
+On first launch, choose this Mac or a remote server. For remote access, enter a trusted WebUI address and sign in on its login page. Remote connections require no local Node.js or Codex CLI installation. Press ⇧⌘N to add another server or use the device menu to switch servers or open another window. The app remembers the last selected device.
 
 Local mode reuses Codex WebUI at `127.0.0.1:8899` or starts it from the project directory if the port is free. Select the directory containing `server.js` from the device menu if you move the app. Closing the last window stops any local server the app started and can interrupt its tasks. Independently started servers keep running.
 

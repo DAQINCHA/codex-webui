@@ -77,13 +77,13 @@ final class HostStore {
         }
     }
 
-    func activeHost() -> HostProfile {
+    func activeHost() -> HostProfile? {
         let hosts = loadHosts()
         if let savedId = defaults.string(forKey: Self.activeHostIdKey),
            let matched = hosts.first(where: { $0.id == savedId }) {
             return matched
         }
-        return HostProfile.localDefault
+        return nil
     }
 
     func setActiveHostId(_ id: String) {

@@ -30,11 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMenu()
         installSignalHandlers()
         let initialHost = resolveInitialHost()
-        openWindow(for: initialHost, isPrimary: true, remember: initialHost.id != "env-remote")
+        openWindow(for: initialHost, isPrimary: true, remember: false)
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func resolveInitialHost() -> HostProfile {
+    private func resolveInitialHost() -> HostProfile? {
         let env = ProcessInfo.processInfo.environment
         if let raw = env["CODEX_WEBUI_REMOTE_URL"], let url = HostStore.normalizeURL(raw) {
             let label = (env["CODEX_WEBUI_REMOTE_NAME"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,8 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controllers.first
     }
 
-    private func openWindow(for host: HostProfile, isPrimary: Bool = false, remember: Bool = true) {
-        let controller = ShellWindowController(host: host, isPrimaryWindow: isPrimary)
+    private func openWindow(for host: HostProfile?, isPrimary: Bool = false, remember: Bool = true) {
+        let controller = ShellWindowController(host: host ?? .localDefault, isPrimaryWindow: isPrimary)
+        controller.onLocal = { [weak self] target in self?.connect(controller: target, to: .localDefault, remember: true) }
+        controller.onRemote = { [weak self] target in self?.presentHostEditor(existing: nil, targetWindow: target) }
         controller.onRetry = { [weak self] target in self?.connect(controller: target, to: target.host, remember: false) }
         controller.onRequestHostMenu = { [weak self] target in self?.makeHostMenu(for: target, includeShortcuts: false) ?? NSMenu() }
         controller.onBecomeKey = { [weak self] target in self?.lastActiveController = target; self?.rebuildHostsMenu() }
@@ -64,16 +66,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controllers.append(controller)
         lastActiveController = controller
+        if host == nil { controller.showWelcome() }
         controller.window.makeKeyAndOrderFront(nil)
         controller.alignTrafficLights()
-        connect(controller: controller, to: host, remember: remember)
+        if let host { connect(controller: controller, to: host, remember: remember) }
     }
 
     private func connect(controller: ShellWindowController, to host: HostProfile, remember: Bool) {
         controller.setHost(host)
-        if remember && host.id != "env-remote" { store.setActiveHostId(host.id) }
-        rebuildHostsMenu()
+        if remember && !host.isLocal && host.id != "env-remote" { store.setActiveHostId(host.id) }
         controller.showStarting()
+        rebuildHostsMenu()
 
         if host.isLocal {
             let expectedId = host.id
@@ -81,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self, let controller, controller.host.id == expectedId else { return }
                 switch result {
                 case .ready:
+                    if remember || self.store.activeHost() == nil { self.store.setActiveHostId(host.id) }
                     if let url = self.localServer?.baseURL { controller.load(url) }
                     else { controller.showFailure("本机服务地址无效，请重试。") }
                 case .failed(let message):
@@ -215,7 +219,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func populateHostMenu(_ menu: NSMenu, for target: ShellWindowController?, includeShortcuts: Bool) {
         menu.removeAllItems()
         let hosts = store.loadHosts()
-        let currentHost = (target ?? activeController())?.host
+        let current = target ?? activeController()
+        let currentHost = current?.isChoosingHost == true ? nil : current?.host
 
         for (index, host) in hosts.enumerated() {
             let key = includeShortcuts && index < 9 ? "\(index + 1)" : ""

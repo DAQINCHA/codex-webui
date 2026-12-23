@@ -6,13 +6,18 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
     let window: NSWindow
     private let webView: WKWebView
     private(set) var host: HostProfile
+    private(set) var isChoosingHost = false
 
+    var onLocal: ((ShellWindowController) -> Void)?
+    var onRemote: ((ShellWindowController) -> Void)?
     var onRetry: ((ShellWindowController) -> Void)?
     var onRequestHostMenu: ((ShellWindowController) -> NSMenu)?
     var onBecomeKey: ((ShellWindowController) -> Void)?
     var onClose: ((ShellWindowController) -> Void)?
 
     private let overlay = NSView()
+    private let welcome = NSStackView()
+    private let remoteButton = NSButton(title: "连接远程设备…", target: nil, action: nil)
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
     private let spinner = NSProgressIndicator()
     private let retryButton = NSButton(title: "重试", target: nil, action: nil)
@@ -241,11 +246,40 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         buttonRow.alignment = .centerY
         buttonRow.spacing = 10
         buttonRow.addArrangedSubview(retryButton)
+        remoteButton.target = self
+        remoteButton.action = #selector(chooseRemote)
+        remoteButton.bezelStyle = .rounded
+        buttonRow.addArrangedSubview(remoteButton)
         buttonRow.addArrangedSubview(switchHostButton)
         buttonRow.isHidden = true
         buttonRow.translatesAutoresizingMaskIntoConstraints = false
 
-        let stack = NSStackView(views: [spinner, statusLabel, buttonRow])
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.widthAnchor.constraint(equalToConstant: 88).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 88).isActive = true
+        let title = NSTextField(labelWithString: "Codex WebUI")
+        title.font = .systemFont(ofSize: 23, weight: .semibold)
+        let hint = NSTextField(labelWithString: "选择运行 Codex 的设备。连接远程设备无需在本机安装 Node.js。")
+        hint.textColor = .secondaryLabelColor
+        let local = NSButton(title: "使用本机", target: self, action: #selector(chooseLocal))
+        let remote = NSButton(title: "连接远程设备…", target: self, action: #selector(chooseRemote))
+        for button in [local, remote] {
+            button.bezelStyle = .rounded
+            button.controlSize = .large
+            button.widthAnchor.constraint(equalToConstant: 156).isActive = true
+        }
+        let choices = NSStackView(views: [local, remote])
+        choices.orientation = .horizontal
+        choices.spacing = 12
+        welcome.orientation = .vertical
+        welcome.alignment = .centerX
+        welcome.spacing = 10
+        for view in [icon, title, hint, choices] as [NSView] { welcome.addArrangedSubview(view) }
+        welcome.setCustomSpacing(22, after: hint)
+        welcome.isHidden = true
+
+        let stack = NSStackView(views: [welcome, spinner, statusLabel, buttonRow])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 14
@@ -276,7 +310,23 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         window.contentView = container
     }
 
+    func showWelcome() {
+        isChoosingHost = true
+        window.title = "Codex WebUI"
+        welcome.isHidden = false
+        spinner.isHidden = true
+        statusLabel.isHidden = true
+        buttonRow.isHidden = true
+        overlay.isHidden = false
+    }
+
+    @objc private func chooseLocal() { onLocal?(self) }
+    @objc private func chooseRemote() { onRemote?(self) }
+
     func showStarting() {
+        isChoosingHost = false
+        welcome.isHidden = true
+        statusLabel.isHidden = false
         statusLabel.stringValue = host.isLocal ? "正在启动本机 Codex WebUI 服务…" : "正在连接 \(host.name)（\(host.urlString)）…"
         statusLabel.textColor = .secondaryLabelColor
         buttonRow.isHidden = true
@@ -292,6 +342,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
         spinner.isHidden = true
         statusLabel.stringValue = message
         statusLabel.textColor = .labelColor
+        remoteButton.isHidden = !host.isLocal
         buttonRow.isHidden = false
         overlay.isHidden = false
     }
@@ -309,6 +360,7 @@ final class ShellWindowController: NSObject, NSWindowDelegate, WKNavigationDeleg
     }
 
     func reload() {
+        guard !isChoosingHost else { return }
         if webView.url == nil || !overlay.isHidden { onRetry?(self) } else { webView.reload() }
     }
 
