@@ -4,7 +4,7 @@ import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
 import { renderSideFiles, syncSummaryPanel } from "./panels.js";
-import { shortPath, showEmpty, startNewTask } from "./threads.js";
+import { renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
 
 let folderBrowse = {path: '~', parent: null, selected: null};
 const workspaceContextRequestGate = createLatestRequestGate();
@@ -176,6 +176,8 @@ async function loadFolders(path = folderBrowse.path) {
 
 function openFolderPicker() {
   readFavorites();
+  $('#removedWorkspaces').open = false;
+  renderRemovedWorkspaces();
   $('#folderHome').title = state.config.home;
   $('#folderPathInput').oninput = event => {
     const current = $('#folderList').getAttribute('aria-busy') !== 'true' && event.target.value === folderBrowse.path;
@@ -247,10 +249,7 @@ function setProjectless() {
   $('#projectName').textContent = '任务';
   localStorage.setItem('codex-webui-project', '~');
   syncProjectControl();
-  if (!state.active) {
-    $('#threadPath').textContent = '';
-    showEmpty()
-  }
+  if (!state.active) showEmpty();
   if (!$('#summaryPanel').hidden) syncSummaryPanel();
   if (state.connected) loadPermissionProfiles();
   renderSideFiles()
@@ -258,6 +257,7 @@ function setProjectless() {
 
 function useSelectedFolder() {
   if (!folderBrowse.selected) return;
+  restoreSelectedWorkspace(folderBrowse.selected);
   setWorkspace(folderBrowse.selected);
   $('#folderDialog').close();
   startNewTask()

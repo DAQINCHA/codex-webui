@@ -16,6 +16,8 @@ import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "./
 
 const ACTIVE_THREAD_STORAGE_KEY = 'codex-webui-active-thread';
 const SIDEBAR_PROJECT_EXPANSION_KEY = 'codex-webui-sidebar-project-expansion';
+const REMOVED_WORKSPACES_KEY = 'codex-webui-removed-workspaces';
+let removedWorkspaces = readRemovedWorkspaces();
 const sidebarActiveTurns = new Map();
 // 切换会话时保留已自动展开的分组，只有手动折叠或展开才写入本地设置。
 const expandedByDefault = new Set(['__pinned__']);
@@ -61,7 +63,6 @@ function startNewTask() {
   resetReviewState();
   closeComposerAutocomplete();
   $('#threadTitle').textContent = '新任务';
-  $('#threadPath').textContent = state.projectless ? '' : $('#projectPath').textContent;
   $('#prompt').value = '';
   refreshComposerPlaceholder();
   syncProjectControl();
@@ -115,17 +116,76 @@ function sidebarProjectName(key) {
   return key.split('/').filter(Boolean).at(-1) || key
 }
 
+function workspaceKey(path) {
+  const cwd = path.replace(/^~/, state.config.home).replace(/\/+$/, '') || '/';
+  const current = state.threads.find(thread => thread.cwd === cwd && thread.sidebarProject);
+  return current ? sidebarProjectKey(current) : cwd;
+}
+
 function currentSidebarProjectKey() {
   if (state.active) return sidebarProjectKey(state.active);
   if (state.projectless) return '__tasks__';
-  const cwd = String(state.workspaceContext?.cwd || $('#projectPath').textContent || '').replace(/^~/, state.config.home).replace(/\/+$/, '') || '/';
-  const current = state.threads.find(thread => thread.cwd === cwd && thread.sidebarProject);
-  return current ? sidebarProjectKey(current) : cwd;
+  return workspaceKey(state.workspaceContext?.cwd || $('#projectPath').textContent || '');
 }
 
 function saveSidebarProjectExpansion() {
   localStorage.setItem(SIDEBAR_PROJECT_EXPANSION_KEY, JSON.stringify(sidebarProjectExpansion))
 }
+
+// 工作区由会话列表生成。只记录侧栏的显示偏好，不改变会话或磁盘目录。
+function readRemovedWorkspaces() {
+  try {
+    const entries = JSON.parse(localStorage.getItem(REMOVED_WORKSPACES_KEY) || '[]');
+    return new Map(entries.filter(([key, label]) =>
+      typeof key === 'string' && (key.startsWith('/') || key.startsWith('project:')) && typeof label === 'string'));
+  } catch {
+    return new Map();
+  }
+}
+
+function saveWorkspaceVisibility(key, label) {
+  const next = new Map(removedWorkspaces);
+  if (label) next.set(key, label);
+  else if (!next.delete(key)) return;
+  try {
+    localStorage.setItem(REMOVED_WORKSPACES_KEY, JSON.stringify([...next]));
+  } catch {
+    alert('无法保存工作区列表，请检查浏览器是否允许此网站存储数据。');
+    return;
+  }
+  removedWorkspaces = next;
+  return true;
+}
+
+function restoreSelectedWorkspace(path) {
+  if (removedWorkspaces.size) saveWorkspaceVisibility(workspaceKey(path), null);
+}
+
+function renderRemovedWorkspaces() {
+  const section = $('#removedWorkspaces'), list = $('#removedWorkspaceList');
+  section.hidden = !removedWorkspaces.size;
+  list.replaceChildren();
+  for (const [key, label] of removedWorkspaces) {
+    const restore = document.createElement('button');
+    restore.type = 'button';
+    restore.title = label;
+    restore.setAttribute('aria-label', '恢复工作区 ' + label);
+    restore.innerHTML = `<span>${escapeHtml(label)}</span><span>恢复</span>`;
+    restore.onclick = () => {
+      if (!saveWorkspaceVisibility(key, null)) return;
+      renderThreads();
+      renderRemovedWorkspaces();
+    };
+    list.append(restore);
+  }
+}
+
+window.addEventListener('storage', event => {
+  if (event.key !== REMOVED_WORKSPACES_KEY && event.key !== null) return;
+  removedWorkspaces = readRemovedWorkspaces();
+  renderThreads();
+  if ($('#folderDialog').open) renderRemovedWorkspaces();
+});
 
 function removeFromSidebar(id) {
   state.threads = state.threads.filter(item => item.id !== id);
@@ -206,7 +266,8 @@ function renderThreads() {
   const list = $('#threadList'), q = $('#threadSearch').value.trim().toLowerCase(), groups = new Map;
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
   const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
-  const groupKey = focused?.closest('.sidebar-project-row')?.parentElement?.dataset.project;
+  const groupKey = focused?.closest('.sidebar-project-group')?.dataset.project;
+  const wasRemove = focused?.classList.contains('workspace-remove');
   const sections = document.createDocumentFragment();
   const pins = new Set(state.library.pins);
   // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
@@ -215,6 +276,7 @@ function renderThreads() {
   for (const thread of ordered) {
     if (q && !titleOf(thread).toLowerCase().includes(q) && !thread.cwd?.toLowerCase().includes(q) && !thread.sidebarProject?.name?.toLowerCase().includes(q)) continue;
     const key = pins.has(thread.id) ? '__pinned__' : sidebarProjectKey(thread);
+    if (removedWorkspaces.has(key)) continue;
     const group = groups.get(key) || {key, name: key === '__pinned__' ? '置顶' : thread.sidebarProject?.name, threads: []};
     group.threads.push(thread);
     groups.set(key, group)
@@ -235,6 +297,21 @@ function renderThreads() {
     heading.title = group.name || (group.key === '__tasks__' ? '任务' : shortPath(group.key));
     heading.innerHTML = `${codexIcon(group.key === '__tasks__' ? 'messageSquare' : 'folderOpen')}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
     section.append(heading);
+    if (group.key !== '__pinned__' && group.key !== '__tasks__') {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'icon-button small workspace-remove';
+      remove.title = '从侧栏移除工作区';
+      remove.setAttribute('aria-label', remove.title + ' ' + heading.title);
+      remove.innerHTML = codexIcon('x');
+      remove.onclick = event => {
+        event.stopPropagation();
+        if (!saveWorkspaceVisibility(group.key, heading.title)) return;
+        renderThreads();
+        toast('已从侧栏移除，可在“项目”中恢复。');
+      };
+      section.append(remove);
+    }
     const threads = document.createElement('div');
     threads.className = 'sidebar-project-threads'+(expanded ? ' expanded' : '');
     threads.setAttribute('aria-hidden', String(!expanded));
@@ -301,10 +378,13 @@ function renderThreads() {
     sections.append(section)
   }
   list.replaceChildren(sections);
-  if (!list.children.length) list.innerHTML = '<div class="list-state">没有匹配的任务</div>';
+  if (!list.children.length) {
+    const message = !q && removedWorkspaces.size ? '可在“项目”中恢复已移除的工作区' : '没有匹配的任务';
+    list.innerHTML = `<div class="list-state">${message}</div>`;
+  }
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
   const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasOptions ? ' .session-options' : ''}`) :
-  groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > .sidebar-project-row`) : null;
+  groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > ${wasRemove ? '.workspace-remove' : '.sidebar-project-row'}`) : null;
   restore?.focus({preventScroll: true});
 }
 
@@ -317,10 +397,8 @@ function renderHeader() {
     state.workspaceContext = null;
     $('#projectName').textContent = '任务';
     $('#projectPath').textContent = '~';
-    $('#threadPath').textContent = '';
     renderSideFiles()
   } else {
-    $('#threadPath').textContent = shortPath(t.cwd);
     setWorkspace(t.cwd || state.config.home)
   }
   syncProjectControl();
@@ -344,7 +422,9 @@ export {
   currentSidebarProjectKey,
   rememberActiveThread,
   renderHeader,
+  renderRemovedWorkspaces,
   renderThreads,
+  restoreSelectedWorkspace,
   shortPath,
   showEmpty,
   startNewTask,

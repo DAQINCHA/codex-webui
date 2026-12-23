@@ -27,6 +27,7 @@ import {
   rememberActiveThread,
   renderHeader,
   renderThreads,
+  restoreSelectedWorkspace,
   shortPath,
   titleOf
 } from "./threads.js";
@@ -424,6 +425,7 @@ async function startConversation(cwd) {
   });
   if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
   state.active = addStartedThread({...result.thread, projectless, canAcceptDirectInput: true});
+  if (!projectless) restoreSelectedWorkspace(cwd);
   rememberActiveThread(state.active.id);
   renderContextUsage();
   renderHeader();

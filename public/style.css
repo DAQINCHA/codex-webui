@@ -664,8 +664,13 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .projects-button{margin-bottom:8px;color:var(--app-text)}
 .projects-button .icon-slot,.projects-button .icon-slot svg{width:16px;height:16px;min-width:16px}
 .thread-list{min-height:0;overflow:visible;padding:0;scrollbar-color:var(--app-border-default) transparent}
-.sidebar-project-group{display:flex;flex-direction:column;gap:1px}
+.sidebar-project-group{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:1px}
 .sidebar-project-group+.sidebar-project-group{margin-top:1px}
+.workspace-remove{align-self:center}
+.workspace-remove .icon-slot svg{width:14px;height:14px}
+@media (hover:hover) and (pointer:fine) {
+  .sidebar-project-row:not(:hover,:focus-visible)+.workspace-remove:not(:hover,:focus-visible){opacity:0}
+}
 .sidebar-project-row{width:100%;height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:10px;color:var(--app-text);font-size:14px;text-align:left}
 .sidebar-project-row:hover{background:var(--app-hover)}
 .sidebar-project-row>.icon-slot:first-child,.sidebar-project-row>.icon-slot:first-child svg{width:16px;height:16px;min-width:16px;color:var(--app-text-secondary)}
@@ -674,7 +679,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .sidebar-project-chevron svg{width:11px!important;height:11px!important}
 .sidebar-project-row:hover .sidebar-project-chevron,.sidebar-project-row:focus-visible .sidebar-project-chevron,.sidebar-project-row[aria-expanded=false] .sidebar-project-chevron{opacity:.65}
 .sidebar-project-row[aria-expanded=true] .sidebar-project-chevron{transform:rotate(90deg)}
-.sidebar-project-threads{max-height:0;overflow:hidden;opacity:0;transition:max-height .3s cubic-bezier(0,0,.2,1),opacity .15s cubic-bezier(0,0,.2,1)}
+.sidebar-project-threads{grid-column:1/-1;max-height:0;overflow:hidden;opacity:0;transition:max-height .3s cubic-bezier(0,0,.2,1),opacity .15s cubic-bezier(0,0,.2,1)}
 .sidebar-project-threads.expanded{max-height:calc(var(--sidebar-thread-count,1)*30px);opacity:1}
 .thread-item{height:30px;padding:0 8px 0 32px;border-radius:10px;color:var(--app-text-secondary)}
 .thread-item:hover{background:var(--app-hover);color:var(--app-text)}
@@ -861,6 +866,16 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   }
 }
 #folderFavorites .icon-slot svg { width:14px; height:14px }
+#removedWorkspaces { flex:none; margin:0 12px 8px; color:var(--app-text-secondary) }
+#removedWorkspaces summary { padding:6px 8px; border-radius:8px; cursor:pointer }
+#removedWorkspaceList { max-height:120px; overflow:auto }
+#removedWorkspaceList button {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;
+  min-height:34px; padding:5px 8px; border-radius:8px; color:var(--app-text); text-align:left;
+}
+#removedWorkspaces :is(summary,button):hover { background:var(--app-hover) }
+#removedWorkspaceList span:first-child { overflow-wrap:anywhere }
+#removedWorkspaceList span:last-child { flex:none; color:var(--app-link) }
 #folderFavorite[aria-pressed=true] { color:var(--app-text) }
 #folderFavorite[aria-pressed=true] svg { fill:currentColor }
 #folderFavorite:disabled, #folderUp:disabled { opacity:.35; cursor:default }
@@ -948,7 +963,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .mobile-device .thread-heading { padding-inline:4px; justify-content:center; font-size:15px }
   .topbar .icon-button { min-width:40px; height:44px }
   #mobileNew { display:grid }
-  .mobile-device .sidebar-product, #threadPath, #effortLabel { display:none }
+  .mobile-device .sidebar-product, #effortLabel { display:none }
   .mobile-device .sidebar, .mobile-device .sidebar-backdrop, body.side-panel-open .side-panel,
   body.summary-panel-open .summary-panel { top:var(--phone-header) }
   .mobile-device .sidebar { padding-bottom:var(--bottom-safe) }
@@ -956,6 +971,9 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .mobile-device .sidebar-search-panel { width:calc(min(324px,90vw) - 16px) }
   .mobile-device .sidebar-project-threads.expanded { max-height:calc(var(--sidebar-thread-count,1)*42px) }
   .mobile-device .thread-item, .mobile-device .sidebar-project-row { height:42px; font-size:14px }
+  .mobile-device .workspace-remove { width:44px; height:42px }
+  #removedWorkspaces summary, #removedWorkspaceList button { min-height:44px }
+  #removedWorkspaces summary { line-height:32px }
   .mobile-device .session-options { opacity:1; flex-basis:44px; height:42px }
   .session-actions button:not([hidden]) { min-height:44px }
   .mobile-device .conversation { padding:16px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left)) }

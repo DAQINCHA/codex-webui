@@ -54,7 +54,7 @@ __STARTUP__
         <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="关闭搜索" aria-label="关闭搜索"><span class="icon-slot" data-icon="x"></span></button>
       </div>
     </div>
-    <div class="thread-heading"><span id="threadTitle">新任务</span><span id="threadPath"></span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span></div>
+    <div class="thread-heading"><span id="threadTitle">新任务</span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span></div>
     <div class="top-actions">
       <button class="icon-button" id="mobileNew" type="button" aria-label="新会话"><span class="icon-slot" data-icon="plus"></span></button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
@@ -316,6 +316,10 @@ __STARTUP__
       <button type="button" id="projectlessOption" title="不在项目中工作"><span class="icon-slot" data-icon="messageSquare"></span>无项目</button>
     </div>
     <nav id="folderFavorites" aria-label="收藏的文件夹" hidden></nav>
+    <details id="removedWorkspaces" hidden>
+      <summary>已移除的工作区</summary>
+      <div id="removedWorkspaceList"></div>
+    </details>
     <div class="folder-list" id="folderList"><div class="list-state">正在加载文件夹…</div></div>
     <div class="folder-actions">
       <button type="button" class="icon-button" id="folderFavorite" aria-label="收藏文件夹" aria-pressed="false" disabled><span class="icon-slot" data-icon="star"></span></button>
