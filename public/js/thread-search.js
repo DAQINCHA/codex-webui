@@ -91,12 +91,15 @@ function resultRow(hit, query, openArchives) {
 export function initThreadSearch(openArchives) {
   const input = $('#threadSearch'), results = $('#threadSearchResults'), list = $('#searchMatches');
   const status = $('#searchStatus'), more = $('#searchMore');
-  let timer, controller;
+  let timer, controller, lastQuery = '';
 
   function search() {
+    const query = input.value.trim().replace(/\s+/g, ' ');
+    // 有的输入法在确认选词后还会触发一次 input，同一个词只搜一次。
+    if (query === lastQuery) return;
+    lastQuery = query;
     clearTimeout(timer);
     controller?.abort();
-    const query = input.value.trim().replace(/\s+/g, ' ');
     results.hidden = !query;
     results.scrollTop = 0;
     list.replaceChildren();
@@ -140,10 +143,10 @@ export function initThreadSearch(openArchives) {
     more.onclick = load;
     timer = setTimeout(load, 250);
   }
-  input.oninput = event => { if (!event.isComposing) search() };
-  input.oncompositionend = search;
+  input.addEventListener('input', event => { if (!event.isComposing) search() });
+  input.addEventListener('compositionend', search);
   input.onkeydown = event => {
-    if (event.isComposing || !['ArrowDown', 'Enter'].includes(event.key) || !list.firstElementChild) return;
+    if (event.isComposing || event.keyCode === 229 || !['ArrowDown', 'Enter'].includes(event.key) || !list.firstElementChild) return;
     event.preventDefault();
     if (event.key === 'Enter') list.firstElementChild.click();
     else list.firstElementChild.focus();
