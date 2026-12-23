@@ -24,7 +24,9 @@ export function syncCompactHint() {
   const reason = compactBlockReason();
   if (option) {
     option.setAttribute('aria-disabled', String(Boolean(reason)));
-    option.querySelector('.autocomplete-description').textContent = reason || '压缩当前会话的上下文';
+    const description = option.querySelector('.autocomplete-description');
+    description.dataset.defaultText ??= description.textContent;
+    description.textContent = reason || description.dataset.defaultText;
   }
   if (button) {
     button.disabled = Boolean(reason);

@@ -320,7 +320,7 @@ body{background:var(--app-main);color:var(--app-text)}
 .side-panel-launcher,.review-panel-content,.side-panel-browser,.side-panel-files{min-height:0;flex:1;background:var(--app-panel)}
 .side-panel-launcher{display:flex;overflow:auto;padding:8px;align-items:center;justify-content:center}
 .side-panel-launcher[hidden],.review-panel-content[hidden],.side-panel-browser[hidden],.side-panel-files[hidden]{display:none}
-.side-panel-launcher-list{width:min(100%,576px);display:flex;flex-direction:column;gap:4px}
+.side-panel-launcher-list{width:min(100%,576px);display:flex;flex-direction:column;gap:4px;margin-block:auto}
 .side-panel-launcher-action{width:100%;min-height:40px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;background:var(--app-fog);color:var(--app-text);text-align:left;font-size:13px}
 .side-panel-launcher-action:hover{background:var(--app-hover)}
 .side-panel-launcher-action .icon-slot{color:var(--app-text-secondary)}
@@ -421,6 +421,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 @media(max-width:1200px){
   body.side-panel-open,body.summary-panel-open{--right-panel-w:0px}
   body.side-panel-open .side-panel,body.summary-panel-open .summary-panel{display:flex;position:fixed;z-index:50;right:0;top:46px;bottom:0;width:min(560px,100vw);visibility:visible}
+  body.side-panel-open #toast{z-index:51}
   body.summary-panel-open .summary-panel{display:flex}
   .topbar{grid-template-columns:var(--sidebar-w) minmax(0,1fr) auto}
 }
@@ -455,6 +456,14 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .autocomplete-item>.icon-slot>svg{width:16px;height:16px}
 .autocomplete-copy{min-width:0;display:flex;flex:1;flex-direction:column;gap:1px}
 .autocomplete-title{font-size:13px;line-height:18px;font-weight:500}
+.composer-autocomplete[data-type=slash] .autocomplete-copy {
+  display:grid; grid-template-columns:minmax(0,1fr) fit-content(50%); column-gap:12px; align-items:baseline
+}
+.composer-autocomplete[data-type=slash] .autocomplete-title, .autocomplete-command {
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap
+}
+.autocomplete-command { color:var(--app-text-secondary); font:12px/18px var(--mono); text-align:right }
+.composer-autocomplete[data-type=slash] .autocomplete-description { grid-column:1/-1 }
 .autocomplete-description{overflow:hidden;color:var(--app-text-tertiary);font-size:12px;line-height:17px;text-overflow:ellipsis;white-space:nowrap}
 .autocomplete-item[aria-disabled=true]{cursor:default}
 .autocomplete-item[aria-disabled=true] .autocomplete-description{white-space:normal}

@@ -38,9 +38,12 @@ import { openFolderPicker, refreshComposerPlaceholder } from "./workspace.js";
 const autocompleteState = {match: null, items: [], selected: 0, requestId: 0, message: ''};
 const slashCommandCatalog = [
   {id: 'skills', title: '技能', description: '从当前工作区选择技能', icon: 'wrench'},
-  {id: 'plan', title: '计划模式', description: '开启计划模式', icon: 'list'},
-  {id: 'side', title: '旁聊 /side', description: '带入当前上下文，单独追问', icon: 'sideChat'},
-  {id: 'compact', title: '压缩上下文', description: '压缩当前会话的上下文', icon: 'compress'},
+  {
+    id: 'plan', title: '计划模式', icon: 'list',
+    get description() { return state.planMode ? '退出计划模式，恢复原有权限' : '先制定计划，暂不修改文件' }
+  },
+  {id: 'side', title: '旁聊', description: '单独追问，不打断主任务', icon: 'sideChat'},
+  {id: 'compact', title: '压缩上下文', description: '保留关键信息，腾出上下文空间', icon: 'compress'},
 ];
 // 保留手动输入的命令，避免旧快捷指令被当作普通消息发送。
 const directCommands = new Set(['model', 'project', 'reasoning']);
@@ -74,7 +77,12 @@ function renderComposerAutocomplete() {
     button.dataset.autocompleteId = item.id;
     button.role = 'option';
     button.setAttribute('aria-selected', String(index === autocompleteState.selected));
-    button.innerHTML = `${codexIcon(item.icon || 'file')}<span class="autocomplete-copy"><strong class="autocomplete-title">${escapeHtml(item.title)}</strong><small class="autocomplete-description">${escapeHtml(item.description)}</small></span>`;
+    const command = menu.dataset.type === 'slash'
+      ? `<span class="autocomplete-command">/${escapeHtml(item.id)}</span>` : '';
+    button.innerHTML = `${codexIcon(item.icon || 'file')}<span class="autocomplete-copy">
+      <strong class="autocomplete-title">${escapeHtml(item.title)}</strong>${command}
+      <small class="autocomplete-description">${escapeHtml(item.description)}</small>
+    </span>`;
     button.onpointerdown = event => event.preventDefault();
     button.onclick = () => selectComposerAutocomplete(index);
     menu.append(button)

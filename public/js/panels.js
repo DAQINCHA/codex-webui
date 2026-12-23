@@ -5,7 +5,7 @@ import { beginPending, endPending } from "../ui-motion.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { renderChanges } from "./review.js";
 import { toggleAccountMenu } from "./settings.js";
-import { disposeSideChat } from "./side-chat.js";
+import { disposeSideChat, openSideChat } from "./side-chat.js";
 import { renderThreads, shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
 import { openFolderPicker } from "./workspace.js";
@@ -254,6 +254,7 @@ function renderSideFiles(force = false) {
 }
 
 function openUtilityPanel(kind) {
+  if (kind === 'side-chat') return openSideChat();
   if (kind === 'browser') {
     openBrowserPanel();
     return

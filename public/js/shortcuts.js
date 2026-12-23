@@ -7,8 +7,8 @@ import { createLatestRequestGate } from "../ui-core.js";
 
 export function customCommands() {
   return state.library.templates.filter(row => row.command && row.command !== 'side').map(row => ({
-    id:row.command, title:'/' + row.command + ' · ' + row.title,
-    description:row.text.slice(0, 80), template:row, icon:'file'
+    id:row.command, title:row.title,
+    description:row.text.trim().split(/[。\r\n]/, 1)[0].slice(0, 80), template:row, icon:'file'
   }));
 }
 
