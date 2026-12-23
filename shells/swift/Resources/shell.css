@@ -19,10 +19,6 @@
 }
 .composer #modelLabel { max-width: none }
 .composer #composerProjectButton { min-width: 56px; flex-shrink: 10 }
-:root .password-gate {
-  place-items: center;
-  padding: 0;
-}
 
 /* 保留网页原有的顶栏高度，分隔线画在内部，不占内容高度。 */
 :root .topbar {
