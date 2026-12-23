@@ -209,8 +209,9 @@ async function syncWorkspaceContext(path) {
 function syncProjectControl() {
   const button = $('#composerProjectButton'), label = $('#composerProjectLabel');
   if (!state.active) restoreComposerDraft(rememberedThreadId);
-  button.hidden = Boolean(state.active);
-  label.textContent = state.projectless ? '任务' : ($('#projectName').textContent || '项目')
+  label.textContent = state.projectless ? '任务' : ($('#projectName').textContent || '项目');
+  button.setAttribute('aria-label', '选择项目文件夹，当前为' + label.textContent);
+  button.title = state.projectless ? '选择项目文件夹' : $('#projectPath').textContent;
 }
 
 function refreshComposerPlaceholder() {

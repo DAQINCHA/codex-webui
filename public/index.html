@@ -81,11 +81,9 @@ __STARTUP__
     </section>
     <div class="sidebar-top">
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
-      <button class="sidebar-row" type="button" id="showArchives" aria-haspopup="dialog" aria-controls="archiveDialog"><span class="icon-slot" data-icon="archive"></span><span>已归档</span></button>
     </div>
     <div class="sidebar-scroll">
       <span id="projectName" hidden>codex-webui</span><span id="projectPath" hidden>~/projects/codex-webui</span>
-      <button class="sidebar-row projects-button" id="projectButton" type="button" aria-haspopup="dialog" aria-controls="folderDialog"><span class="icon-slot" data-icon="layoutGrid"></span><span>工作区</span></button>
       <div class="thread-list" id="threadList"><div class="list-state startup-pending">正在连接 Codex…</div></div>
     </div>
     <div class="sidebar-footer">
@@ -100,6 +98,8 @@ __STARTUP__
           <span class="account-avatar account-initials" id="accountAvatar"></span>
         </button>
         <button type="button" class="sidebar-tool" id="cycleTheme" aria-label="切换主题" title="切换主题"></button>
+        <button type="button" class="sidebar-tool" id="projectButton" data-icon="layoutGrid" title="工作区" aria-label="工作区" aria-haspopup="dialog" aria-controls="folderDialog"></button>
+        <button type="button" class="sidebar-tool" id="showArchives" data-icon="archive" title="已归档" aria-label="已归档" aria-haspopup="dialog" aria-controls="archiveDialog"></button>
         <button type="button" class="sidebar-tool" id="manageTasks" data-icon="list" title="任务模板" aria-label="任务模板" aria-haspopup="dialog" aria-controls="taskDialog"></button>
         <button type="button" class="sidebar-tool" id="taskNotifications" title="任务通知" aria-label="任务通知" aria-haspopup="dialog" aria-controls="notificationDialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.6 2.6 0 0 0 4 0"/><path class="bell-off" d="m3 3 18 18"/></svg>
