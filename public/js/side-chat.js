@@ -160,10 +160,6 @@ export function disposeSideChat() {
 }
 
 export function initSideChat() {
-  $('#toggleSideChat').onclick = () => {
-    if ($('#sideChatPanel').hidden) openSideChat();
-    else setSidePanelOpen(false);
-  };
   $('#sideChatTab').onclick = () => openSideChat();
   const field = $('#sidePrompt');
   field.oninput = syncInput;

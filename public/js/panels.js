@@ -151,8 +151,6 @@ function setSidePanelView(view, title) {
   $('#sideChatPanel').hidden = !sideChat;
   if (sideChat) $('#sideChatTab').hidden = false;
   document.body.classList.toggle('side-chat-open', sideChat);
-  $('#toggleSideChat').setAttribute('aria-expanded', String(sideChat));
-  $('#toggleSideChat').setAttribute('aria-pressed', String(sideChat));
   $('#sidePanelLauncher').hidden = !launcher;
   $('#reviewPanelContent').hidden = !review;
   $('#browserPanel').hidden = !browser;
@@ -287,8 +285,6 @@ function setSidePanelOpen(open, reset = true) {
     disposeSideChat();
     $('#sideChatTab').hidden = true;
     $('#sideChatPanel').hidden = true;
-    $('#toggleSideChat').setAttribute('aria-expanded', 'false');
-    $('#toggleSideChat').setAttribute('aria-pressed', 'false');
     panel.hidden = true;
     document.body.classList.remove('side-panel-open', 'review-split-open', 'side-chat-open');
     trigger.setAttribute('aria-pressed', 'false');

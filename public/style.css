@@ -1027,7 +1027,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 :is(.tool-dialog,.session-actions,#taskState,#queuePanel,.user-turn,.folder-dialog,.question-card) :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
 
 @media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {
-  .mobile-device .top-actions :is(#toggleBottomPanel,#toggleSummaryPanel,#toggleSidePanel) { display:none }
+  .mobile-device .top-actions :is(#toggleBottomPanel,#toggleSummaryPanel) { display:none }
   .mobile-device .sidebar-footer-row :is(.sidebar-tool,.account-button) { flex-basis:44px; height:44px }
   .mobile-device .sidebar-tool svg { width:20px; height:20px }
   .mobile-device .sidebar-row { min-height:42px }
@@ -1053,7 +1053,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
     background:var(--app-main); border:0
   }
   .side-chat-open .side-panel-toolbar { flex-basis:52px; height:52px }
-  .side-chat-open .side-panel-tools button, #toggleSideChat, #sideSend { min-width:44px; min-height:44px }
+  .side-chat-open .side-panel-tools button, #toggleSidePanel, #sideSend { min-width:44px; min-height:44px }
   .side-chat-open .side-panel-tab { height:44px; min-width:44px }
   .side-chat-open .side-panel-tabs { overflow-x:auto; scrollbar-width:none }
   .side-chat-open .side-panel-tab { flex-shrink:0 }
