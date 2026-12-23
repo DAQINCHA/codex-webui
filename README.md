@@ -220,18 +220,6 @@ Main files:
 
 Refresh the page for frontend changes. Use `node --watch server.js` to watch backend changes.
 
-## Docker
-
-The repository includes a Compose setup for a local container deployment. Set `CODEX_BIN` to an executable Codex CLI path before starting it; the path is mounted read-only into the container. The app starts in projectless mode by default and stores Codex state through the configured volume.
-
-```bash
-export CODEX_BIN="$HOME/.codex/packages/standalone/releases/VERSION/bin/codex"
-export CODEX_WEBUI_REVIEW_ROOT="$HOME/projects/my-project"
-docker compose up -d --build
-```
-
-The Compose example does not mount the host Docker socket. The image runs as the configured `PUID`/`PGID` user and receives runtime configuration through environment variables.
-
 ## Checks and tests
 
 ```bash
