@@ -1,4 +1,5 @@
 import { historyActions } from "./versions.js";
+import { createUserMessage } from "./user-message.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
 import { agentMessageText, renderAssistantMarkdown, renderItemImages } from "../rendering.js";
@@ -280,7 +281,7 @@ function upsertItem(item, turnId, root = $('#conversation'), live = true, steeri
       el = document.createElement('article');
       el.className = 'turn user-turn';
       if (String(item.id).startsWith('local-')) el.dataset.optimisticUser = 'true';
-      el.innerHTML = '<div class="user-message"></div>';
+      el.append(createUserMessage());
       placeUserMessage(el, turnId, root, steering)
     }
     else if (item.type === 'agentMessage') {

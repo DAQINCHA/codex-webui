@@ -5,7 +5,7 @@ import { syncAttachmentUploadControls } from "./composer.js";
 import { $, hasComposerInput, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
-import { currentSidebarProjectKey, renderThreads } from "./threads.js";
+import { currentSidebarProjectKey, renderThreads, titleOf } from "./threads.js";
 import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
@@ -26,7 +26,10 @@ async function loadThreadSummaries() {
   const summary = state.active && threads.find(thread => thread.id === state.active.id);
   if (summary) {
     const {turns, status:previousStatus} = state.active;
+    const previousTitle = titleOf(state.active);
     state.active = {...state.active, ...summary, sidebarProject: summary.sidebarProject, turns};
+    const title = titleOf(state.active);
+    if (title !== previousTitle) $('#threadTitle').textContent = title;
     if (previousStatus?.type === 'notLoaded') void subscribeToLoadedThread(summary);
     if (summary.status?.type === 'active' && !activeTurnId()) scheduleActiveThreadSync(0);
   }

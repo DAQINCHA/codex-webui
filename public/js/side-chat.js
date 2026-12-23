@@ -2,6 +2,7 @@ import { codexIcon } from "../codex-icons.js";
 import { patchAssistantMarkdown } from "../rendering.js";
 import { $, state, toast } from "./context.js";
 import { setSidePanelOpen, setSidePanelView } from "./panels.js";
+import { createUserMessage } from "./user-message.js";
 
 let current = null;
 
@@ -123,9 +124,7 @@ async function sendMessage(chat) {
   if (!chat.key) await connectChat(chat);
   if (chat !== current || !chat.key || field.value.trim() !== text) return;
   chat.busy = true;
-  const log = $('#sideChatLog'), question = document.createElement('div');
-  question.className = 'user-message';
-  question.textContent = text;
+  const log = $('#sideChatLog'), question = createUserMessage(text);
   log.append(question);
   field.value = '';
   showStatus('正在回答…');

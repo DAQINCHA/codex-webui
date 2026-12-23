@@ -2,6 +2,7 @@ import { createUsageReader } from "./lib/usage.js";
 import { gzipSync } from "node:zlib";
 import { createTaskQueue } from "./lib/task-queue.js";
 import { createSideChats } from "./lib/side-chat.js";
+import { createThreadTitles } from "./lib/thread-titles.js";
 import { createLibrary } from "./lib/library.js";
 import { createHash } from "node:crypto";
 import { statSync, createReadStream, readFileSync } from "node:fs";
@@ -113,6 +114,7 @@ const reviewDiffs = new ReviewDiffStore();
 const sidebarProjects = createSidebarProjects(request);
 const tasks = createTaskQueue({request, broadcast, workspace, approvals});
 const sideChats = createSideChats({request, sendRaw, workspace});
+const threadTitles = createThreadTitles({request, sendRaw});
 const library = createLibrary({dataDir, request, workspace, broadcast});
 const liveSessions = new LiveSessionStore();
 const threadPaths = new Map();
@@ -168,6 +170,7 @@ function startCodex() {
     approvals.clear();
     tasks.disconnect();
     sideChats.disconnect();
+    threadTitles.disconnect();
     broadcast({ type: "bridge/status", status: "disconnected", code, signal });
     for (const item of pending.values()) item.reject(new Error("Codex app-server exited"));
     pending.clear();
@@ -238,7 +241,7 @@ function handleCodex(message) {
       return;
     }
   }
-  if (message.method && message.params && sideChats.route(message)) return;
+  if (message.method && message.params && (threadTitles.route(message) || sideChats.route(message))) return;
   if (message.id !== undefined && message.method) {
     if (approvalMethods.has(message.method)) approvals.set(message.id, message);
     broadcast({ type: "codex/request", payload: message });
@@ -334,24 +337,29 @@ function localAccount(req) {
 }
 
 async function browserRpc(method, params, req) {
+  if (threadTitles.owns(params.threadId)) throw new Error("自动命名会话不可访问");
   if (sideChats.owns(params.threadId)) throw new Error("临时旁聊只能在旁聊面板中操作");
   if (method === "host/library") return library.update(params);
   if (method === "host/thread/fork") return library.fork(params);
   if (method === "thread/name/set") {
     const name = params.name?.trim();
     if (!name || name.length > 120) throw new Error("会话名需在 1 至 120 字之间");
+    threadTitles.cancel(params.threadId);
     return request(method, {threadId:params.threadId, name});
   }
   if (method === "host/thread/live") return readLiveThread(params.threadId);
   if (method === "account/logout" && !localAccount(req)) throw new Error("仅允许在服务器本机退出 Codex");
   if (method === "account/rateLimits/read") return usageReader.read();
   if (["turn/start","turn/steer","thread/compact/start","host/queue","host/skills"].includes(method)) {
-    return tasks.rpc(method, params);
+    const result = await tasks.rpc(method, params);
+    if (method === "turn/start" && result.turn?.id) threadTitles.start(params);
+    return result;
   }
   if (method === "thread/start" || method === "permissionProfile/list") params.cwd = workspace(params.cwd);
   if ((method === "thread/archive" || method === "thread/delete") && tasks.snapshot().some(row => row.threadId === params.threadId)) {
     throw new Error("请先处理会话中的队列或压缩操作");
   }
+  if (method === "thread/archive" || method === "thread/delete") threadTitles.cancel(params.threadId);
   if (method === "thread/archive") {
     const {threadId} = params;
     const {thread} = await request("thread/read", {threadId, includeTurns: false});
@@ -361,7 +369,9 @@ async function browserRpc(method, params, req) {
     if (library.snapshot().pins.includes(threadId)) library.update({action: "unpin", threadId});
     return result;
   }
-  return request(method, params);
+  const result = await request(method, params);
+  if (method === "thread/start") threadTitles.register(result.thread);
+  return result;
 }
 
 async function dispatchBrowserMessage(message, req) {

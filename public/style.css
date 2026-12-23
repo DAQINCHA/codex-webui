@@ -297,7 +297,16 @@ body{background:var(--app-main);color:var(--app-text)}
 .plus{color:var(--app-success)}
 .minus{color:var(--app-danger)}
 .toast{border-color:var(--app-border-default);background:var(--app-panel);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
-.user-message{max-width:77%;padding:8px 12px;border:0;border-radius:16px;background:color-mix(in srgb,var(--app-text) 5%,transparent);color:var(--app-text)}
+.user-message-row { position:relative; width:fit-content; max-width:77%; margin-left:auto }
+.user-message{max-width:none;padding:8px 12px;border:0;border-radius:16px;background:color-mix(in srgb,var(--app-text) 5%,transparent);color:var(--app-text)}
+.user-message-copy {
+  position:absolute; right:100%; top:50%; transform:translateY(-50%); color:var(--app-text-tertiary);
+  opacity:0; pointer-events:none; transition:opacity .12s;
+}
+.user-message-copy svg { width:16px; height:16px }
+.user-message:empty + .user-message-copy { display:none }
+.user-message-row:hover .user-message-copy, .user-message-copy:focus-visible { opacity:1; pointer-events:auto }
+.user-message-copy:is(:hover,:focus-visible) { color:var(--app-text); background:var(--app-hover) }
 .composer{border:1px solid var(--app-border-default);background:var(--app-input);box-shadow:var(--app-elevation-shadow)}
 .composer:focus-within{border-color:color-mix(in srgb,var(--app-text) 26%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--app-text) 7%,transparent),var(--app-elevation-shadow)}
 .composer textarea{color:var(--app-text)}
@@ -357,7 +366,8 @@ aside:is([hidden],[inert]) + .panel-resizer { display:none }
 .side-chat-empty strong { color:var(--app-text); font-size:16px; font-weight:560 }
 .side-chat-empty .icon-slot, .side-chat-empty svg { width:28px; height:28px }
 .side-chat-empty .icon-slot { margin-bottom:6px }
-#sideChatLog .user-message { max-width:88%; width:fit-content; margin:0 0 14px auto; font-size:14px; line-height:1.55 }
+#sideChatLog .user-message-row { max-width:min(88%,100% - 28px); margin-bottom:14px }
+#sideChatLog .user-message { font-size:14px; line-height:1.55 }
 #sideChatLog .message-text { margin:0 0 18px; font-size:14px; line-height:1.65 }
 #sideChatStatus { padding:6px 2px; color:var(--app-text-secondary); overflow-wrap:anywhere }
 #sideChatStatus.error { color:var(--app-danger) }
