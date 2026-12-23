@@ -1,4 +1,13 @@
 export const DEFAULT_TURN_PAGE_SIZE = 5;
+const RECENT_FOLDER_THREADS = 4;
+
+// 分组内的会话已按最近更新时间排序。置顶和无项目任务保留原列表。
+export function sidebarThreadView({ key, threads }, showAll = false) {
+  const folder = key !== "__pinned__" && key !== "__tasks__";
+  const canExpand = folder && threads.length > RECENT_FOLDER_THREADS;
+  const rows = canExpand && !showAll ? threads.slice(0, RECENT_FOLDER_THREADS) : threads;
+  return { folder, canExpand, rows };
+}
 
 export function createLatestRequestGate() {
   let generation = 0;

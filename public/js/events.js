@@ -26,9 +26,9 @@ function onNotification(method, p) {
   if (method === 'thread/archived' || method === 'thread/deleted') {
     const thread = state.threads.find(item => item.id === p.threadId);
     if (thread) delete thread.pendingListUntil;
-    return refreshThreadsSoon();
+    return refreshThreadsSoon({historyChanged: true});
   }
-  if (method === 'thread/unarchived') return refreshThreadsSoon();
+  if (method === 'thread/unarchived') return refreshThreadsSoon({historyChanged: true});
   if (method === 'serverRequest/resolved') pendingApprovals.delete(p.requestId);
   if (method === 'thread/status/changed' || method === 'turn/started' || method === 'turn/completed') updateSidebarThreadActivity(method, p);
   if (method === 'turn/completed') notifyTaskCompleted(p);

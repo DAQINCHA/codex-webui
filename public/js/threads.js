@@ -3,6 +3,7 @@ import { sessionOptions } from "./versions.js";
 import { refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
+import { sidebarThreadView } from "../ui-core.js";
 import { revealScene } from "../ui-motion.js";
 import { $, escapeHtml, formatAge, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
@@ -25,6 +26,8 @@ let removedWorkspaces = readRemovedWorkspaces();
 const sidebarActiveTurns = new Map();
 // 切换会话时保留已自动展开的分组，只有手动折叠或展开才写入本地设置。
 const expandedByDefault = new Set(['__pinned__']);
+// “展开全部”只在当前页面生效，列表刷新和切换会话不重置。
+const fullThreadLists = new Set();
 const sidebarProjectExpansion = (() => {
   try {
     return JSON.parse(localStorage.getItem(SIDEBAR_PROJECT_EXPANSION_KEY) || '{}')
@@ -126,7 +129,7 @@ function addStartedThread(thread) {
   return started;
 }
 
-function sidebarProjectKey(thread = {}) {
+export function sidebarProjectKey(thread = {}) {
   if (thread.sidebarProject) return 'project:'+thread.sidebarProject.id;
   if (thread.projectless || thread.workspaceKind === 'projectless' || !thread.cwd) return '__tasks__';
   return String(thread.cwd).replace(/\/+$/, '') || '/';
@@ -363,7 +366,7 @@ function renderThreads() {
   const pins = new Set(state.library.pins);
   // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
   const ordered = [...state.threads];
-  // 搜索和恢复能打开最近 50 条以外的会话，切走前保留当前行和会话菜单。
+  // 搜索和恢复能打开列表以外的会话，切走前保留当前行和会话菜单。
   if (state.active?.openedFromHistory && !ordered.some(thread => thread.id === state.active.id)) {
     ordered.push(state.active);
   }
@@ -378,10 +381,12 @@ function renderThreads() {
   }
   const currentKey = currentSidebarProjectKey();
   for (const group of groups.values()) {
+    const showAll = fullThreadLists.has(group.key);
+    const {folder, canExpand, rows} = sidebarThreadView(group, showAll);
     if (group.key === currentKey || group.threads.some(thread => thread.id === state.active?.id)) {
       expandedByDefault.add(group.key);
     }
-    const expanded = sidebarProjectExpansion[group.key] ?? expandedByDefault.has(group.key);
+    const expanded = sidebarProjectExpansion[group.key] ?? (folder || expandedByDefault.has(group.key));
     const section = document.createElement('section');
     section.className = 'sidebar-project-group';
     section.dataset.project = group.key;
@@ -394,22 +399,21 @@ function renderThreads() {
     const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
     heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
     section.append(heading);
-    if (!pinned && group.key !== '__tasks__') {
+    if (folder) {
       section.append(...workspaceActions(group, heading.title));
     }
     const threads = document.createElement('div');
     threads.className = 'sidebar-project-threads'+(expanded ? ' expanded' : '');
-    threads.setAttribute('aria-hidden', String(!expanded));
-    threads.style.setProperty('--sidebar-thread-count', String(group.threads.length));
+    threads.inert = !expanded;
     heading.onclick = () => {
       const next = heading.getAttribute('aria-expanded') !== 'true';
       sidebarProjectExpansion[group.key] = next;
       saveSidebarProjectExpansion();
       heading.setAttribute('aria-expanded', String(next));
-      threads.setAttribute('aria-hidden', String(!next));
+      threads.inert = !next;
       threads.classList.toggle('expanded', next)
     };
-    for (const thread of group.threads) {
+    for (const thread of rows) {
       const row = document.createElement('div');
       row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
       if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
@@ -444,6 +448,22 @@ function renderThreads() {
       };
       threads.append(row)
     }
+    if (canExpand) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'sidebar-row sidebar-threads-toggle';
+      toggle.setAttribute('aria-expanded', String(showAll));
+      const label = showAll ? '收起' : `展开全部 ${group.threads.length} 条`;
+      toggle.setAttribute('aria-label', label + ' · ' + heading.title);
+      toggle.innerHTML = codexIcon('chevronDown') + label;
+      toggle.onclick = () => {
+        if (showAll) fullThreadLists.delete(group.key);
+        else fullThreadLists.add(group.key);
+        renderThreads();
+      };
+      threads.append(toggle);
+    }
+    threads.style.setProperty('--sidebar-thread-count', String(threads.childElementCount));
     section.append(threads);
     sections.append(section)
   }
@@ -453,7 +473,8 @@ function renderThreads() {
     list.innerHTML = `<div class="list-state">${message}</div>`;
   }
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
-  const groupTarget = workspaceAction ? `[data-workspace-action="${CSS.escape(workspaceAction)}"]` : '.sidebar-project-row';
+  const groupTarget = workspaceAction ? `[data-workspace-action="${CSS.escape(workspaceAction)}"]` :
+    focused?.classList.contains('sidebar-threads-toggle') ? '.sidebar-project-threads > .sidebar-threads-toggle' : '.sidebar-project-row';
   const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasOptions ? ' .session-options' : ''}`) :
   groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > ${groupTarget}`) : null;
   restore?.focus({preventScroll: true});

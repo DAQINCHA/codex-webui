@@ -1,9 +1,32 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState } from "../public/ui-core.js";
+import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState, sidebarThreadView } from "../public/ui-core.js";
 
 test("loads five turns per history page", () => {
   assert.equal(DEFAULT_TURN_PAGE_SIZE, 5);
+});
+
+describe("sidebar folder previews", () => {
+  test("shows up to four recent rows and expands the full folder without changing its order", () => {
+    for (const count of [1, 2, 3, 4, 5, 10, 60]) {
+      const threads = Array.from({length: count}, (_, i) => ({id: String(count - i)}));
+      const group = {key: "/project", threads};
+      const preview = sidebarThreadView(group);
+      assert.equal(preview.canExpand, count > 4);
+      assert.deepEqual(preview.rows, threads.slice(0, 4));
+      assert.equal(sidebarThreadView(group, true).rows.length, count);
+      assert.deepEqual(sidebarThreadView(group), preview);
+    }
+  });
+
+  test("keeps projects independent and leaves pins and projectless tasks alone", () => {
+    const threads = [6, 5, 4, 3, 2, 1];
+    assert.equal(sidebarThreadView({key: "project:a", threads}, true).rows.length, 6);
+    assert.equal(sidebarThreadView({key: "project:b", threads}).rows.length, 4);
+    for (const key of ["__pinned__", "__tasks__"]) {
+      assert.deepEqual(sidebarThreadView({key, threads}), {folder: false, canExpand: false, rows: threads});
+    }
+  });
 });
 
 describe("latest request gate", () => {

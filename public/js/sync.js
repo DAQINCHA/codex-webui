@@ -7,24 +7,53 @@ import { scheduleDraftSave } from "./drafts.js";
 import { $, hasComposerInput, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
-import { currentSidebarProjectKey, renderThreads, titleOf } from "./threads.js";
+import { currentSidebarProjectKey, renderThreads, sidebarProjectKey, titleOf } from "./threads.js";
 import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
 const ACTIVE_THREAD_SYNC_ACTIVE_MS = 10_000, ACTIVE_THREAD_SYNC_IDLE_MS = 30_000, THREAD_LIST_POLL_MS = 30_000;
 const threadListRequests = createLatestRequestGate();
+let olderFolderThreads = null;
 let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSyncPromise = null, activeThreadSyncPromiseGeneration = -1, activeThreadSyncSignature = '', threadListTimer = null, threadListInFlight = false;
 
 function threadSummarySignature(threads) {
   return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, titleOf(thread), thread.status, thread.cwd, thread.sidebarProject]))
 }
 
-async function loadThreadSummaries() {
+async function loadThreadSummaries({reuseOlder = false} = {}) {
   const request = threadListRequests.next();
-  const result = await rpc('thread/list', {limit: 50, sortKey: 'updated_at', sortDirection: 'desc'});
+  const order = {sortKey: 'updated_at', sortDirection: 'desc'};
+  const result = await rpc('thread/list', {...order, limit: 50});
   if (!threadListRequests.isCurrent(request)) return;
   const listed = result.data || [];
   const listedIds = new Set(listed.map(thread => thread.id));
+  // 同一文件夹的会话可能分布在多页。常规刷新时，分页位置没变就复用旧页。
+  if (!result.nextCursor) olderFolderThreads = null;
+  else if (!reuseOlder || olderFolderThreads?.cursor !== result.nextCursor) {
+    if (!state.threads.length) applyThreadSummaries(listed, listedIds);
+    const older = [], seen = new Set();
+    let cursor = result.nextCursor;
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      const page = await rpc('thread/list', {...order, cursor, limit: 100});
+      if (!threadListRequests.isCurrent(request)) return;
+      for (const thread of page.data) {
+        if (sidebarProjectKey(thread) !== '__tasks__') older.push(thread);
+      }
+      cursor = page.nextCursor;
+    }
+    olderFolderThreads = {cursor: result.nextCursor, threads: older};
+  }
+  // 置顶会话可能已提前补到首页，翻页时只保留最新的一条。
+  for (const thread of olderFolderThreads?.threads || []) {
+    if (listedIds.has(thread.id)) continue;
+    listedIds.add(thread.id);
+    listed.push(thread);
+  }
+  applyThreadSummaries(listed, listedIds);
+}
+
+function applyThreadSummaries(listed, listedIds) {
   const now = Date.now();
   // 按响应到达时的侧栏合并。服务器首次列出同一 ID 后，直接使用正式记录。
   const pending = state.threads.filter(thread => thread.pendingListUntil && !listedIds.has(thread.id) &&
@@ -49,24 +78,25 @@ async function loadThreadSummaries() {
 
 function scheduleThreadListRefresh(delay = THREAD_LIST_POLL_MS) {
   clearTimeout(threadListTimer);
-  if (!document.hidden && state.connected) threadListTimer = setTimeout(refreshThreadList, delay)
+  if (!document.hidden && state.connected) threadListTimer = setTimeout(refreshThreadList, delay, {reuseOlder: delay > 0})
 }
 
-async function refreshThreadList() {
+async function refreshThreadList(options) {
   if (threadListInFlight) {
     scheduleThreadListRefresh(1000);
     return
   }
   threadListInFlight = true;
   try {
-    await loadThreadSummaries()
+    await loadThreadSummaries(options)
   } catch {} finally {
     threadListInFlight = false;
     scheduleThreadListRefresh()
   }
 }
 
-function refreshThreadsSoon() {
+function refreshThreadsSoon({historyChanged = false} = {}) {
+  if (historyChanged) olderFolderThreads = null;
   scheduleThreadListRefresh(600)
 }
 

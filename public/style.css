@@ -791,6 +791,11 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .sidebar-project-row[aria-expanded=true] .sidebar-project-chevron{transform:rotate(90deg)}
 .sidebar-project-threads{grid-column:1/-1;max-height:0;overflow:hidden;opacity:0;transition:max-height .3s cubic-bezier(0,0,.2,1),opacity .15s cubic-bezier(0,0,.2,1)}
 .sidebar-project-threads.expanded{max-height:calc(var(--sidebar-thread-count,1)*var(--thread-row-height));opacity:1}
+.sidebar-threads-toggle{height:var(--thread-row-height);font-size:13px}
+.sidebar-threads-toggle:focus-visible{outline:2px solid var(--app-link);outline-offset:-2px}
+.sidebar-threads-toggle .icon-slot{width:16px;min-width:16px;flex-basis:16px}
+.sidebar-threads-toggle svg{width:14px;height:14px}
+.sidebar-threads-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
 .thread-item{height:var(--thread-row-height);padding:0 8px 0 32px;border-radius:10px;color:var(--app-text-secondary)}
 .thread-item:hover{background:var(--app-hover);color:var(--app-text)}
 .thread-item.active{background:color-mix(in srgb,var(--app-text) 10%,transparent);color:var(--app-text)}
