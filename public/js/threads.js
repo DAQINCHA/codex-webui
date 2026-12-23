@@ -355,6 +355,19 @@ function sessionOptionsButton(thread) {
   return button;
 }
 
+export function selectSidebarThread(row) {
+  // 点击已列出的会话只需要切换高亮，保留原有的焦点和文件夹展开状态。
+  const previous = $('#threadList .thread-item.active');
+  if (previous && previous !== row) {
+    previous.classList.remove('active');
+    previous.removeAttribute('aria-current');
+  }
+  row.classList.add('active');
+  row.setAttribute('aria-current', 'true');
+  expandedByDefault.add(row.closest('.sidebar-project-group').dataset.project);
+  renderQueue();
+}
+
 function renderThreads() {
   renderQueue();
   const list = $('#threadList'), groups = new Map;
@@ -432,9 +445,7 @@ function renderThreads() {
       spinner.setAttribute('aria-hidden', 'true');
       row.append(spinner, threadLabel(thread, pinned), meta, options);
       syncThreadWorkingRow(row, thread.status);
-      const open = () => {
-        openThread(thread.id)
-      };
+      const open = () => openThread(thread.id, null, {sidebarRow: row});
       row.onclick = event => {
         if (event.target.closest('.session-options')) return;
         open()

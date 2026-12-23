@@ -15,12 +15,13 @@ import {
 } from "./sync.js";
 import { rememberedThreadId, renderThreads } from "./threads.js";
 
-async function postBridge(path, payload) {
+async function postBridge(path, payload, signal) {
   const response = await fetch(path, {
     method: 'POST',
     headers: {'content-type': 'application/json'},
     body: JSON.stringify(payload),
     cache: 'no-store',
+    signal,
   });
   const data = await response.json();
   if (!response.ok || data.type === 'rpc/error') throw createBridgeError(data.error, data.code);
@@ -46,8 +47,8 @@ function connect() {
   };
 }
 
-async function rpc(method, params = {}) {
-  const reply = await postBridge('/api/rpc', {id: state.rpcId++, method, params});
+async function rpc(method, params = {}, signal) {
+  const reply = await postBridge('/api/rpc', {id: state.rpcId++, method, params}, signal);
   if (reply.type !== 'rpc/result') throw createBridgeError('请求 Codex 失败');
   return reply.result;
 }

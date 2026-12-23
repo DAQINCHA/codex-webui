@@ -277,8 +277,6 @@ function addActivity(item, activity, id = activityItemId(item)) {
     const detail = shortPath(data.detail || '');
     row.innerHTML = `<span class="activity-motion" aria-hidden="true">${codexIcon(activityIconName(item, data))}</span><div class="activity-copy"><div class="activity-name ${data.active ? 'loading-shimmer' : ''}"><span class="activity-label">${escapeHtml(data.label)}</span>${detail ? ` <span class="activity-detail">${escapeHtml(detail)}</span>`: ''}</div></div><span class="activity-result">${fileChange ? icons.chevron : ''}</span>`
   }
-  const out = row.nextElementSibling;
-  renderActivityOutput(out, item, data);
   const reasoningOutput = reasoning && !!activityOutput(item), expandable = imageView || command || fileChange || (reasoning && !data.active && reasoningOutput) || (!reasoning && !isExplorationActivity(item, data) && !!activityOutput(item));
   if (reasoning && data.active && reasoningOutput) {
     row.removeAttribute('role');
@@ -295,8 +293,17 @@ function addActivity(item, activity, id = activityItemId(item)) {
     row.tabIndex = -1;
     row.classList.remove('expanded')
   }
+  // 实时命令需要接收后续输出。已结束的命令和文件差异等展开后再排版。
+  let rendered = false;
+  const showOutput = () => {
+    if (rendered) return;
+    renderActivityOutput(row.nextElementSibling, item, data);
+    rendered = true;
+  };
+  if (data.active || row.classList.contains('expanded')) showOutput();
   row.onclick = expandable ? () => {
     const next = !row.classList.contains('expanded');
+    if (next) showOutput();
     setActivityExpanded(row, next, true);
     if (command) updateCommandRowSummary(row, item, data, next)
   } : null;
@@ -306,7 +313,6 @@ function addActivity(item, activity, id = activityItemId(item)) {
       row.click()
     }
   } : null;
-  updateActivitySummary(activity);
   return row
 }
 

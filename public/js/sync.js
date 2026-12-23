@@ -108,27 +108,34 @@ function resetActiveThreadSync() {
   activeThreadSyncSignature = ''
 }
 
-function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS) {
+function scheduleActiveThreadSync(delay = ACTIVE_THREAD_SYNC_IDLE_MS, openingTurn) {
   clearTimeout(activeThreadSyncTimer);
   if (!state.active) return;
-  if (!document.hidden && state.connected) activeThreadSyncTimer = setTimeout(syncActiveThread, delay)
+  if (!document.hidden && state.connected) activeThreadSyncTimer = setTimeout(syncActiveThread, delay, openingTurn)
 }
 
-async function latestThreadTurn(threadId) {
+async function latestThreadTurn(threadId, openingTurn) {
+  const generation = activeThreadSyncGeneration;
+  const current = () => generation === activeThreadSyncGeneration && threadId === state.active?.id;
   try {
-    const generation = activeThreadSyncGeneration, previousUsage = state.tokenUsage.get(threadId);
+    const previousUsage = state.tokenUsage.get(threadId);
     const live = await rpc('host/thread/live', {threadId});
+    if (!current()) return null;
     // 打开历史会话时补回用量，保留请求发出后收到的实时更新。
-    if (live?.tokenUsage !== undefined && generation === activeThreadSyncGeneration &&
-        threadId === state.active?.id && state.tokenUsage.get(threadId) === previousUsage) {
+    if (live?.tokenUsage !== undefined && state.tokenUsage.get(threadId) === previousUsage) {
       updateContextUsage(threadId, live.tokenUsage);
     }
-    if (live?.active && live.turn) return live.turn
+    if (live?.active && live.turn) return live.turn;
+    // 首次同步刚读到的已完成会话时，只补用量。后续轮询照常检查新回复。
+    if (live?.active === false && openingTurn?.status === 'completed' &&
+        openingTurn === state.active.turns?.at(-1) && state.active.status?.type !== 'active' && !activeTurnId()) return null;
   } catch {}
+  if (!current()) return null;
   try {
     const result = await rpc('thread/turns/list', {threadId, limit: 1, sortDirection: 'desc', itemsView: 'full'});
     return result.data?.[0] || null
   } catch {
+    if (!current()) return null;
     const result = await rpc('thread/read', {threadId, includeTurns: true});
     return result.thread?.turns?.at(-1) || null
   }
@@ -197,19 +204,22 @@ function syncTurnSnapshot(turn, threadId = state.active?.id) {
   return true
 }
 
-function syncActiveThread() {
+function syncActiveThread(openingTurn) {
   if (activeThreadSyncPromise) {
     if (activeThreadSyncPromiseGeneration === activeThreadSyncGeneration) return activeThreadSyncPromise;
-    return activeThreadSyncPromise.then(() => syncActiveThread())
+    const generation = activeThreadSyncGeneration;
+    return activeThreadSyncPromise.then(() => {
+      if (generation === activeThreadSyncGeneration) return syncActiveThread(openingTurn);
+    });
   }
   activeThreadSyncPromiseGeneration = activeThreadSyncGeneration;
-  activeThreadSyncPromise = runActiveThreadSync().finally(() => {
+  activeThreadSyncPromise = runActiveThreadSync(openingTurn).finally(() => {
     activeThreadSyncPromise = null
   });
   return activeThreadSyncPromise
 }
 
-async function runActiveThreadSync() {
+async function runActiveThreadSync(openingTurn) {
   if (!state.active) {
     scheduleActiveThreadSync();
     return
@@ -217,7 +227,7 @@ async function runActiveThreadSync() {
   const generation = activeThreadSyncGeneration, threadId = state.active.id;
   let nextDelay = ACTIVE_THREAD_SYNC_IDLE_MS;
   try {
-    const turn = await latestThreadTurn(threadId);
+    const turn = await latestThreadTurn(threadId, openingTurn);
     if (generation !== activeThreadSyncGeneration || threadId !== state.active?.id) return;
     if (turn) {
       const signature = JSON.stringify(turn);

@@ -1,12 +1,11 @@
 import {
-  activeThreadSyncGeneration,
   resetActiveThreadSync,
   scheduleActiveThreadSync,
   scrollOpenedThreadToBottom,
   setActiveTurnId,
   syncTurnRuntime
 } from "./sync.js";
-import { DEFAULT_TURN_PAGE_SIZE, createLatestRequestGate } from "../ui-core.js";
+import { DEFAULT_TURN_PAGE_SIZE } from "../ui-core.js";
 import { beginPending, endPending, revealScene } from "../ui-motion.js";
 import { $, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
@@ -21,12 +20,13 @@ import {
   rememberActiveThread,
   renderHeader,
   renderThreads,
+  selectSidebarThread,
   showEmpty,
   withSidebarProject
 } from "./threads.js";
-import { renderSideTasks, renderTurn } from "./timeline.js";
+import { renderOpeningMessages, renderSideTasks, renderTurn } from "./timeline.js";
 
-const threadNavigationRequestGate = createLatestRequestGate();
+let conversationRead;
 const pendingThreadSubscriptions = new Set();
 
 async function subscribeToLoadedThread(thread) {
@@ -63,6 +63,8 @@ function conversationNotice(message, kind) {
 }
 
 function finishConversationRead() {
+  conversationRead?.abort();
+  conversationRead = null;
   const root = $('#conversation');
   endPending(root);
   root.querySelector(':scope > [data-notice=pending]')?.remove();
@@ -101,25 +103,50 @@ function paintReadHistory(thread, root) {
   if (!alreadyLive) syncTurnRuntime(thread.turns?.at(-1));
 }
 
-export async function historyPage(threadId, cursor = null, itemsView = 'full') {
+export async function historyPage(threadId, cursor = null, itemsView = 'full',
+  {limit = itemsView === 'summary' ? 100 : DEFAULT_TURN_PAGE_SIZE, signal} = {}) {
   const page = await rpc('thread/turns/list', {
-    threadId, cursor, sortDirection:'desc', itemsView,
-    ...(itemsView === 'summary' ? {limit:100, deferImages:true} : {limit:DEFAULT_TURN_PAGE_SIZE})
-  });
+    threadId, cursor, sortDirection:'desc', itemsView, limit,
+    ...(itemsView === 'summary' ? {deferImages:true} : {})
+  }, signal);
   if (!Array.isArray(page.data) || (page.nextCursor && page.nextCursor === cursor)) {
     throw new Error('会话数据格式错误');
   }
   return { turns: page.data.slice().reverse(), nextCursor: page.nextCursor };
 }
 
-async function readOpeningPage(threadId) {
+async function readOpeningPage(threadId, signal) {
   const [metadata, page] = await Promise.all([
-  rpc('thread/read', {threadId, includeTurns: false}),
-  historyPage(threadId).catch (() => null)
+    rpc('thread/read', {threadId, includeTurns: false}, signal),
+    historyPage(threadId, null, 'full', {signal}).catch(() => null)
   ]);
+  if (signal.aborted) return null;
   if (!page?.turns.length && metadata.thread.turns?.length) return metadata;
-  if (!page) return rpc('thread/read', {threadId, includeTurns: true});
+  if (!page) return rpc('thread/read', {threadId, includeTurns: true}, signal);
   return {thread: {...metadata.thread, turns: page.turns}, nextCursor: page.nextCursor};
+}
+
+async function showOpeningMessages(threadId, root, signal) {
+  const page = await historyPage(threadId, null, 'summary', {limit: DEFAULT_TURN_PAGE_SIZE, signal});
+  // 完整记录在同一帧内返回，或已收到实时消息时，跳过预览。
+  await new Promise(requestAnimationFrame);
+  if (signal.aborted || root.querySelector(':scope > :not([data-notice=pending])')) return;
+  const preview = renderOpeningMessages(page.turns);
+  if (!preview.childElementCount) return;
+  root.replaceChildren(preview);
+  root.scrollTop = root.scrollHeight;
+}
+
+function previewAnchor(root, preview) {
+  if (!preview || nearConversationBottom(root)) return;
+  const top = root.getBoundingClientRect().top;
+  const first = [...preview.children].find(node => node.getBoundingClientRect().bottom > top);
+  if (!first) return;
+  const offset = first.getBoundingClientRect().top;
+  return () => {
+    const message = state.items.get(first.dataset.previewId);
+    if (message) root.scrollTop += message.getBoundingClientRect().top - offset;
+  };
 }
 
 function addHistoryControl(threadId, cursor) {
@@ -271,7 +298,6 @@ $('#conversation').addEventListener('scroll', event => {
 
 // A first-turn fork has no saved transcript until its first message.
 export function openBranch(thread) {
-  threadNavigationRequestGate.next();
   resetActiveThreadSync();
   prepareThread(addStartedThread({...thread, canAcceptDirectInput: true}));
   rememberActiveThread(thread.id);
@@ -282,28 +308,35 @@ export function openBranch(thread) {
   scheduleActiveThreadSync();
 }
 
-async function openThread(id, fallbackSummary = null, {scrollToEnd = true} = {}) {
-  finishConversationRead();
-  const navigationRequest = threadNavigationRequestGate.next();
+async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow} = {}) {
   setMobileSidebarOpen(false);
   const listedSummary = state.threads.find(x => x.id === id), summary = listedSummary || fallbackSummary;
   const deferred = Boolean(fallbackSummary && !listedSummary), provisional = Boolean(!deferred && summary);
   const root = $('#conversation');
+  if (deferred) finishConversationRead();
+  else resetActiveThreadSync();
+  conversationRead = new AbortController();
+  const {signal} = conversationRead;
+  const fromSidebar = provisional && sidebarRow?.isConnected;
+  if (fromSidebar && scrollToEnd) {
+    // 摘要失败时继续使用完整记录，不让预览阻塞加载。
+    void showOpeningMessages(id, root, signal).catch(() => {});
+  }
+  const opening = readOpeningPage(id, signal);
   if (!deferred) {
-    resetActiveThreadSync();
     rememberActiveThread(id);
     if (provisional) {
+      const removeHistoryRow = state.active?.openedFromHistory;
       prepareThread(summary);
       renderHeader();
-      renderThreads()
+      if (fromSidebar && !removeHistoryRow) selectSidebarThread(sidebarRow);
+      else renderThreads();
     }
     else {
       beginComposerDraft();
       setActiveTurnId('')
     }
   }
-  const generation = activeThreadSyncGeneration;
-  const isCurrent = () => generation === activeThreadSyncGeneration && threadNavigationRequestGate.isCurrent(navigationRequest);
   beginPending(root, () => {
     // This timer may add a hint, never erase live messages, optimistic input or approvals.
     if (!provisional || root.childElementCount) {
@@ -313,8 +346,8 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true} = {})
     root.append(conversationNotice('正在加载对话…', 'pending'));
   });
   try {
-    const result = await readOpeningPage(id);
-    if (!isCurrent()) return false;
+    const result = await opening;
+    if (signal.aborted) return false;
     const latest = state.threads.find(item => item.id === id);
     const thread = withSidebarProject({...(latest ?? summary), ...result.thread});
     if (deferred && !summary.sideTask) thread.openedFromHistory = true;
@@ -322,22 +355,26 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true} = {})
       thread.sidebarProject = latest.sidebarProject;
       thread.projectId = latest.projectId;
     }
+    const preview = fromSidebar && root.querySelector(':scope > [data-notice=preview]');
+    const restore = previewAnchor(root, preview);
+    if (preview) preview.remove();
     resetActiveThreadSync();
     if (!provisional) prepareThread(thread);
     state.active = thread;
-    rememberActiveThread(thread.id);
+    if (!provisional) rememberActiveThread(thread.id);
     renderHeader();
-    renderThreads();
+    if (!fromSidebar) renderThreads();
     paintReadHistory(thread, root);
     for (const request of pendingApprovals.values()) onServerRequest(request);
     addHistoryControl(id, result.nextCursor);
-    revealScene(root);
-    if (scrollToEnd) scrollOpenedThreadToBottom();
-    scheduleActiveThreadSync(0);
+    if (!preview) revealScene(root);
+    if (restore) restore();
+    else if (scrollToEnd) scrollOpenedThreadToBottom();
+    scheduleActiveThreadSync(0, fromSidebar ? thread.turns?.at(-1) : undefined);
     void subscribeToLoadedThread(thread);
     return true;
   } catch (e) {
-    if (!isCurrent()) return false;
+    if (signal.aborted) return false;
     if (deferred) {
       toast(e?.message || '无法加载会话');
       return false
@@ -350,11 +387,12 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true} = {})
       }
       return false
     }
-    if (root.querySelector('.turn')) toast('无法加载历史记录。可以发送消息重新开始。');
+    if (root.querySelector('[data-notice=preview]')) toast('已显示问答，完整记录加载失败，请重新打开会话。');
+    else if (root.querySelector('.turn')) toast('无法加载历史记录。可以发送消息重新开始。');
     else root.replaceChildren(conversationNotice('无法加载历史记录。可以发送消息重新开始。', 'error'));
     return false;
   } finally {
-    if (isCurrent()) finishConversationRead();
+    if (!signal.aborted) finishConversationRead();
   }
 }
 

@@ -2,7 +2,7 @@ import { historyActions } from "./versions.js";
 import { createUserMessage } from "./user-message.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
-import { agentMessageText, renderAssistantMarkdown, renderItemImages } from "../rendering.js";
+import { agentMessageText, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from "../rendering.js";
 import {
   activityItemId,
   activityOutput,
@@ -63,8 +63,8 @@ function orderChildren(parent, nodes, paired = false) {
   }
 }
 
-function reconcileTurnStream(turnId, stream, events) {
-  const blocks = new Set(), groups = new Map(), changed = new Set();
+function reconcileTurnStream(turnId, stream, events, changed) {
+  const blocks = new Set(), groups = new Map();
   let previous, group;
   for (const el of events) {
     if (el.parentElement === stream) {
@@ -88,29 +88,61 @@ function reconcileTurnStream(turnId, stream, events) {
     groups.get(group).add(el);
   }
   for (const [activity, rows] of groups) orderChildren(activity.querySelector('.activity-items'), rows, true);
-  for (const activity of changed) updateActivitySummary(activity);
   orderChildren(stream, blocks);
   if (stream.lastElementChild?.matches('[data-agent-activity-group]')) state.activities.set(turnId, stream.lastElementChild);
 }
 
+function clearTurnPlaceholder(root) {
+  root.querySelector('#emptyState')?.remove();
+  root.querySelector(':scope > [data-notice]')?.remove();
+}
+
 function renderTurn(turn, root = $('#conversation'), preserveItems = null) {
+  if (turn.items?.length) clearTurnPlaceholder(root);
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
+  const changed = new Set();
   let hasFileChanges = false;
   for (const [index, item] of (turn.items || []).entries()) {
     if (preserveItems?.has(item.id)) continue;
     if (item.type === 'fileChange') hasFileChanges = true;
     const steering = index > 0 || String(item.legacyId ?? item.id).startsWith('host-user-');
-    const el = upsertItem(item, turn.id, root, false, steering);
+    const el = upsertItem(item, turn.id, root, changed, steering);
     if (el) events?.add(el);
   }
   if (hasFileChanges) syncTurnReviewFromItems(turn.id);
-  if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events);
+  if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events, changed);
+  // 一整轮排好顺序后再统计每组，避免每插入一条命令就重算整组。
+  for (const group of changed) updateActivitySummary(group);
   syncWorkedForDivider(turn.id, turnDurationMs(turn));
 }
 
 function textFromInput(content = []) {
   return content.filter(x => x.type === 'text').map(x => x.text).join('\n')
+}
+
+// 首屏只显示问答，不写入实时消息表，避免把预览误认为更新中的消息。
+export function renderOpeningMessages(turns) {
+  const preview = document.createElement('div');
+  preview.dataset.notice = 'preview';
+  for (const turn of turns) {
+    for (const item of turn.items || []) {
+      const node = document.createElement('article');
+      if (item.type === 'userMessage') {
+        node.className = 'turn user-turn';
+        node.dataset.userTurnId = turn.id;
+        node.append(createUserMessage(textFromInput(item.content) || '（图片消息）'));
+      } else if (item.type === 'agentMessage') {
+        const text = agentMessageText(item);
+        if (!text) continue;
+        node.className = 'turn assistant-response message-text';
+        node.innerHTML = renderFileMarkdown(text);
+      } else continue;
+      node.dataset.previewId = item.id;
+      preview.append(node);
+    }
+  }
+  return preview;
 }
 
 function claimOptimisticUser(item, root) {
@@ -244,7 +276,8 @@ function renderSideTasks() {
   if (!state.sideTasks.size) list.innerHTML = '<div class="side-task-empty">此对话启动的子任务会显示在这里。</div>';
 }
 
-function upsertItem(item, turnId, root = $('#conversation'), live = true, steering) {
+function upsertItem(item, turnId, root = $('#conversation'), changed = null, steering) {
+  const live = !changed;
   if (item.type === 'reasoning') {
     const previous = state.activityItems.get(turnId)?.get(String(item.id));
     item = {
@@ -260,8 +293,7 @@ function upsertItem(item, turnId, root = $('#conversation'), live = true, steeri
       return;
     }
   }
-  root.querySelector('#emptyState')?.remove();
-  root.querySelector(':scope > [data-notice]')?.remove();
+  if (live) clearTurnPlaceholder(root);
   let el = state.items.get(item.id), row;
   if (item.type === 'userMessage' && item.legacyId) {
     const legacy = state.items.get(item.legacyId);
@@ -311,7 +343,9 @@ function upsertItem(item, turnId, root = $('#conversation'), live = true, steeri
     ].includes(item.type)) {
       const id = activityItemId(item);
       el = ensureActivity(turnId, root, id, item.type === 'imageView' || item.type === 'reasoning');
-      row = addActivity(item, el, id)
+      row = addActivity(item, el, id);
+      if (live) updateActivitySummary(el);
+      else changed.add(el);
     }
     else return;
     if (item.type === 'userMessage' || item.type === 'agentMessage' || item.type === 'imageGeneration') state.items.set(item.id, el);
@@ -327,7 +361,7 @@ function upsertItem(item, turnId, root = $('#conversation'), live = true, steeri
     body.dataset.raw = text;
     delete body.__mdState;
     body.innerHTML = renderAssistantMarkdown(text, {cwd})+renderItemImages(item, {cwd, className: 'message-image-grid structured-message-images', excludeText: text});
-    syncWorkedForDivider(turnId)
+    if (live) syncWorkedForDivider(turnId)
   }
   if (item.type === 'imageGeneration') {
     const html = renderItemImages(item, {cwd: imageCwd(item), className: 'generated-image-grid'});
