@@ -74,7 +74,6 @@ __STARTUP__
 
   <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
   <aside class="sidebar" id="sidebar">
-    <div class="panel-resizer" data-resize-panel="left" role="separator" aria-orientation="vertical" aria-label="左侧栏宽度" aria-controls="sidebar" tabindex="0" title="拖动调整左侧栏宽度，双击恢复默认"></div>
     <div class="sidebar-top">
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
     </div>
@@ -104,6 +103,7 @@ __STARTUP__
       <span id="threadSource" hidden>本地</span>
     </div>
   </aside>
+  <div class="panel-resizer" data-resize-panel="left" role="separator" aria-orientation="vertical" aria-label="左侧栏宽度" aria-controls="sidebar" tabindex="0" title="拖动调整左侧栏宽度，双击恢复默认"></div>
   <main class="conversation-shell">
     <section class="conversation" id="conversation">
       <div class="empty-state" id="emptyState">
@@ -156,7 +156,6 @@ __STARTUP__
   </main>
 
   <aside class="side-panel" id="sidePanel" hidden>
-    <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="右侧栏宽度" aria-controls="sidePanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
     <div class="side-panel-toolbar">
       <div class="side-panel-tabs" role="tablist" aria-label="任务右侧面板">
         <button class="side-panel-tab active" id="newTab" type="button" role="tab" aria-selected="true" data-side-panel-tab="launcher">新标签页</button>
@@ -236,8 +235,8 @@ __STARTUP__
       <div id="filesTree"></div>
     </section>
   </aside>
+  <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="右侧栏宽度" aria-controls="sidePanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
   <aside class="summary-panel" id="summaryPanel" hidden>
-    <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="摘要栏宽度" aria-controls="summaryPanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
     <div class="summary-panel-toolbar"><strong>摘要</strong><button class="icon-button small" title="关闭摘要" id="closeSummaryPanel" type="button"><span class="icon-slot" data-icon="x"></span></button></div>
     <div class="summary-panel-scroll">
       <section class="summary-section">
@@ -267,6 +266,7 @@ __STARTUP__
       </section>
     </div>
   </aside>
+  <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="摘要栏宽度" aria-controls="summaryPanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
   <section class="bottom-panel" id="bottomPanel" aria-label="底部面板" hidden>
     <div class="bottom-panel-tabs"><button class="bottom-panel-tab active" id="bottomPanelTab" type="button">新标签页</button><button class="icon-button small" id="closeBottomPanel" type="button" title="关闭底部面板"><span class="icon-slot" data-icon="x"></span></button></div>
     <div class="bottom-panel-launcher" id="bottomPanelLauncher"><button type="button" data-bottom-panel-action="browser"><span class="icon-slot" data-icon="globe"></span><span>浏览器</span></button><button type="button" data-bottom-panel-action="files"><span class="icon-slot" data-icon="folderOpen"></span><span>文件</span></button></div>

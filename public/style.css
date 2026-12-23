@@ -117,7 +117,8 @@ body.side-panel-open{--changes-w:var(--right-panel-size)}body.bottom-panel-open{
 :root{
   color-scheme:light dark;
   --app-main:#fff;
-  --app-sidebar:#f7f7f7;
+  --app-sidebar:#fafafa;
+  --panel-resize-line:#bdbdbd;
   --app-panel:var(--app-main);
   --app-text:#0d0d0d;
   --app-text-secondary:color-mix(in srgb,var(--app-text) 65%,transparent);
@@ -156,7 +157,8 @@ body.side-panel-open{--changes-w:var(--right-panel-size)}body.bottom-panel-open{
 :root[data-theme="dark"]{
   color-scheme:dark;
   --app-main:#181818;
-  --app-sidebar:#202020;
+  --app-sidebar:#232323;
+  --panel-resize-line:#606060;
   --app-text:#f2f2f2;
   --app-hover:rgba(255,255,255,.055);
   --app-border:rgba(255,255,255,.055);
@@ -175,7 +177,7 @@ body.side-panel-open{--changes-w:var(--right-panel-size)}body.bottom-panel-open{
 body.side-panel-open,body.summary-panel-open{--right-panel-w:var(--right-panel-size)}
 body.bottom-panel-open{--bottom-panel-h:min(34vh,300px)}
 body{background:var(--app-main);color:var(--app-text)}
-.app-shell{grid-template-columns:var(--sidebar-column,var(--sidebar-w)) minmax(440px,1fr) var(--right-panel-w);grid-template-rows:46px minmax(0,1fr) var(--bottom-panel-h);background:var(--app-main)}
+.app-shell{position:relative;grid-template-columns:var(--sidebar-column,var(--sidebar-w)) minmax(440px,1fr) var(--right-panel-w);grid-template-rows:46px minmax(0,1fr) var(--bottom-panel-h);background:var(--app-main)}
 .topbar{height:46px;grid-template-columns:var(--sidebar-w) minmax(0,1fr) auto;border-bottom:1px solid var(--app-border);background:var(--app-main);backdrop-filter:none}
 .window-brand{border-right:1px solid var(--app-border)}
 .top-actions{gap:2px;padding:0 8px;border-left:0}
@@ -289,16 +291,19 @@ body{background:var(--app-main);color:var(--app-text)}
 .side-panel-tab:hover,.side-panel-tab.active{background:var(--app-hover);color:var(--app-text)}
 .side-panel-tab span{color:var(--app-text-tertiary)}
 .side-panel-tools{display:flex;align-items:center;gap:1px;margin-left:auto}
+/* 拖动区紧跟对应的侧栏，跨过顶栏，避免被面板自身的 overflow 裁掉。 */
+aside:is([hidden],[inert]) + .panel-resizer { display:none }
 .panel-resizer {
-  position:absolute; inset-block:0; left:0; width:8px; z-index:5;
+  position:absolute; inset-block:0; width:7px; z-index:45;
   cursor:col-resize; touch-action:none; user-select:none; outline:none;
 }
-.sidebar > .panel-resizer { left:auto; right:-6px; width:9px }
+[data-resize-panel="left"] { left:calc(var(--left-panel-size,275px) - 3px) }
+[data-resize-panel="right"] { right:calc(var(--right-panel-size) - 4px); z-index:51 }
 .panel-resizer::before {
-  content:""; position:absolute; inset-block:0; left:0; width:2px; border-radius:1px;
+  content:""; position:absolute; inset-block:0; left:3px; width:1px;
+  background:var(--panel-resize-line); opacity:0; transition:opacity .15s cubic-bezier(.22,1,.36,1);
 }
-.sidebar > .panel-resizer::before { left:2px }
-.panel-resizer:is(:hover,:focus-visible,.dragging)::before { background:var(--app-link) }
+.panel-resizer:is(:hover,:focus-visible,.dragging)::before { opacity:1 }
 .panel-resizing :is(.app-shell,.topbar,.sidebar,.side-panel,.summary-panel) { transition:none }
 .panel-resizing, .panel-resizing * { cursor:col-resize!important; user-select:none; -webkit-user-select:none }
 .panel-resizing iframe { pointer-events:none }
@@ -678,7 +683,9 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .file-change-activity.expanded .activity-result{transform:rotate(90deg)}
 
 /* Current ChatGPT/Codex desktop sidebar and profile footer. */
-.topbar{background:linear-gradient(to right,var(--app-sidebar) 0 var(--sidebar-w),var(--app-main) var(--sidebar-w) 100%)}
+:root:not(.mobile-device,.sidebar-collapsed) .topbar { border-bottom:0 }
+:root:not(.mobile-device,.sidebar-collapsed) .window-brand { background:var(--app-sidebar) }
+:root:not(.mobile-device,.sidebar-collapsed) .topbar > :is(.thread-heading,.top-actions) { border-bottom:1px solid var(--app-border) }
 .window-brand{position:relative;min-width:0;gap:4px;padding:0 8px;border-right:0}
 #toggleSidebar{flex:none}
 #toggleSidebar:focus-visible{outline:2px solid var(--app-link);outline-offset:1px}
