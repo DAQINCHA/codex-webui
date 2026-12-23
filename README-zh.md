@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="./LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/lezi-fun/codex-webui?style=flat-square"></a>
-  <a href="https://github.com/lezi-fun/codex-webui/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/lezi-fun/codex-webui?style=flat-square"></a>
-  <a href="https://github.com/lezi-fun/codex-webui/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/lezi-fun/codex-webui?style=flat-square"></a>
+  <a href="./LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/DAQINCHA/codex-webui?style=flat-square"></a>
+  <a href="https://github.com/DAQINCHA/codex-webui/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/DAQINCHA/codex-webui?style=flat-square"></a>
+  <a href="https://github.com/DAQINCHA/codex-webui/issues"><img alt="GitHub Issues" src="https://img.shields.io/github/issues/DAQINCHA/codex-webui?style=flat-square"></a>
 </p>
 
 > [!IMPORTANT]

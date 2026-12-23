@@ -16,6 +16,6 @@ Source verification: `/Applications/Codex.app/Contents/Resources/THIRD_PARTY_NOT
 
 ## Codex.app visual assets
 
-`public/codex-brand.js` retains the monochrome Knot path extracted from the installed Codex.app wordmark, while the `public/assets/codex-app-icon-128.png` file was extracted from the same local application for branding. These assets are distributed separately from the MIT-licensed source code and remain subject to the rights and terms of their respective owner. They may be removed or replaced if requested by the relevant rights holder.
+`public/codex-brand.js` retains the monochrome Knot path extracted from the installed Codex.app wordmark. This asset is distributed separately from the MIT-licensed source code and remains subject to the rights and terms of their respective owner. It may be removed or replaced if requested by the relevant rights holder.
 
 OpenAI, Codex, and related marks are trademarks of their respective owners. This project is not affiliated with or endorsed by OpenAI.

@@ -32,7 +32,6 @@ function recordTurnReview(turnId, raw, source = 'fileChange') {
   const review = parseUnifiedDiff(raw);
   if (!review.hasChanges) return null;
   review.turnId = turnId;
-  review.raw = raw;
   review.source = source;
   state.turnDiffs.set(turnId, review);
   state.activeReview = review;

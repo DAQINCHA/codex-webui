@@ -463,7 +463,6 @@ function renderHeader() {
   }
   syncProjectControl();
   refreshComposerPlaceholder();
-  $('#threadSource').textContent = t.source || 'local'
 }
 
 function showEmpty() {

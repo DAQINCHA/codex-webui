@@ -502,7 +502,7 @@ const mime = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-const clientConfig = { browseRoots, home: homeDir, defaultCwd, reviewRoot: reviewRoots[0], projectless };
+const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless };
 const installIconPath = /^\/assets\/icons\/[a-z0-9-]+\.png$/;
 const loginAssets = new Set(["/style.css", "/favicon.svg", "/manifest.webmanifest", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
 const versionedAssets = new Set(["/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg", "/manifest.webmanifest"]);
@@ -702,11 +702,6 @@ async function handleHttp(req, res) {
   if (url.pathname === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     res.end(JSON.stringify({ ok: true, codex: connected, version: "0.2.0" }));
-    return;
-  }
-  if (url.pathname === "/api/config") {
-    res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    res.end(JSON.stringify(clientConfig));
     return;
   }
   if (url.pathname === "/api/workspace/context") {

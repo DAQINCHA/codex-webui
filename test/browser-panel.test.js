@@ -11,8 +11,8 @@ describe("browser panel URLs", () => {
   });
 
   test("preserves supported HTTP URLs", () => {
-    assert.deepEqual(normalizeBrowserUrl("http://127.0.0.1:8899/api/config?panel=1"), {
-      url: "http://127.0.0.1:8899/api/config?panel=1",
+    assert.deepEqual(normalizeBrowserUrl("http://127.0.0.1:8899/api/health?panel=1"), {
+      url: "http://127.0.0.1:8899/api/health?panel=1",
       error: "",
     });
   });
@@ -26,6 +26,6 @@ describe("browser panel URLs", () => {
   test("enables same-origin website behavior without exposing the WebUI origin", () => {
     const app = "http://127.0.0.1:8899/";
     assert.ok((browserSandboxFor("https://example.com/app", app)).includes("allow-same-origin"));
-    assert.ok(!(browserSandboxFor("http://127.0.0.1:8899/api/config", app)).includes("allow-same-origin"));
+    assert.ok(!(browserSandboxFor("http://127.0.0.1:8899/api/health", app)).includes("allow-same-origin"));
   });
 });

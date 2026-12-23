@@ -3,9 +3,9 @@
   "version": "0.2.0",
   "private": true,
   "license": "MIT",
-  "repository": "github:lezi-fun/codex-webui",
-  "bugs": "https://github.com/lezi-fun/codex-webui/issues",
-  "homepage": "https://github.com/lezi-fun/codex-webui#readme",
+  "repository": "github:DAQINCHA/codex-webui",
+  "bugs": "https://github.com/DAQINCHA/codex-webui/issues",
+  "homepage": "https://github.com/DAQINCHA/codex-webui#readme",
   "type": "module",
   "scripts": {
     "start": "node server.js",

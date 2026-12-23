@@ -8,14 +8,6 @@ export function createLatestRequestGate() {
   };
 }
 
-export function createTurnWindow(turns, pageSize = DEFAULT_TURN_PAGE_SIZE, currentStart, loadMore = 0) {
-  const total = Array.isArray(turns) ? turns.length : 0;
-  const safePage = Math.max(1, pageSize);
-  const baseStart = currentStart == null ? Math.max(0, total - safePage) : Math.max(0, Math.min(currentStart, total));
-  const start = Math.max(0, baseStart - Math.max(0, loadMore));
-  return { visible: turns.slice(start), hiddenCount: start, start, total };
-}
-
 export function selectModelState(models, requestedModel) {
   const catalog = Array.isArray(models) ? models : [];
   const selected = catalog.find((item) => item.model === requestedModel)
@@ -33,34 +25,10 @@ export function filterAppModels(models) {
   return Array.isArray(models) ? [...models] : [];
 }
 
-export function resolveComposerPlaceholder({
-  followUpType,
-  composerMode = "local",
-  cloudStartingState,
-  isBackgroundSubagentsPanelVisible = false,
-  isGoalModeActive = false,
-  isPlanModeActive = false,
-  placeholderText,
-  isHome = false,
-} = {}) {
-  if (isGoalModeActive) return "描述你的目标和具体的完成标准";
+export function resolveComposerPlaceholder({ followUpType, isPlanModeActive } = {}) {
   if (isPlanModeActive) return "描述任务，让 Codex 制定计划…";
-  if (placeholderText != null) return placeholderText;
-  if (followUpType === "cloud") {
-    if (composerMode === "local") return "创建本地任务并引用此云端任务";
-    if (cloudStartingState === "working-tree") return "创建云端任务，包含当前代码并引用此任务";
-    return "继续此云端任务";
-  }
-  if (followUpType === "local") {
-    if (composerMode === "cloud") return "在新云端任务中继续";
-    return isBackgroundSubagentsPanelVisible
-      ? "补充要求，或输入 @ 提及助手"
-      : "补充修改要求";
-  }
-  if (isHome && composerMode === "local") return "交给 Codex 处理";
-  return composerMode === "cloud"
-    ? "让 Codex 在云端执行任务"
-    : "输入问题，或输入 @ 使用插件、引用文件";
+  if (followUpType === "cloud") return "创建本地任务并引用此云端任务";
+  return followUpType === "local" ? "补充修改要求" : "交给 Codex 处理";
 }
 
 export function getComposerAutocomplete(text, cursor = text.length) {

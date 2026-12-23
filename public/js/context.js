@@ -1,8 +1,6 @@
 import { codexIcon } from "../codex-icons.js";
 import { formatAge, uiError } from "../i18n.js";
-import { renderAssistantMarkdown } from "../rendering.js";
 
-globalThis.__renderAssistantMarkdown = renderAssistantMarkdown;
 const $ = (s) => document.querySelector(s);
 const state = {
   library: {pins: [], branches: [], templates: []},
@@ -19,14 +17,9 @@ const state = {
   selectedModel: '',
   workspaceContext: null,
   projectless: false,
-  composerMode: 'local',
   planMode: localStorage.getItem('webui-plan') === 'true',
   permissionMode: localStorage.getItem('codex-webui-permission-mode') || 'default',
   permissionProfiles: [],
-  goalMode: false,
-  backgroundAgentsVisible: false,
-  cloudStartingState: null,
-  placeholderText: null,
   composerMentions: [],
   turnWindow: null,
   tokenUsage: new Map(),
@@ -49,8 +42,6 @@ const icons = {
   chevron: codexIcon('chevronRight', 'activity-chevron'),
   terminal: codexIcon('terminal'),
   file: codexIcon('file'),
-  search: codexIcon('search'),
-  tool: codexIcon('wrench'),
   check: codexIcon('check'),
 };
 

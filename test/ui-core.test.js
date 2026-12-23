@@ -1,29 +1,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, createTurnWindow, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState } from "../public/ui-core.js";
+import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState } from "../public/ui-core.js";
 
-describe("conversation turn window", () => {
-  test("uses a small default page for fast first paint", () => {
-    assert.equal(DEFAULT_TURN_PAGE_SIZE, 5);
-  });
-
-  test("opens a long conversation with only the newest turns", () => {
-    const turns = Array.from({ length: 2693 }, (_, i) => ({ id: `turn-${i}` }));
-    const view = createTurnWindow(turns, 80);
-    assert.equal(view.visible.length, 80);
-    assert.equal(view.visible[0].id, "turn-2613");
-    assert.equal(view.hiddenCount, 2613);
-  });
-
-  test("loads an older page without losing the newest turns", () => {
-    const turns = Array.from({ length: 200 }, (_, i) => ({ id: `turn-${i}` }));
-    const first = createTurnWindow(turns, 80);
-    const second = createTurnWindow(turns, 80, first.start, 80);
-    assert.equal(second.visible.length, 160);
-    assert.equal(second.visible[0].id, "turn-40");
-    assert.equal(second.visible.at(-1)?.id, "turn-199");
-    assert.equal(second.hiddenCount, 40);
-  });
+test("loads five turns per history page", () => {
+  assert.equal(DEFAULT_TURN_PAGE_SIZE, 5);
 });
 
 describe("latest request gate", () => {
@@ -67,16 +47,11 @@ describe("model selection", () => {
 });
 
 describe("composer placeholder", () => {
-  test("matches the native state priority and follow-up variants", () => {
-    assert.equal(resolveComposerPlaceholder({ isGoalModeActive: true, isPlanModeActive: true }), "描述你的目标和具体的完成标准");
-    assert.equal(resolveComposerPlaceholder({ isPlanModeActive: true }), "描述任务，让 Codex 制定计划…");
-    assert.equal(resolveComposerPlaceholder({ placeholderText: "Waiting for worktree setup…" }), "Waiting for worktree setup…");
-    assert.equal(resolveComposerPlaceholder({ followUpType: "local", composerMode: "local" }), "补充修改要求");
-    assert.equal(resolveComposerPlaceholder({ followUpType: "local", composerMode: "local", isBackgroundSubagentsPanelVisible: true }), "补充要求，或输入 @ 提及助手");
-    assert.equal(resolveComposerPlaceholder({ followUpType: "cloud", composerMode: "local" }), "创建本地任务并引用此云端任务");
-    assert.equal(resolveComposerPlaceholder({ followUpType: "cloud", composerMode: "cloud", cloudStartingState: "working-tree" }), "创建云端任务，包含当前代码并引用此任务");
-    assert.equal(resolveComposerPlaceholder({ composerMode: "cloud" }), "让 Codex 在云端执行任务");
-    assert.equal(resolveComposerPlaceholder({ isHome: true, composerMode: "local" }), "交给 Codex 处理");
+  test("uses plan, follow-up and new conversation prompts", () => {
+    assert.equal(resolveComposerPlaceholder({ isPlanModeActive: true, followUpType: "local" }), "描述任务，让 Codex 制定计划…");
+    assert.equal(resolveComposerPlaceholder({ followUpType: "local" }), "补充修改要求");
+    assert.equal(resolveComposerPlaceholder({ followUpType: "cloud" }), "创建本地任务并引用此云端任务");
+    assert.equal(resolveComposerPlaceholder(), "交给 Codex 处理");
   });
 });
 

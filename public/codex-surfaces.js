@@ -1,9 +1,3 @@
-export const CODEX_MOTION = Object.freeze({
-  shimmer: Object.freeze({ durationMs: 2000, steps: 48, from: "-100%", to: "250%" }),
-  approvalEnter: null,
-  accordion: Object.freeze({ durationMs: 300, easing: "cubic-bezier(.19,1,.22,1)" }),
-});
-
 // 子代理会独立发出 turn/completed，而且不一定在普通会话列表中。
 // 只接受能确认来源的主会话。用户自己创建的分支也有独立的主会话编号。
 function isMainThread(thread) {
@@ -220,16 +214,16 @@ function explorationCommand(command = "") {
   if (name === "fd" && hasOption(["-x", "-X", "--exec", "--exec-batch"])) return null;
   if (["cat", "head", "tail", "bat", "less"].includes(name)) {
     const target = [...words.slice(1)].reverse().find((word) => !word.startsWith("-")) || "文件";
-    return { category: "read", detail: target, activeLabel: "正在读取", completedLabel: "已读取", animation: "local-context" };
+    return { category: "read", detail: target, activeLabel: "正在读取", completedLabel: "已读取" };
   }
   if (["rg", "grep", "ag", "ack"].includes(name)) {
     const values = words.slice(1).filter((word) => !word.startsWith("-"));
     const query = values[0];
-    return { category: "search", detail: query || "文件", activeLabel: "正在搜索", completedLabel: "已搜索", animation: "searching" };
+    return { category: "search", detail: query || "文件", activeLabel: "正在搜索", completedLabel: "已搜索" };
   }
   if (["ls", "find", "fd"].includes(name)) {
     const target = words.slice(1).find((word) => !word.startsWith("-"));
-    return { category: "list", detail: target ? `${target} 中的文件` : "文件", activeLabel: "正在列出", completedLabel: "已列出", animation: "local-context" };
+    return { category: "list", detail: target ? `${target} 中的文件` : "文件", activeLabel: "正在列出", completedLabel: "已列出" };
   }
   return null;
 }
@@ -242,10 +236,9 @@ export function summarizeActivity(item) {
     const paths = item.imagePaths || [];
     const count = paths.length;
     return {
-      label: active ? "正在查看图片" : failed ? "图片查看失败" : count === 1 ? "已查看图片" : "已查看图片",
+      label: active ? "正在查看图片" : failed ? "图片查看失败" : "已查看图片",
       detail: count === 1 ? paths[0] : count ? `${count} 张图片` : "",
       category: "image",
-      animation: "local-context",
       active,
       tone: failed ? "error" : active ? "active" : "success",
     };
@@ -257,7 +250,6 @@ export function summarizeActivity(item) {
       label: active ? exploration.activeLabel : exploration.completedLabel,
       detail: exploration.detail,
       category: exploration.category,
-      animation: exploration.animation,
       active,
       tone: active ? "active" : "success",
     };
@@ -265,7 +257,6 @@ export function summarizeActivity(item) {
       label: active ? "正在运行命令" : failed ? "命令运行失败" : "已运行命令",
       detail: command || "",
       category: "command",
-      animation: "run-command",
       active,
       tone: failed ? "error" : active ? "active" : "success",
     };
@@ -275,7 +266,6 @@ export function summarizeActivity(item) {
     return {
       label: active ? "正在编辑文件" : failed ? "文件编辑失败" : count === 1 ? "已编辑 1 个文件" : "已编辑文件",
       detail: (item.changes || []).map((change) => change.path || change.filePath).filter(Boolean).join(", "),
-      animation: "edit-files",
       active,
       tone: failed ? "error" : active ? "active" : "success",
     };
@@ -295,7 +285,6 @@ export function summarizeActivity(item) {
       label: active ? activeLabel : failed ? "子任务失败" : completedLabel,
       detail: item.prompt || (count ? `${count} 个子任务` : ""),
       category: "side-task",
-      animation: "local-context",
       active,
       tone: failed ? "error" : active ? "active" : "success",
     };
@@ -304,19 +293,17 @@ export function summarizeActivity(item) {
     label: item.kind === "interrupted" ? "子任务已中断" : item.kind === "interacted" ? "子任务正在运行" : "子任务已启动",
     detail: item.agentPath || item.agentThreadId || "",
     category: "side-task",
-    animation: "local-context",
     active: item.kind !== "interrupted" && active,
     tone: item.kind === "interrupted" ? "error" : active ? "active" : "success",
   };
   if (item.type === "webSearch") return {
     label: active ? "正在搜索网页" : failed ? "搜索失败" : "已搜索网页",
     detail: item.query || "",
-    animation: "searching",
     active,
     tone: failed ? "error" : active ? "active" : "success",
   };
-  if (item.type === "reasoning") return { label: active ? "思考中" : "已思考", detail: "", animation: "local-context", active, tone: failed ? "error" : active ? "active" : "success" };
-  return { label: active ? "正在处理" : failed ? "工具调用失败" : "已完成", detail: item.tool || item.type || "", animation: "local-context", active, tone: failed ? "error" : active ? "active" : "success" };
+  if (item.type === "reasoning") return { label: active ? "思考中" : "已思考", detail: "", active, tone: failed ? "error" : active ? "active" : "success" };
+  return { label: active ? "正在处理" : failed ? "工具调用失败" : "已完成", detail: item.tool || item.type || "", active, tone: failed ? "error" : active ? "active" : "success" };
 }
 
 export function createReviewPreferences(value = {}) {

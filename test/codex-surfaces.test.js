@@ -125,8 +125,8 @@ describe("Codex review controls", () => {
 
 describe("Codex execution state", () => {
   test("uses active and completed copy driven by item status", () => {
-    assert.partialDeepStrictEqual(summarizeActivity({ type: "commandExecution", status: "inProgress", command: "node --test" }), { label: "正在运行命令", active: true, animation: "run-command" });
-    assert.partialDeepStrictEqual(summarizeActivity({ type: "fileChange", status: "completed", changes: [{ path: "a.ts" }] }), { label: "已编辑 1 个文件", active: false, animation: "edit-files" });
+    assert.partialDeepStrictEqual(summarizeActivity({ type: "commandExecution", status: "inProgress", command: "node --test" }), { label: "正在运行命令", active: true, category: "command" });
+    assert.partialDeepStrictEqual(summarizeActivity({ type: "fileChange", status: "completed", changes: [{ path: "a.ts" }] }), { label: "已编辑 1 个文件", active: false, tone: "success" });
     assert.partialDeepStrictEqual(summarizeActivity({ type: "webSearch", status: "failed", query: "Codex" }), { label: "搜索失败", active: false, tone: "error" });
     assert.partialDeepStrictEqual(summarizeActivity({ type: "imageView", status: "completed", imagePaths: ["/tmp/result.png"] }), { label: "已查看图片", detail: "/tmp/result.png", category: "image", active: false });
   });
@@ -145,14 +145,5 @@ describe("Codex execution state", () => {
     assert.partialDeepStrictEqual(summarizeActivity({ type: "commandExecution", status: "completed", command: "find . -fprint /tmp/out" }), { label: "已运行命令", detail: "find . -fprint /tmp/out", category: "command" });
     assert.partialDeepStrictEqual(summarizeActivity({ type: "commandExecution", status: "completed", command: "find . -fls /tmp/out" }), { label: "已运行命令", detail: "find . -fls /tmp/out", category: "command" });
     assert.partialDeepStrictEqual(summarizeActivity({ type: "commandExecution", status: "completed", command: "fd native public --exec=rm {}" }), { label: "已运行命令", detail: "fd native public --exec=rm {}", category: "command" });
-  });
-});
-
-describe("Codex motion constants", () => {
-  test("matches animation timing extracted from Codex.app", async () => {
-    const { CODEX_MOTION } = await import("../public/codex-surfaces.js");
-    assert.deepEqual(CODEX_MOTION.shimmer, { durationMs: 2000, steps: 48, from: "-100%", to: "250%" });
-    assert.equal(CODEX_MOTION.approvalEnter, null);
-    assert.deepEqual(CODEX_MOTION.accordion, { durationMs: 300, easing: "cubic-bezier(.19,1,.22,1)" });
   });
 });

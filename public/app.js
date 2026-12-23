@@ -5,29 +5,19 @@ import {
   activeThreadSyncTimer,
   scheduleActiveThreadSync,
   scheduleThreadListRefresh,
-  scrollOpenedThreadToBottom,
   syncComposerSubmitState,
-  syncTurnSnapshot,
   threadListTimer
 } from "./js/sync.js";
 import { codexInterfaceMark } from "./codex-brand.js";
 import { hydrateCodexIcons } from "./codex-icons.js";
-import { connect, loadInitial, rpc, setStatus } from "./js/bridge.js";
+import { connect, rpc, setStatus } from "./js/bridge.js";
 import { compactThread, handlePromptInput, handlePromptKeydown, submitPrompt } from "./js/composer.js";
 import { $, state, toast } from "./js/context.js";
-import { onNotification, onServerRequest } from "./js/events.js";
-import { openThread } from "./js/history.js";
 import {
   closeModelMenu,
   closePermissionMenu,
-  permissionThreadPolicy,
-  permissionTurnPolicy,
   renderContextUsage,
-  renderModels,
-  renderPermissionMenu,
-  selectedPermission,
   setPermissionMode,
-  setPermissionProfiles,
   syncModelLabel,
   syncPermissionControl,
   toggleModelMenu,
@@ -57,7 +47,6 @@ import { initSideChat } from "./js/side-chat.js";
 import { initMessageRail } from "./js/message-rail.js";
 import {
   applyActiveReviewPatch,
-  recordTurnReview,
   renderChanges,
   reviewPreferences,
   saveReviewPreferences
@@ -67,11 +56,10 @@ import {
   initAppearance,
   loadAccount,
   loadAccountUsage,
-  renderAccount,
   scheduleAccountUsageRefresh,
   toggleAccountMenu
 } from "./js/settings.js";
-import { renderHeader, startNewTask } from "./js/threads.js";
+import { startNewTask } from "./js/threads.js";
 import {
   folderBrowse,
   loadFolders,
@@ -83,7 +71,6 @@ import {
   useProjectless,
   useSelectedFolder
 } from "./js/workspace.js";
-import { filterAppModels } from "./ui-core.js";
 
 for (const button of document.querySelectorAll('[data-dismiss]')) {
   button.onclick = () => button.closest('dialog').close();
@@ -238,13 +225,6 @@ document.addEventListener('click', event => {
   }
   if (citation) {
     event.preventDefault();
-    dispatchEvent(new CustomEvent('codex-webui:file-reference', {
-      detail: {
-        path: citation.dataset.fileReference,
-        lineStart: Number(citation.dataset.fileLineStart) || null,
-        lineEnd: Number(citation.dataset.fileLineEnd) || null,
-      }
-    }));
   }
 });
 document.addEventListener('click', e => {
@@ -296,33 +276,6 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('resize', syncOverlayPanelMode);
-globalThis.__codexWebuiDebug = {
-  notify: onNotification,
-  request: onServerRequest,
-  state,
-  browserState,
-  navigateBrowser,
-  renderChanges,
-  renderAccount,
-  renderHeader,
-  refreshComposerPlaceholder,
-  setProjectless,
-  openImageViewer,
-  openThread,
-  loadInitial,
-  startNewTask,
-  selectedPermission,
-  permissionThreadPolicy,
-  permissionTurnPolicy,
-  setPermissionMode,
-  setPermissionProfiles,
-  renderPermissionMenu,
-  filterAppModels,
-  renderModels,
-  syncTurnSnapshot,
-  recordTurnReview,
-  scrollOpenedThreadToBottom
-};
 
 function boot() {
   syncOverlayPanelMode();

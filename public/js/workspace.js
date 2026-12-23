@@ -218,13 +218,7 @@ function refreshComposerPlaceholder() {
   const followUpType = state.active ? (state.active.source === 'cloud' ? 'cloud' : 'local') : undefined;
   $('#prompt').placeholder = resolveComposerPlaceholder({
     followUpType,
-    composerMode: state.composerMode,
-    cloudStartingState: state.cloudStartingState,
-    isBackgroundSubagentsPanelVisible: state.backgroundAgentsVisible,
-    isGoalModeActive: state.goalMode,
     isPlanModeActive: state.planMode,
-    placeholderText: state.placeholderText,
-    isHome: !state.active
   })
 }
 
