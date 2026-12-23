@@ -24,6 +24,95 @@ function overlayPanelsEnabled() {
   return matchMedia('(max-width:1200px)').matches
 }
 
+const panelSizes = {
+  left: {initial:275, min:220},
+  right: {initial:340, min:280}
+};
+const panelResizers = document.querySelectorAll('[data-resize-panel]');
+for (const [side, size] of Object.entries(panelSizes)) {
+  size.key = 'codex-webui-panel-width-' + side;
+  size.preferred = size.initial;
+  try {
+    const saved = Number(localStorage.getItem(size.key));
+    if (Number.isFinite(saved) && saved >= size.min) size.preferred = saved;
+  } catch {}
+}
+
+// 窗口暂时变窄时只限制显示宽度，不覆盖用户拖动保存的值。
+function syncPanelWidths() {
+  const {left, right} = panelSizes;
+  const root = document.documentElement;
+  const drawer = root.classList.contains('mobile-device');
+  const dockedLeft = !drawer && !root.classList.contains('sidebar-collapsed');
+  const dockedRight = !overlayPanelsEnabled();
+  const room = innerWidth - 440; // 主对话区的最小宽度
+  const leftRoom = drawer ? innerWidth * .85 : room - (dockedRight ? right.min : 0);
+  left.max = Math.max(left.min, Math.min(480, Math.floor(leftRoom)));
+  left.width = Math.min(left.preferred, left.max);
+  right.max = Math.max(right.min, dockedRight ? room - (dockedLeft ? left.width : 0) : innerWidth - 48);
+  right.width = Math.min(right.preferred, right.max);
+  root.style.setProperty('--left-panel-size', left.width + 'px');
+  root.style.setProperty('--right-panel-size', right.width + 'px');
+  for (const handle of panelResizers) {
+    const size = panelSizes[handle.dataset.resizePanel];
+    handle.setAttribute('aria-valuemin', size.min);
+    handle.setAttribute('aria-valuemax', size.max);
+    handle.setAttribute('aria-valuenow', size.width);
+    handle.setAttribute('aria-valuetext', size.width + ' 像素');
+  }
+}
+
+function bindPanelResizer(handle) {
+  const side = handle.dataset.resizePanel, size = panelSizes[side];
+  const direction = side === 'left' ? 1 : -1;
+  let drag = null;
+  function resize(width) {
+    const next = Math.max(size.min, Math.min(size.max, Math.round(width)));
+    if (next === size.width) return;
+    size.preferred = next;
+    syncPanelWidths();
+  }
+  function save() {
+    try {
+      localStorage.setItem(size.key, String(size.preferred));
+    } catch {
+      toast('浏览器无法记住侧栏宽度。');
+    }
+  }
+  handle.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0 || document.body.classList.contains('panel-resizing')) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    drag = {id:event.pointerId, start:event.clientX, width:size.width};
+    handle.classList.add('dragging');
+    document.body.classList.add('panel-resizing');
+  };
+  handle.onpointermove = event => {
+    if (drag?.id !== event.pointerId) return;
+    resize(drag.width + direction * (event.clientX - drag.start));
+  };
+  handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = event => {
+    if (drag?.id !== event.pointerId) return;
+    drag = null;
+    handle.classList.remove('dragging');
+    document.body.classList.remove('panel-resizing');
+    save();
+  };
+  handle.ondblclick = () => {
+    size.preferred = size.initial;
+    syncPanelWidths();
+    save();
+  };
+  handle.onkeydown = event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    resize(size.width + direction * (event.key === 'ArrowRight' ? 10 : -10));
+    save();
+  };
+}
+
+for (const handle of panelResizers) bindPanelResizer(handle);
+
 function setOverlayBackgroundInert(inert) {
   $('.topbar').inert = inert;
   $('#sidebar').inert = inert || $('#toggleSidebar').getAttribute('aria-expanded') !== 'true';
@@ -46,6 +135,7 @@ function restorePanelFocus(panel, target) {
 }
 
 function syncOverlayPanelMode() {
+  syncPanelWidths();
   const overlay = overlayPanelsEnabled(), sideOpen = document.body.classList.contains('side-panel-open'), summaryOpen = document.body.classList.contains('summary-panel-open');
   setOverlayBackgroundInert(overlay && (sideOpen || summaryOpen));
   $('#sidePanel').setAttribute('aria-modal', String(overlay && sideOpen));
@@ -286,7 +376,7 @@ function setSidePanelOpen(open, reset = true) {
     $('#sideChatTab').hidden = true;
     $('#sideChatPanel').hidden = true;
     panel.hidden = true;
-    document.body.classList.remove('side-panel-open', 'review-split-open', 'side-chat-open');
+    document.body.classList.remove('side-panel-open', 'side-chat-open');
     trigger.setAttribute('aria-pressed', 'false');
     trigger.setAttribute('aria-expanded', 'false');
     restorePanelFocus(panel, sidePanelReturnFocus);
@@ -456,6 +546,7 @@ function setBottomPanelOpen(open) {
 }
 
 function syncSidebar() {
+  syncPanelWidths();
   const root = document.documentElement;
   const mobile = root.classList.contains('mobile-device');
   if (!mobile) document.body.classList.remove('mobile-sidebar-open');

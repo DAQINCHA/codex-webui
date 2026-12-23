@@ -76,8 +76,7 @@ function syncReviewControls(review) {
 }
 
 function renderChanges() {
-  const list = $('#changeList'), review = state.activeReview || [...state.turnDiffs.values()].at(-1) || null, reviewVisible = document.body.classList.contains('side-panel-open') && !$('#reviewPanelContent').hidden;
-  document.body.classList.toggle('review-split-open', reviewVisible && reviewPreferences.mode === 'split' && !!review?.hasChanges && innerWidth > 1200);
+  const list = $('#changeList'), review = state.activeReview || [...state.turnDiffs.values()].at(-1) || null;
   list.dataset.mode = reviewPreferences.mode;
   list.classList.toggle('wrap', reviewPreferences.wrap);
   if (review?.hasChanges) {
