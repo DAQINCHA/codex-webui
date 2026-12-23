@@ -1,5 +1,5 @@
 import { renderQueue } from "./queue.js";
-import { sessionOptions, showSidebarMenu } from "./versions.js";
+import { sessionOptions } from "./versions.js";
 import { refreshThreadList, resetActiveThreadSync, resizePrompt, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
@@ -165,20 +165,32 @@ function restoreSelectedWorkspace(path) {
   if (removedWorkspaces.size) saveWorkspaceVisibility(workspaceKey(path), null);
 }
 
-function workspaceOptions(group, label, trigger) {
-  showSidebarMenu(trigger, action => {
-    if (action === 'newWorkspaceSession') {
-      // 一个项目可能包含多个目录，此时使用组内最近修改的会话所在目录。
-      const cwd = group.key.startsWith('project:') ? group.threads.find(thread => thread.cwd)?.cwd : group.key;
-      if (!cwd) return toast('找不到该工作区的目录，请重新选择文件夹。');
-      sidebarProjectExpansion[group.key] = true;
-      startNewTask({cwd});
-    } else if (action === 'removeWorkspace') {
-      if (!saveWorkspaceVisibility(group.key, label)) return;
-      renderThreads();
-      toast('已从侧栏移除，可在“工作区”中恢复。');
-    }
-  });
+function workspaceActions(group, label) {
+  function actionButton(action, icon, title) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'icon-button small workspace-action';
+    button.dataset.workspaceAction = action;
+    button.title = title;
+    button.setAttribute('aria-label', title + ' · ' + label);
+    button.innerHTML = codexIcon(icon);
+    return button;
+  }
+  const create = actionButton('new', 'plus', '新建会话');
+  create.onclick = () => {
+    // 一个项目可能包含多个目录，此时使用组内最近修改的会话所在目录。
+    const cwd = group.key.startsWith('project:') ? group.threads.find(thread => thread.cwd)?.cwd : group.key;
+    if (!cwd) return toast('找不到该工作区的目录，请重新选择文件夹。');
+    sidebarProjectExpansion[group.key] = true;
+    startNewTask({cwd});
+  };
+  const remove = actionButton('remove', 'x', '从侧栏移除');
+  remove.onclick = () => {
+    if (!saveWorkspaceVisibility(group.key, label)) return;
+    renderThreads();
+    toast('已从侧栏移除，可在“工作区”中恢复。');
+  };
+  return [create, remove];
 }
 
 function renderRemovedWorkspaces() {
@@ -299,20 +311,19 @@ function threadLabel(thread, pinned) {
   return label;
 }
 
-function sidebarOptionsButton(type, label, open) {
-  const workspace = type === 'workspace';
+function sessionOptionsButton(thread) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = workspace ? 'icon-button small workspace-options' : 'session-options';
-  button.title = workspace ? '工作区选项' : '会话选项';
-  button.setAttribute('aria-label', button.title + ' · ' + label);
+  button.className = 'session-options';
+  button.title = '会话选项';
+  button.setAttribute('aria-label', button.title + ' · ' + titleOf(thread));
   button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('aria-controls', type + 'Dialog');
+  button.setAttribute('aria-controls', 'sessionDialog');
   button.setAttribute('aria-expanded', 'false');
   button.innerHTML = codexIcon('ellipsis');
   button.onclick = event => {
     event.stopPropagation();
-    open(button);
+    sessionOptions(thread, button);
   };
   return button;
 }
@@ -323,7 +334,7 @@ function renderThreads() {
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
   const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
   const groupKey = focused?.closest('.sidebar-project-group')?.dataset.project;
-  const wasWorkspaceOptions = focused?.classList.contains('workspace-options');
+  const workspaceAction = focused?.dataset.workspaceAction;
   const sections = document.createDocumentFragment();
   const pins = new Set(state.library.pins);
   // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
@@ -356,7 +367,7 @@ function renderThreads() {
     heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
     section.append(heading);
     if (!pinned && group.key !== '__tasks__') {
-      section.append(sidebarOptionsButton('workspace', heading.title, button => workspaceOptions(group, heading.title, button)));
+      section.append(...workspaceActions(group, heading.title));
     }
     const threads = document.createElement('div');
     threads.className = 'sidebar-project-threads'+(expanded ? ' expanded' : '');
@@ -383,7 +394,7 @@ function renderThreads() {
       const time = document.createElement('time');
       time.textContent = formatAge(modifiedAt(thread));
       meta.append(time);
-      const options = sidebarOptionsButton('session', titleOf(thread), button => sessionOptions(thread, button));
+      const options = sessionOptionsButton(thread);
       const spinner = document.createElement('span');
       spinner.className = 'turn-working-spinner thread-working-spinner';
       spinner.setAttribute('aria-hidden', 'true');
@@ -414,8 +425,9 @@ function renderThreads() {
     list.innerHTML = `<div class="list-state">${message}</div>`;
   }
   // List refresh and the navigation paint replace rows. Keep keyboard focus on its logical target.
+  const groupTarget = workspaceAction ? `[data-workspace-action="${CSS.escape(workspaceAction)}"]` : '.sidebar-project-row';
   const restore = rowId ? list.querySelector(`.thread-item[data-id="${CSS.escape(rowId)}"]${wasOptions ? ' .session-options' : ''}`) :
-  groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > ${wasWorkspaceOptions ? '.workspace-options' : '.sidebar-project-row'}`) : null;
+  groupKey ? list.querySelector(`[data-project="${CSS.escape(groupKey)}"] > ${groupTarget}`) : null;
   restore?.focus({preventScroll: true});
 }
 

@@ -669,14 +669,12 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .projects-button{margin-bottom:8px;color:var(--app-text)}
 .projects-button .icon-slot,.projects-button .icon-slot svg{width:16px;height:16px;min-width:16px}
 .thread-list{--thread-row-height:30px;min-height:0;overflow:visible;padding:0;scrollbar-color:var(--app-border-default) transparent}
-.sidebar-project-group{display:grid;grid-template-columns:minmax(0,1fr) auto;row-gap:1px}
+.sidebar-project-group{display:grid;grid-template-columns:minmax(0,1fr) auto auto;row-gap:1px}
 .sidebar-project-group[data-project="__pinned__"]{--thread-row-height:48px}
 .sidebar-project-group+.sidebar-project-group{margin-top:1px}
-.workspace-options{align-self:center}
-.workspace-options .icon-slot svg{width:17px;height:17px}
-@media (hover:hover) and (pointer:fine) {
-  .sidebar-project-row:not(:hover,:focus-visible)+.workspace-options:not(:hover,:focus-visible,[aria-expanded=true]){opacity:0}
-}
+.workspace-action{align-self:center}
+.workspace-action:focus-visible{outline:2px solid var(--app-link);outline-offset:-2px}
+.workspace-action[data-workspace-action=remove] svg{width:14px;height:14px}
 .sidebar-project-row{width:100%;height:30px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:10px;color:var(--app-text);font-size:14px;text-align:left}
 .sidebar-project-row:hover{background:var(--app-hover)}
 .sidebar-project-row>.icon-slot:first-child,.sidebar-project-row>.icon-slot:first-child svg{width:16px;height:16px;min-width:16px;color:var(--app-text-secondary)}
@@ -694,7 +692,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .thread-working-spinner[hidden]{display:none}
 .session-options{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:7px;color:var(--app-text-secondary);opacity:0}
 .thread-item:is(:hover,:focus-within) .session-options,.session-options[aria-expanded=true]{opacity:1}
-:is(.session-options,.workspace-options):is(:hover,:focus-visible,[aria-expanded=true]){background:var(--app-hover);color:var(--app-text)}
+.session-options:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--app-hover);color:var(--app-text)}
 .session-options svg{width:17px;height:17px}
 @media (hover:none){.session-options{opacity:1}}
 .thread-name{font-size:14px;line-height:20px}
@@ -981,7 +979,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   .mobile-device .sidebar-search-panel { width:calc(min(324px,90vw) - 16px) }
   .mobile-device .thread-list { --thread-row-height:42px }
   .mobile-device .sidebar-project-row { height:42px; font-size:14px }
-  .mobile-device .workspace-options { width:44px; height:42px }
+  .mobile-device .workspace-action { width:44px; height:44px }
   #removedWorkspaces summary, #removedWorkspaceList button { min-height:44px }
   #removedWorkspaces summary { line-height:32px }
   .mobile-device .session-options { opacity:1; flex-basis:44px; height:42px }

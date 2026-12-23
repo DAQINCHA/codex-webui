@@ -91,7 +91,7 @@ export function sessionOptions(thread, trigger) {
   });
 }
 
-export function showSidebarMenu(trigger, onAction) {
+function showSidebarMenu(trigger, onAction) {
   const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
   dialog.setAttribute('aria-label', trigger.getAttribute('aria-label'));
   dialog.onclick = event => {
