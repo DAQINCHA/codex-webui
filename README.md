@@ -34,7 +34,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Markdown headings, tables, lists, fenced code blocks and links. Formulas remain plain text.
 - Project-folder picker with restricted filesystem browsing
 - Pinned chats, rename, edit, retry and fork with version navigation. A branch preserves the original conversation and shares the same working files.
-- Type `/` to list commands, including `/skills`. The owner manages templates and custom commands under **工具与设置 → 任务模板**. The interface uses Simplified Chinese. The theme button cycles through system, light and dark. `/plan` requests read-only collaboration. `/compact` starts native context compaction.
+- Type `/` to list commands, including `/skills`. The admin manages templates and custom commands under **工具与设置 → 任务模板**. The interface uses Simplified Chinese. The theme button cycles through system, light and dark. `/plan` requests read-only collaboration. `/compact` starts native context compaction.
 - While busy, sending queues another turn. Pause, resume, cancel or steer a running turn from the queue. Queues survive a closed tab but are cleared on server restart. Pins, version links and templates are shared in `data/webui-library.json`.
 - Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
 - Open the side panel from the header and use New tab to access Side chat, Review, Browser, Files or Side tasks.
@@ -126,11 +126,11 @@ Direct `localhost` access remains available without the password screen. LAN req
 
 ### Team spaces
 
-Team access starts disabled. In **工具与设置 → 团队管理**, add a workspace, choose a separate team password and enable access. Copy the team's LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the team password signs out all team members.
+Team access starts disabled. In **工具与设置 → 团队管理**, add a team workspace, choose a separate team password and enable access. Copy the team's LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the team password signs out all team members.
 
 The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Team members in the same workspace share conversations, folders, pins, archives and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its team tasks and clears pending turns. Adding the same path again restores the organization.
 
-Team members in every workspace can view and use all of the owner's templates and custom commands. Only the owner can create, edit or delete templates in the WebUI. Open team tabs receive changes automatically.
+Team members in every workspace can view and use all of the admin's templates and custom commands. Only the admin can create, edit or delete templates in the WebUI. Open team tabs receive changes automatically.
 
 New installations store team thread membership in `data/team/workspaces/` and the team password hash and workspace settings in `data/team-access.json`. Upgrades continue using existing files and directories in place. Keep these records intact.
 

@@ -37,7 +37,7 @@ function renderTemplates() {
   list.replaceChildren();
   if (config.team && !state.library.templates.length) {
     const empty = document.createElement('p');
-    empty.textContent = '暂无模板，主人添加后会显示在这里。';
+    empty.textContent = '暂无模板，管理员添加后会显示在这里。';
     list.append(empty);
   }
   for (const item of state.library.templates) {

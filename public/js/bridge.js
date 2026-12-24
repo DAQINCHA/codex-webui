@@ -81,7 +81,7 @@ function handle(message) {
     if (!message.disabled) return location.reload();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     $('#app').inert = true;
-    $('#teamNotice').textContent = '主人已关闭团队访问。重新开放后请刷新页面。';
+    $('#teamNotice').textContent = '管理员已关闭团队访问。重新开放后请刷新页面。';
     $('#teamNotice').hidden = false;
     return;
   }

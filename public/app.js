@@ -303,7 +303,7 @@ function boot() {
     initTeamGroups();
     if (!config.workspaceId) {
       $('#app').inert = true;
-      $('#teamNotice').textContent = '暂无可用的工作区。主人添加后，这里会自动打开。';
+      $('#teamNotice').textContent = '暂无可用的工作区。管理员添加后，这里会自动打开。';
       $('#teamNotice').hidden = false;
       connect();
       return;

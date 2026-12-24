@@ -81,7 +81,7 @@ export function initTeamSettings(settingsPath) {
     if (!hosts.length) $('#teamAddresses').textContent = '当前服务仅监听本机。请先配置局域网监听地址。';
     const list = $('#teamWorkspaceList');
     list.replaceChildren();
-    if (!data.workspaces.length) list.textContent = '先添加同事可以使用的工作区。';
+    if (!data.workspaces.length) list.textContent = '请先为团队成员添加一个工作区。';
     for (const {id, name, path, available} of data.workspaces) {
       const row = document.createElement('div'), title = document.createElement('strong');
       const detail = document.createElement('small'), buttons = document.createElement('div');
@@ -94,7 +94,7 @@ export function initTeamSettings(settingsPath) {
       }
       detail.textContent = path;
       if (id !== data.defaultId && available) buttons.append(action('设为默认', () => change({action:'default', id})));
-      buttons.append(action('改名', () => editLabel('工作区显示名称', name, 80,
+      buttons.append(action('改名', () => editLabel('团队工作区名称', name, 80,
         name => submit({action:'rename', id, name}))));
       buttons.append(action('移除', () => {
         if (confirm('停止分享“' + name + '”？将尝试停止该工作区的团队任务并清空待发队列，保留文件和对话。')) {
@@ -164,7 +164,7 @@ export function initTeamSettings(settingsPath) {
     }
   };
   $('#addTeamWorkspace').onclick = () => openFolderPicker(path => {
-    editLabel('共享工作区名称', path.split('/').filter(Boolean).at(-1) || path, 80,
+    editLabel('团队工作区名称', path.split('/').filter(Boolean).at(-1) || path, 80,
       name => submit({action:'add', path, name}));
   });
 }

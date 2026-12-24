@@ -123,7 +123,7 @@ const library = createLibrary({
 });
 const teamAccess = createTeamAccess({
   dataDir, port, listeners, workspace, listen:teamPort => listen(teamPort, true),
-  matchesOwnerPassword:password => password === environmentPassword || password === accessToken ||
+  matchesAdminPassword:password => password === environmentPassword || password === accessToken ||
     verifyStoredPassword(password, managedPassword),
   onChange(next, previous) {
     teamRuntime.configure(next);
@@ -656,7 +656,7 @@ async function handleHttp(req, res) {
     });
   }
   if (url.pathname === "/api/auth/setup") {
-    if (req.team) return sendError(res, 403, "只有主人可以设置团队密码");
+    if (req.team) return sendError(res, 403, "只有管理员可以设置团队密码");
     if (!canSetPassword(req)) return sendError(res, 403, "Password setup is unavailable on this network");
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     let payload;
@@ -672,7 +672,7 @@ async function handleHttp(req, res) {
     if (!passwordSetupRequired() || passwordSetupInProgress) {
       return sendError(res, 409, "Password setup is no longer available");
     }
-    if (teamAccess.matchesPassword(submittedPassword)) return sendError(res, 400, "主人密码不能与团队密码相同");
+    if (teamAccess.matchesPassword(submittedPassword)) return sendError(res, 400, "管理员密码不能与团队密码相同");
     passwordSetupInProgress = true;
     try {
       const credential = createStoredPassword(submittedPassword);
@@ -716,7 +716,7 @@ async function handleHttp(req, res) {
   }
   // Tabs opened before the server restarted still use the previous URL.
   if (url.pathname === "/api/team-settings" || url.pathname === "/api/guest-settings") {
-    if (req.team) return sendError(res, 403, "只有主人可以管理团队");
+    if (req.team) return sendError(res, 403, "只有管理员可以管理团队");
     try {
       if (req.method === "GET") return sendJson(res, 200, teamAccess.status());
       if (req.method !== "POST") return methodNotAllowed(res, "GET, POST");
