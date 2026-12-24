@@ -1,5 +1,5 @@
 import { apiPath } from './access.js';
-import { currentFolder } from './guest-groups.js';
+import { currentFolder } from './team-groups.js';
 import { compactBlockReason, currentQueue, enqueueDraft, renderQueue, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
 import { openSideChat } from "./side-chat.js";
@@ -553,7 +553,7 @@ async function startConversation(cwd) {
   const draft = composerDraftId;
   const result = await rpc('thread/start', {
     cwd, model: state.selectedModel, ...permissionThreadPolicy(), sessionStartSource: 'startup',
-    groupId:state.config.guest ? currentFolder().id : undefined
+    groupId:state.config.team ? currentFolder().id : undefined
   });
   if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
   state.active = addStartedThread({...result.thread, projectless, canAcceptDirectInput: true});

@@ -1,11 +1,11 @@
 import { codexIcon } from '../codex-icons.js';
-import { guestGroupReorder } from '../ui-core.js';
+import { teamGroupReorder } from '../ui-core.js';
 import { config, workspaceKey } from './access.js';
 import { $, state, toast } from './context.js';
 import { rpc } from './bridge.js';
 import { renderThreads, showEmpty } from './threads.js';
 import { showSidebarMenu } from './versions.js';
-import { editLabel } from './guest-settings.js';
+import { editLabel } from './team-settings.js';
 import { closeWorkspaceMenu } from './workspace.js';
 
 const defaultKey = workspaceKey('codex-webui-default-group');
@@ -20,7 +20,7 @@ export function currentFolder() {
   return state.active ? groupFor(state.active) : find(state.newGroupId ?? defaultId()) || ungrouped;
 }
 
-export function guestGroups(ordered, pins) {
+export function teamGroups(ordered, pins) {
   const result = new Map();
   const add = (key, name, id) => result.set(key, {key, name, id, threads:[]});
   if (ordered.some(row => pins.has(row.id))) add('__pinned__', '置顶');
@@ -78,7 +78,7 @@ export function groupMenu(group, trigger) {
       const rows = groups();
       const currentIndex = rows.findIndex(row => row.id === id);
       const target = rows[currentIndex + (action === 'groupDown' ? 1 : -1)];
-      const params = guestGroupReorder(rows, id, target?.id);
+      const params = teamGroupReorder(rows, id, target?.id);
       if (params) change(params);
     }
   });
@@ -122,7 +122,7 @@ export function folderOptions() {
 }
 
 export function syncGroupControl() {
-  if (!config.guest) return;
+  if (!config.team) return;
   const current = currentFolder();
   $('#composerProjectLabel').textContent = current.name;
   const button = $('#composerProjectButton');
@@ -131,18 +131,18 @@ export function syncGroupControl() {
   if (!$('#workspaceMenu').hidden) folderOptions();
 }
 
-export function updateGuestWorkspaces({workspaces, defaultId}) {
+export function updateTeamWorkspaces({workspaces, defaultId}) {
   const current = workspaces.find(row => row.id === config.workspaceId);
   if (!current) {
     if (config.workspaceId || defaultId) location.replace(defaultId ? '/?workspace=' + defaultId : '/');
     return;
   }
   config.workspaces = workspaces;
-  const select = $('#guestWorkspaceSelect');
+  const select = $('#teamWorkspaceSelect');
   select.replaceChildren(...workspaces.map(row => new Option(row.name, row.id)));
   select.value = current.id;
   select.hidden = workspaces.length < 2;
-  $('#guestWorkspaceName').textContent = current.name;
+  $('#teamWorkspaceName').textContent = current.name;
   if (state.workspaceContext) {
     state.workspaceContext.project = current.name;
     $('#projectName').textContent = current.name;
@@ -150,18 +150,18 @@ export function updateGuestWorkspaces({workspaces, defaultId}) {
   }
 }
 
-export function initGuestGroups() {
-  $('#guestWorkspace').hidden = $('#newGroup').hidden = $('#moveSession').hidden = false;
+export function initTeamGroups() {
+  $('#teamWorkspace').hidden = $('#newGroup').hidden = $('#moveSession').hidden = false;
   $('#newGroup').onclick = () => createGroup();
   $('#workspaceMenu').setAttribute('aria-label', '对话文件夹');
   $('#workspaceOptions').setAttribute('aria-label', '已有文件夹');
   $('#chooseNewWorkspace').innerHTML = codexIcon('plus') + '新建文件夹';
   $('#chooseNewWorkspace').setAttribute('aria-controls', 'labelDialog');
-  $('#guestWorkspaceSelect').onchange = event => {
+  $('#teamWorkspaceSelect').onchange = event => {
     location.assign('/?workspace=' + event.target.value);
   };
   if (config.workspaceId) history.replaceState(null, '', '/?workspace=' + config.workspaceId);
-  updateGuestWorkspaces(config);
+  updateTeamWorkspaces(config);
   initDrag();
 }
 
@@ -173,7 +173,7 @@ function initDrag() {
     cancel();
     suppressClick = false;
     if (event.target.closest('.session-options, .workspace-action')) return;
-    const row = event.target.closest('.guest-draggable');
+    const row = event.target.closest('.team-draggable');
     if (!row) return;
     press = {
       row, pointerId, x:point.clientX, y:point.clientY,
@@ -187,10 +187,10 @@ function initDrag() {
     if (!list.contains(press.row)) return cancel();
     // 以眼前的顺序确定前后，避免别人的同步操作在松手时反转插入方向。
     press.order = groups();
-    list.dataset.guestDrag = 'active';
+    list.dataset.teamDrag = 'active';
     press.row.classList.add('moving');
     preview = document.createElement('div');
-    preview.className = 'guest-drag-preview';
+    preview.className = 'team-drag-preview';
     preview.textContent = (press.row.querySelector('.thread-name') || press.row).textContent;
     document.body.append(preview);
     press.margin = preview.offsetWidth / 2 + 6;
@@ -214,7 +214,7 @@ function initDrag() {
       if (current == null || current === id || (id && !find(id))) return null;
       return {section, mark:'drop-inside', params:{action:'group/move', threadId, id}};
     }
-    const params = guestGroupReorder(press.order, groupId, id);
+    const params = teamGroupReorder(press.order, groupId, id);
     return params && {section, mark:params.after ? 'drop-after' : 'drop-before', params};
   }
 
@@ -254,8 +254,8 @@ function initDrag() {
     preview.remove();
     preview = null;
     row.classList.remove('moving');
-    const refresh = list.dataset.guestDrag === 'refresh';
-    delete list.dataset.guestDrag;
+    const refresh = list.dataset.teamDrag === 'refresh';
+    delete list.dataset.teamDrag;
     suppressClick = true;
     if (refresh) renderThreads();
   }

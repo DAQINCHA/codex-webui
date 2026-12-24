@@ -1,5 +1,5 @@
 import { apiPath } from './access.js';
-import { updateGuestWorkspaces } from './guest-groups.js';
+import { updateTeamWorkspaces } from './team-groups.js';
 import { discardSentDrafts, renderQueue, syncCompactHint } from "./queue.js";
 import { createBridgeError } from "../bridge-errors.js";
 import { filterAppModels } from "../ui-core.js";
@@ -74,15 +74,15 @@ function reconcileApprovals(requests) {
 }
 
 function handle(message) {
-  if (message.type === 'host/workspaces') return updateGuestWorkspaces(message);
+  if (message.type === 'host/workspaces') return updateTeamWorkspaces(message);
   if (message.type === 'host/signedOut') {
     state.events.close();
     state.connected = false;
     if (!message.disabled) return location.reload();
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
     $('#app').inert = true;
-    $('#guestNotice').textContent = '主人已关闭访客访问。重新开放后请刷新页面。';
-    $('#guestNotice').hidden = false;
+    $('#teamNotice').textContent = '主人已关闭团队访问。重新开放后请刷新页面。';
+    $('#teamNotice').hidden = false;
     return;
   }
   if (message.type === 'host/queues') {

@@ -124,15 +124,17 @@ Direct `localhost` access remains available without the password screen. LAN req
 
 `CODEX_WEBUI_ACCESS_TOKEN` remains available for compatibility with Basic/Bearer clients. `CODEX_WEBUI_PASSWORD` takes precedence over both the managed password and access token for browser login. Set `CODEX_WEBUI_AUTH_STORE` to move the managed credential file.
 
-### Guest sharing
+### Team spaces
 
-Guest access starts disabled. In **工具与设置 → 访客管理**, add a workspace, choose a separate guest password and enable access. Copy the guest LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the guest password invalidates existing guest sessions.
+Team access starts disabled. In **工具与设置 → 团队管理**, add a workspace, choose a separate team password and enable access. Copy the team's LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the team password signs out all team members.
 
-The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Guests in the same workspace share conversations, folders, pins, archives and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its guest tasks and clears pending turns. Adding the same path again restores the organization.
+The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Team members in the same workspace share conversations, folders, pins, archives and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its team tasks and clears pending turns. Adding the same path again restores the organization.
 
-Guests in every workspace can view and use all of the owner's templates and custom commands. Only the owner can create, edit or delete templates in the WebUI. Open guest tabs receive changes automatically.
+Team members in every workspace can view and use all of the owner's templates and custom commands. Only the owner can create, edit or delete templates in the WebUI. Open team tabs receive changes automatically.
 
-**Only share with trusted people.** Both ports share the Codex account, quota, app-server and `CODEX_HOME`. Keep `data/guest/workspaces/` intact, as it records which threads belong to guests. Other Codex clients may still display these threads. The WebUI filters history and file browsing. Guests can select full access and run commands outside the shared directory with the service account's privileges, including access to local services and the network.
+New installations store team thread membership in `data/team/workspaces/` and the team password hash and workspace settings in `data/team-access.json`. Upgrades continue using existing files and directories in place. Keep these records intact.
+
+**Only share with trusted people.** Both ports share the Codex account, quota, app-server and `CODEX_HOME`. Other Codex clients may still display team threads. The WebUI filters history and file browsing. Team members can select full access and run commands outside the shared directory with the service account's privileges, including access to local services and the network.
 
 ## Configuration
 
@@ -159,7 +161,7 @@ node server.js
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | HTTP bind address |
 | `PORT` | `8899` | HTTP port |
-| `CODEX_WEBUI_GUEST_PORT` | `PORT + 1` | Separate guest port, normally `8900`. Only listens while guest access is enabled. |
+| `CODEX_WEBUI_TEAM_PORT` | `PORT + 1` | Separate team port, normally `8900`. Only listens while team access is enabled. |
 | `CODEX_WEBUI_PASSWORD` | unset | Optional browser login password for LAN access; bypasses first-run setup |
 | `CODEX_WEBUI_DATA_DIR` | `data/` | Directory for new credentials and uploads |
 | `CODEX_WEBUI_AUTH_STORE` | `data/codex-webui-auth.json` | Salted managed password credential created by first-run setup |

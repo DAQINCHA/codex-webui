@@ -4,7 +4,7 @@ import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen } from "./panels.js";
-import { folderOptions, syncGroupControl } from "./guest-groups.js";
+import { folderOptions, syncGroupControl } from "./team-groups.js";
 import { listWorkspaces, rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
 import { closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 
@@ -175,11 +175,11 @@ export function toggleWorkspaceMenu() {
   const menu = $('#workspaceMenu');
   if (!menu.hidden) return closeWorkspaceMenu();
   closeComposerAutocomplete();
-  const list = $('#workspaceOptions'), workspaces = state.config.guest ? [] : listWorkspaces();
+  const list = $('#workspaceOptions'), workspaces = state.config.team ? [] : listWorkspaces();
   const counts = new Map();
   for (const {name} of workspaces) counts.set(name, (counts.get(name) || 0) + 1);
   list.replaceChildren();
-  if (state.config.guest) folderOptions();
+  if (state.config.team) folderOptions();
   for (const {name, cwd, current} of workspaces) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -215,12 +215,12 @@ $('#workspaceMenu').onkeydown = event => {
 
 function openFolderPicker(onShare) {
   closeWorkspaceMenu();
-  if (state.config.guest) {
+  if (state.config.team) {
     setMobileSidebarOpen(true);
-    return $('#guestWorkspaceSelect').focus();
+    return $('#teamWorkspaceSelect').focus();
   }
   sharingSelection = typeof onShare === 'function' ? onShare : null;
-  $('#folderTitle').textContent = sharingSelection ? '添加访客工作区' : '选择项目文件夹';
+  $('#folderTitle').textContent = sharingSelection ? '添加团队工作区' : '选择项目文件夹';
   $('#folderConfirm').textContent = sharingSelection ? '下一步' : '使用此文件夹';
   $('#projectlessOption').hidden = Boolean(sharingSelection);
   $('#folderDialog').onclose = () => { sharingSelection = null; };
@@ -255,7 +255,7 @@ async function syncWorkspaceContext(workspace) {
 function syncProjectControl() {
   const button = $('#composerProjectButton'), label = $('#composerProjectLabel');
   if (!state.active) restoreComposerDraft(rememberedThreadId);
-  if (state.config.guest) return syncGroupControl();
+  if (state.config.team) return syncGroupControl();
   label.textContent = state.projectless ? '任务' : ($('#projectName').textContent || '项目');
   button.setAttribute('aria-label', '切换工作区，当前为' + (state.projectless ? '无项目' : label.textContent));
   button.title = state.projectless ? '切换工作区' : $('#projectPath').textContent;
@@ -270,7 +270,7 @@ function refreshComposerPlaceholder() {
 }
 
 function setWorkspace(path, {remember = true} = {}) {
-  if (state.config.guest) {
+  if (state.config.team) {
     path = state.config.defaultCwd;
     remember = false;
   }
@@ -280,7 +280,7 @@ function setWorkspace(path, {remember = true} = {}) {
     state.workspaceContext = null;
   } else if (state.workspaceContext?.cwd !== cwd) {
     state.workspaceContext = {cwd, project: cwd.split('/').filter(Boolean).at(-1) || cwd};
-    if (state.config.guest) {
+    if (state.config.team) {
       state.workspaceContext.project = state.config.workspaces.find(row => row.id === state.config.workspaceId)?.name;
     } else syncWorkspaceContext(state.workspaceContext);
   }

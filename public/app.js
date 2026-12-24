@@ -1,6 +1,6 @@
-import { config } from "./js/access.js";
-import { initGuestSettings } from "./js/guest-settings.js";
-import { initGuestGroups } from "./js/guest-groups.js";
+import { config, teamSettingsPath } from "./js/access.js";
+import { initTeamSettings } from "./js/team-settings.js";
+import { initTeamGroups } from "./js/team-groups.js";
 import { initShortcuts } from "./js/shortcuts.js";
 import { openArchives } from "./js/archives.js";
 import { initThreadSearch } from "./js/thread-search.js";
@@ -298,18 +298,18 @@ function boot() {
   syncOverlayPanelMode();
   setStatus('connecting', '正在连接 Codex');
   state.config = config;
-  if (config.guestManagement) initGuestSettings();
-  if (config.guest) {
-    initGuestGroups();
+  if (teamSettingsPath) initTeamSettings(teamSettingsPath);
+  if (config.team) {
+    initTeamGroups();
     if (!config.workspaceId) {
       $('#app').inert = true;
-      $('#guestNotice').textContent = '暂无可用的工作区。主人添加后，这里会自动打开。';
-      $('#guestNotice').hidden = false;
+      $('#teamNotice').textContent = '暂无可用的工作区。主人添加后，这里会自动打开。';
+      $('#teamNotice').hidden = false;
       connect();
       return;
     }
   }
-  const savedProject = config.guest ? null : localStorage.getItem('codex-webui-project');
+  const savedProject = config.team ? null : localStorage.getItem('codex-webui-project');
   syncPermissionControl();
   setWorkspace(config.projectless || savedProject === '~' ? null : savedProject || config.defaultCwd || '.');
   refreshComposerPlaceholder();

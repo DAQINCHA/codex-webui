@@ -5,8 +5,8 @@ import { createSideChats } from "./lib/side-chat.js";
 import { createThreadTitles } from "./lib/thread-titles.js";
 import { parseThreadSearch, searchThreads } from "./lib/thread-search.js";
 import { createLibrary } from "./lib/library.js";
-import { createGuestAccess } from "./lib/guest-access.js";
-import { createGuestRuntime } from "./lib/guest-runtime.js";
+import { createTeamAccess } from "./lib/team-access.js";
+import { createTeamRuntime } from "./lib/team-runtime.js";
 import { createHash } from "node:crypto";
 import { statSync, createReadStream, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -119,28 +119,28 @@ const sideChats = createSideChats({request, sendRaw, workspace});
 const threadTitles = createThreadTitles({request, sendRaw});
 const library = createLibrary({
   dataDir, request, workspace, broadcast,
-  onTemplatesChanged:() => guests.refreshTemplates()
+  onTemplatesChanged:() => teamRuntime.refreshTemplates()
 });
-const guestAccess = createGuestAccess({
-  dataDir, port, listeners, workspace, listen:guestPort => listen(guestPort, true),
+const teamAccess = createTeamAccess({
+  dataDir, port, listeners, workspace, listen:teamPort => listen(teamPort, true),
   matchesOwnerPassword:password => password === environmentPassword || password === accessToken ||
     verifyStoredPassword(password, managedPassword),
   onChange(next, previous) {
-    guests.configure(next);
-    const listing = guests.listing();
+    teamRuntime.configure(next);
+    const listing = teamRuntime.listing();
     for (const client of sseClients) {
-      if (!client.guest || client.writableEnded) continue;
+      if (!client.team || client.writableEnded) continue;
       if (!next.enabled || previous.session !== next.session) {
         client.end(`data: ${JSON.stringify({type:"host/signedOut", disabled:!next.enabled})}\n\n`);
       } else {
         client.write(`data: ${JSON.stringify(listing)}\n\n`);
-        if (!guests.get(client.spaceId)) client.end();
+        if (!teamRuntime.get(client.spaceId)) client.end();
       }
     }
   }
 });
-const guests = createGuestRuntime({
-  dataDir, request, broadcast, settings:guestAccess.initial,
+const teamRuntime = createTeamRuntime({
+  dataDir, request, broadcast, settings:teamAccess.initial,
   getSharedTemplates:() => library.snapshot().templates,
   revoke({owns, snapshot}) {
     tasks.revoke(owns);
@@ -149,11 +149,11 @@ const guests = createGuestRuntime({
     for (const [id, message] of approvals) {
       if (!owns(message.params?.threadId)) continue;
       approvals.delete(id);
-      if (connected) sendRaw({id, error:{code:-32600, message:"访客访问已撤销"}});
+      if (connected) sendRaw({id, error:{code:-32600, message:"团队访问已撤销"}});
     }
   }
 });
-const guestStarts = new Set();
+const teamStarts = new Set();
 const liveSessions = new LiveSessionStore();
 let codexSessionsRoot = resolve(process.env.CODEX_HOME || join(homeDir, ".codex"), "sessions");
 let seq = 1;
@@ -345,7 +345,7 @@ async function applyStoredReviewPatch({ threadId, turnId, action }, space) {
     const result = await request("thread/read", { threadId, includeTurns: false });
     const cwd = result?.thread?.cwd;
     if (typeof cwd !== "string" || !cwd) throw new Error("Thread working directory is unavailable");
-    if (space && (!guests.active(space) || cwd !== space.path)) throw new Error("工作区已变更");
+    if (space && (!teamRuntime.active(space) || cwd !== space.path)) throw new Error("工作区已变更");
     const patch = await applyReviewPatch({ cwd, diff, action }, space ? [space.path] : reviewRoots);
     success = true;
     return patch;
@@ -373,23 +373,23 @@ function broadcast(data, spaceId) {
   const params = data.payload?.params;
   if (spaceId === undefined) {
     const threadId = data.queue?.threadId || params?.threadId || params?.thread?.id;
-    spaceId = guests.byThread(threadId);
+    spaceId = teamRuntime.byThread(threadId);
     // Codex can announce a new thread before returning its ID to the caller.
     // Its creator will publish it after recording workspace membership.
-    if (!spaceId && data.payload?.method === "thread/started" && guestStarts.size) return;
+    if (!spaceId && data.payload?.method === "thread/started" && teamStarts.size) return;
   }
   const shared = data.type === "bridge/status" || data.payload?.method === "account/rateLimits/updated" ||
     data.payload?.method === "account/updated";
   const text = JSON.stringify(data);
   for (const client of sseClients) {
     if (client.writableEnded || (!shared && client.spaceId !== spaceId)) continue;
-    const value = client.guest && data.info ? JSON.stringify({type:data.type, status:data.status, cliVersion:data.cliVersion}) : text;
+    const value = client.team && data.info ? JSON.stringify({type:data.type, status:data.status, cliVersion:data.cliVersion}) : text;
     client.write(`data: ${value}\n\n`);
   }
 }
 
 function localAccount(req) {
-  return !req.guest && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["x-real-ip"] &&
+  return !req.team && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["x-real-ip"] &&
     isLocalAccountRequest(req.socket.remoteAddress, req.headers.host, req.headers["sec-fetch-site"]);
 }
 
@@ -442,23 +442,23 @@ async function dispatchBrowserMessage(message, req) {
     try {
       if (!isAllowedBrowserRpcMethod(message.method)) throw new Error("RPC method is not available to browser clients");
       const input = message.params || {};
-      if (!space && input.threadId) guests.assertThread(null, input.threadId);
-      const params = space ? guests.rpc(space, message.method, input) : input;
+      if (!space && input.threadId) teamRuntime.assertThread(null, input.threadId);
+      const params = space ? teamRuntime.rpc(space, message.method, input) : input;
       const creating = space && ["thread/start","host/thread/fork"].includes(message.method);
       if (creating) {
         starting = Promise.withResolvers();
-        guestStarts.add(starting.promise);
+        teamStarts.add(starting.promise);
       }
       const result = await browserRpc(message.method, params, req);
       if (creating && result.thread?.id) {
         if (message.method === "thread/start") library.register(result.thread.id, input.groupId);
         broadcast({type:"codex/notification", payload:{method:"thread/started", params:{thread:result.thread}}}, space.id);
       }
-      if (space && !guests.active(space)) throw new Error("工作区已移除");
+      if (space && !teamRuntime.active(space)) throw new Error("工作区已移除");
       if (message.method === "thread/list" && Array.isArray(result.data)) {
-        if (guestStarts.size) await Promise.all([...guestStarts]);
+        if (teamStarts.size) await Promise.all([...teamStarts]);
         if (!params.archived && !params.cursor) await library.addPinned(result.data);
-        result.data = result.data.filter(thread => guests.visible(space, thread));
+        result.data = result.data.filter(thread => teamRuntime.visible(space, thread));
         if (!space) result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
         if (!params.archived) for (const thread of result.data) liveSessions.rememberThread(thread);
       } else if (!space && ["thread/start", "thread/read", "thread/unarchive"].includes(message.method) && result.thread) {
@@ -472,13 +472,13 @@ async function dispatchBrowserMessage(message, req) {
     } catch (error) {
       return rpcErrorPayload(id, error);
     } finally {
-      if (starting) { guestStarts.delete(starting.promise); starting.resolve(); }
+      if (starting) { teamStarts.delete(starting.promise); starting.resolve(); }
     }
   }
   if (message?.type === "codex/response" || message?.type === "codex/error") {
     const requestId = message.requestId;
     if (!approvals.has(requestId)) throw new Error("Approval is no longer pending");
-    guests.assertThread(space, approvals.get(requestId).params?.threadId);
+    teamRuntime.assertThread(space, approvals.get(requestId).params?.threadId);
     const reply = message.type === "codex/error" ? { error: message.error } : { result: message.result };
     sendRaw({ id: requestId, ...reply });
     approvals.delete(requestId);
@@ -567,11 +567,11 @@ function methodNotAllowed(res, allow) {
 }
 
 function issueBrowserSession(req, res) {
-  const secret = req.guest ? guestAccess.secret() : authSecret;
+  const secret = req.team ? teamAccess.secret() : authSecret;
   if (!secret) throw new Error("Authentication is not configured");
   const session = createPasswordSession(secret);
   sendJson(res, 200, { ok: true }, {
-    "set-cookie": passwordSessionCookie(session.token, { secure: Boolean(req.socket.encrypted), guest:req.guest }),
+    "set-cookie": passwordSessionCookie(session.token, { secure: Boolean(req.socket.encrypted), team:req.team }),
   });
 }
 
@@ -585,7 +585,7 @@ const mime = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless, regenerateTitle:true, guestManagement:true };
+const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless, regenerateTitle:true, teamManagement:true };
 const installIconPath = /^\/assets\/icons\/[a-z0-9-]+\.png$/;
 const loginAssets = new Set(["/style.css", "/favicon.svg", "/manifest.webmanifest", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
 const versionedAssets = new Set(["/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg", "/manifest.webmanifest"]);
@@ -616,10 +616,10 @@ function sendShell(req, res, authenticated, spaceId) {
   }
   let startup = "";
   if (authenticated) {
-    const config = req.guest ? guests.clientConfig(spaceId) : clientConfig;
+    const config = req.team ? teamRuntime.clientConfig(spaceId) : clientConfig;
     startup = `<meta name="webui-config" content="${encodeURIComponent(JSON.stringify(config))}">`;
-  } else if (req.guest) {
-    startup = '<meta name="webui-guest">';
+  } else if (req.team) {
+    startup = '<meta name="webui-team">';
   } else if (passwordSetupRequired()) {
     startup = canSetPassword(req) ? '<meta name="webui-setup">' : '<meta name="webui-waiting">';
   }
@@ -640,8 +640,8 @@ async function handleHttp(req, res) {
   catch { return sendError(res, 400, "Invalid request URL"); }
   let decodedPathname = url.pathname;
   try { decodedPathname = decodeURIComponent(url.pathname); } catch {}
-  const secret = req.guest ? guestAccess.secret() : authSecret;
-  const authenticated = isAuthorizedHttpRequest(req, secret, !req.guest, req.guest);
+  const secret = req.team ? teamAccess.secret() : authSecret;
+  const authenticated = isAuthorizedHttpRequest(req, secret, !req.team, req.team);
   const spaceId = url.searchParams.get("workspace");
   if (decodedPathname === "/" || decodedPathname === "/index.html") {
     sendShell(req, res, authenticated, spaceId);
@@ -649,14 +649,14 @@ async function handleHttp(req, res) {
   }
   if (url.pathname === "/api/auth/status") {
     return sendJson(res, 200, {
-      setupRequired: !req.guest && passwordSetupRequired() && !authenticated && canSetPassword(req),
-      setupPending: !req.guest && passwordSetupRequired() && !authenticated && !canSetPassword(req),
-      passwordRequired: req.guest || browserPasswordConfigured(),
+      setupRequired: !req.team && passwordSetupRequired() && !authenticated && canSetPassword(req),
+      setupPending: !req.team && passwordSetupRequired() && !authenticated && !canSetPassword(req),
+      passwordRequired: req.team || browserPasswordConfigured(),
       authenticated,
     });
   }
   if (url.pathname === "/api/auth/setup") {
-    if (req.guest) return sendError(res, 403, "只有主人可以设置访客密码");
+    if (req.team) return sendError(res, 403, "只有主人可以设置团队密码");
     if (!canSetPassword(req)) return sendError(res, 403, "Password setup is unavailable on this network");
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     let payload;
@@ -672,7 +672,7 @@ async function handleHttp(req, res) {
     if (!passwordSetupRequired() || passwordSetupInProgress) {
       return sendError(res, 409, "Password setup is no longer available");
     }
-    if (guestAccess.matchesPassword(submittedPassword)) return sendError(res, 400, "请使用不同于访客的密码");
+    if (teamAccess.matchesPassword(submittedPassword)) return sendError(res, 400, "主人密码不能与团队密码相同");
     passwordSetupInProgress = true;
     try {
       const credential = createStoredPassword(submittedPassword);
@@ -702,32 +702,33 @@ async function handleHttp(req, res) {
     try { payload = await readJsonBody(req, 4096); }
     catch { return sendError(res, 401, "Incorrect password"); }
     const submittedPassword = typeof payload?.password === "string" ? payload.password : "";
-    const valid = req.guest
-      ? secret && requestMatchesSecret(req, submittedPassword, submittedPassword) && guestAccess.matchesPassword(submittedPassword)
+    const valid = req.team
+      ? secret && requestMatchesSecret(req, submittedPassword, submittedPassword) && teamAccess.matchesPassword(submittedPassword)
       : validBrowserPassword(req, submittedPassword);
     if (!valid) return sendError(res, 401, "Incorrect password");
     issueBrowserSession(req, res);
     return;
   }
   if (!authenticated && !loginAssets.has(url.pathname) && !installIconPath.test(url.pathname)) {
-    if (req.guest) sendError(res, 401, "请重新登录访客端");
+    if (req.team) sendError(res, 401, "请重新登录团队空间");
     else unauthorizedResponse(res);
     return;
   }
-  if (url.pathname === "/api/guest-settings") {
-    if (req.guest) return sendError(res, 403, "仅主人可管理访客");
+  // Tabs opened before the server restarted still use the previous URL.
+  if (url.pathname === "/api/team-settings" || url.pathname === "/api/guest-settings") {
+    if (req.team) return sendError(res, 403, "只有主人可以管理团队");
     try {
-      if (req.method === "GET") return sendJson(res, 200, guestAccess.status());
+      if (req.method === "GET") return sendJson(res, 200, teamAccess.status());
       if (req.method !== "POST") return methodNotAllowed(res, "GET, POST");
       if (req.headers["content-type"] !== "application/json") return sendError(res, 415, "请使用 JSON");
-      return sendJson(res, 200, await guestAccess.update(await readJsonBody(req, 16384)));
+      return sendJson(res, 200, await teamAccess.update(await readJsonBody(req, 16384)));
     } catch (error) { return sendError(res, 400, error); }
   }
-  const space = req.guest ? guests.get(spaceId) : null;
-  if (req.guest && url.pathname.startsWith("/api/") && !space && url.pathname !== "/api/health") {
+  const space = req.team ? teamRuntime.get(spaceId) : null;
+  if (req.team && url.pathname.startsWith("/api/") && !space && url.pathname !== "/api/health") {
     if (url.pathname === "/api/events") {
       res.writeHead(200, {"content-type":"text/event-stream", "cache-control":"no-store"});
-      return res.end(`retry: 3000\n\ndata: ${JSON.stringify(guests.listing())}\n\n`);
+      return res.end(`retry: 3000\n\ndata: ${JSON.stringify(teamRuntime.listing())}\n\n`);
     }
     return sendError(res, 403, "该工作区已不可用，请重新选择");
   }
@@ -747,12 +748,12 @@ async function handleHttp(req, res) {
     });
     res.flushHeaders?.();
     res.write("retry: 1000\n\n");
-    res.guest = req.guest;
+    res.team = req.team;
     res.spaceId = space?.id || "";
-    res.authenticated = () => isAuthorizedHttpRequest(req, guestAccess.secret(), false, true);
+    res.authenticated = () => isAuthorizedHttpRequest(req, teamAccess.secret(), false, true);
     sseClients.add(res);
-    const allowed = id => guests.byThread(id) === res.spaceId;
-    if (space) res.write(`data: ${JSON.stringify(guests.listing())}\n\n`);
+    const allowed = id => teamRuntime.byThread(id) === res.spaceId;
+    if (space) res.write(`data: ${JSON.stringify(teamRuntime.listing())}\n\n`);
     res.write(`data: ${JSON.stringify({type:"host/queues", queues:tasks.snapshot().filter(row => allowed(row.threadId))})}\n\n`);
     res.write(`data: ${JSON.stringify(req.library.snapshot())}\n\n`);
     res.write(`data: ${JSON.stringify(bridgeStatus())}\n\n`);
@@ -765,9 +766,9 @@ async function handleHttp(req, res) {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     try {
       const payload = await readJsonBody(req, 4 * 1024 * 1024);
-      if (space && (!guests.active(space) || secret !== guestAccess.secret())) return sendError(res, 403, "访客访问已变更");
+      if (space && (!teamRuntime.active(space) || secret !== teamAccess.secret())) return sendError(res, 403, "团队访问已变更");
       if (url.pathname === "/api/side-chat") {
-        guests.assertThread(space, payload.threadId);
+        teamRuntime.assertThread(space, payload.threadId);
         const result = await sideChats.handle(payload, res);
         if (result) sendJson(res, 200, result);
         return;
@@ -809,8 +810,8 @@ async function handleHttp(req, res) {
         request:(method, params) => request(method, space && method === "thread/list" ? {...params, cwd:space.path} : params),
         signal:controller.signal,
         group:async threads => {
-          if (guestStarts.size) await Promise.all([...guestStarts]);
-          const visible = threads.filter(thread => guests.visible(space, thread));
+          if (teamStarts.size) await Promise.all([...teamStarts]);
+          const visible = threads.filter(thread => teamRuntime.visible(space, thread));
           return space ? visible : sidebarProjects.group(visible, resolve(codexSessionsRoot, ".."));
         }
       }, search);
@@ -859,7 +860,7 @@ async function handleHttp(req, res) {
         }
         chunks.push(chunk);
       }
-      if (space && (!guests.active(space) || secret !== guestAccess.secret())) return reply(403, {error:"访客访问已变更"});
+      if (space && (!teamRuntime.active(space) || secret !== teamAccess.secret())) return reply(403, {error:"团队访问已变更"});
       const root = uploads;
       await mkdir(root, { recursive: true, mode: 0o700 });
       if (!(await lstat(root)).isDirectory()) throw new Error("Upload directory is unavailable");
@@ -890,7 +891,7 @@ async function handleHttp(req, res) {
       if (video && url.searchParams.has("poster")) {
         const poster = await videoPoster(file);
         if (!poster) return sendError(res, 404, "Poster unavailable");
-        if (space && (!guests.active(space) || secret !== guestAccess.secret())) return sendError(res, 403, "访客访问已变更");
+        if (space && (!teamRuntime.active(space) || secret !== teamAccess.secret())) return sendError(res, 403, "团队访问已变更");
         res.writeHead(200, {
           "content-type": "image/jpeg", "content-length": poster.length,
           "cache-control": "private, no-cache",
@@ -979,7 +980,7 @@ async function handleHttp(req, res) {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     try {
       const payload = parseReviewPatchRequest(await readJsonBody(req, 2_000_000));
-      guests.assertThread(space, payload.threadId);
+      teamRuntime.assertThread(space, payload.threadId);
       sendJson(res, 200, await applyStoredReviewPatch(payload, space));
     } catch (error) {
       sendError(res, 400, error);
@@ -1020,16 +1021,16 @@ async function handleHttp(req, res) {
 const sseKeepalive = setInterval(() => {
   for (const client of sseClients) {
     if (client.writableEnded) continue;
-    if (client.guest && !client.authenticated()) client.end('data: {"type":"host/signedOut"}\n\n');
-    else if (client.guest && !guests.get(client.spaceId)) client.end(`data: ${JSON.stringify(guests.listing())}\n\n`);
+    if (client.team && !client.authenticated()) client.end('data: {"type":"host/signedOut"}\n\n');
+    else if (client.team && !teamRuntime.get(client.spaceId)) client.end(`data: ${JSON.stringify(teamRuntime.listing())}\n\n`);
     else client.write(": keepalive\n\n");
   }
 }, 25_000);
 sseKeepalive.unref();
 
-function listener({address, sources}, guest) {
+function listener({address, sources}, team) {
   const server = createServer((req, res) => {
-    req.guest = guest;
+    req.team = team;
     if (sources && !sources.check(req.socket.remoteAddress)) {
       sendError(res, 403, "Network not allowed");
       return;
@@ -1049,14 +1050,14 @@ function listener({address, sources}, guest) {
   return server;
 }
 
-async function listen(port, guest) {
-  const servers = listeners.map(endpoint => listener(endpoint, guest));
+async function listen(port, team) {
+  const servers = listeners.map(endpoint => listener(endpoint, team));
   const results = await Promise.allSettled(servers.map((server, i) => new Promise((resolve, reject) => {
     const {address} = listeners[i];
     server.once("error", reject);
     server.listen(port, address, () => {
       server.off("error", reject);
-      console.log(`Codex WebUI${guest ? " guest" : ""} listening on http://${address}:${server.address().port}`);
+      console.log(`Codex WebUI${team ? " team" : ""} listening on http://${address}:${server.address().port}`);
       resolve();
     });
   })));
@@ -1069,7 +1070,7 @@ async function listen(port, guest) {
 }
 
 const servers = await listen(port, false);
-guestAccess.resume();
+teamAccess.resume();
 startCodex();
 
 function shutdown() {
@@ -1079,7 +1080,7 @@ function shutdown() {
   if (restartTimer) clearTimeout(restartTimer);
   restartTimer = null;
   clearInterval(sseKeepalive);
-  guestAccess.close();
+  teamAccess.close();
   for (const item of pending.values()) item.reject(new Error("Codex WebUI is shutting down"));
   pending.clear();
   for (const client of sseClients) client.end();

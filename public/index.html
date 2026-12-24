@@ -39,7 +39,7 @@ __STARTUP__
 <script src="__ENTRY__" type="module"></script>
 </head>
 <body>
-<div id="guestNotice" role="status" hidden></div>
+<div id="teamNotice" role="status" hidden></div>
 <section class="password-gate" id="passwordGate" aria-label="Codex WebUI 登录" hidden>
   <form class="password-login" id="passwordLoginForm">
     <span id="passwordCodexMark"></span>
@@ -87,11 +87,11 @@ __STARTUP__
       <button type="button" id="searchMore" hidden>加载更多</button>
     </section>
     <div class="sidebar-top">
-      <div id="guestWorkspace" hidden>
-        <span id="guestWorkspaceName"></span>
-        <select id="guestWorkspaceSelect" aria-label="切换访客工作区"></select>
+      <div id="teamWorkspace" hidden>
+        <span id="teamWorkspaceName"></span>
+        <select id="teamWorkspaceSelect" aria-label="切换团队工作区"></select>
         <span class="icon-slot" data-icon="chevronDown"></span>
-        <span class="guest-caption" title="同一工作区的访客可查看和编辑全部对话">团队空间</span>
+        <span class="team-caption" title="同一工作区的团队成员可查看和编辑全部对话">团队空间</span>
       </div>
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
       <button class="sidebar-row new-task" id="newGroup" hidden><span class="icon-slot" data-icon="folderOpen"></span><span>新建文件夹</span></button>
@@ -120,8 +120,8 @@ __STARTUP__
             <span class="icon-slot" data-icon="list"></span>任务模板
             <span class="tool-value" id="templateCount">—</span>
           </button>
-          <button type="button" class="tool-row" id="manageGuests" aria-haspopup="dialog" aria-controls="guestDialog" hidden>
-            <span class="icon-slot" data-icon="globe"></span>访客管理
+          <button type="button" class="tool-row" id="manageTeam" aria-haspopup="dialog" aria-controls="teamDialog" hidden>
+            <span class="icon-slot" data-icon="globe"></span>团队管理
           </button>
           <div class="tool-picker">
             <button type="button" class="tool-row" id="taskNotifications" aria-expanded="false" aria-controls="notificationOptions">
@@ -343,29 +343,29 @@ __STARTUP__
   <div id="templateList"></div>
   <p id="taskError" role="alert"></p>
 </dialog>
-<dialog class="tool-dialog" id="guestDialog" aria-labelledby="guestTitle">
-  <header><strong id="guestTitle">访客管理</strong><button type="button" data-dismiss>关闭</button></header>
-  <div id="guestSettings" hidden>
+<dialog class="tool-dialog" id="teamDialog" aria-labelledby="teamTitle">
+  <header><strong id="teamTitle">团队管理</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="teamSettings" hidden>
     <div class="tool-row">
-      <strong id="guestStatus" role="status"></strong>
-      <button type="button" id="toggleGuests"></button>
+      <strong id="teamStatus" role="status"></strong>
+      <button type="button" id="toggleTeam"></button>
     </div>
-    <p>访客共用你的 Codex 登录和额度，可以查看和使用你的全部任务模板。完全访问权限可操作工作区以外的文件，请只分享给信任的同事。</p>
-    <div id="guestAddresses"></div>
-    <div class="tool-row guest-divider">
-      <strong>访客密码</strong><button type="button" id="editGuestPassword" aria-expanded="false" aria-controls="guestPasswordForm">设置密码</button>
+    <p>团队成员共用你的 Codex 登录和额度，可以查看和使用你的全部任务模板。完全访问权限可操作工作区以外的文件，请只分享给信任的同事。</p>
+    <div id="teamAddresses"></div>
+    <div class="tool-row team-divider">
+      <strong>团队密码</strong><button type="button" id="editTeamPassword" aria-expanded="false" aria-controls="teamPasswordForm">设置密码</button>
     </div>
-    <form id="guestPasswordForm" hidden>
-      <input id="guestPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="新密码，至少 12 个字符" aria-label="访客新密码">
-      <input id="guestPasswordAgain" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="再输入一次" aria-label="确认访客密码">
-      <div class="tool-row"><button type="button" id="cancelGuestPassword">取消</button><button type="submit" class="primary">保存密码</button></div>
+    <form id="teamPasswordForm" hidden>
+      <input id="teamPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="新密码，至少 12 个字符" aria-label="团队新密码">
+      <input id="teamPasswordAgain" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="再输入一次" aria-label="确认团队密码">
+      <div class="tool-row"><button type="button" id="cancelTeamPassword">取消</button><button type="submit" class="primary">保存密码</button></div>
     </form>
-    <div class="tool-row guest-divider">
-      <strong>共享工作区</strong><button type="button" id="addGuestWorkspace">＋ 添加工作区</button>
+    <div class="tool-row team-divider">
+      <strong>共享工作区</strong><button type="button" id="addTeamWorkspace">＋ 添加工作区</button>
     </div>
-    <div id="guestWorkspaceList"></div>
+    <div id="teamWorkspaceList"></div>
   </div>
-  <p id="guestError" role="alert"></p>
+  <p id="teamError" role="alert"></p>
 </dialog>
 <dialog class="tool-dialog" id="labelDialog" aria-labelledby="labelTitle">
   <header><strong id="labelTitle"></strong><button type="button" data-dismiss>取消</button></header>

@@ -6,7 +6,7 @@ import { archiveThread, deleteThread, titleOf, updateThreadName } from "./thread
 import { activeTurnId, resizePrompt } from "./sync.js";
 import { renderContextTray, sendDraft } from "./composer.js";
 import { showMessageAttachments } from "./attachments.js";
-import { moveToFolder } from "./guest-groups.js";
+import { moveToFolder } from "./team-groups.js";
 
 const versionLabels = {branch:"分支", retry:"重新生成", edit:"编辑"};
 function family(threadId) {

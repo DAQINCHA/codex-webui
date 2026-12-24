@@ -262,7 +262,7 @@ function setPermissionProfiles(profiles = []) {
 }
 
 async function loadPermissionProfiles({refresh = false} = {}) {
-  if (!state.connected || state.config.guest) return;
+  if (!state.connected || state.config.team) return;
   const cwd = permissionProfileCwd();
   if (!refresh && cwd === permissionProfilesCwd) return;
   // null is a projectless task. undefined means no successful or pending request.

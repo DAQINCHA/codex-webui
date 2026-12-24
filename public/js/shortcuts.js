@@ -35,7 +35,7 @@ function renderTemplates() {
   $('#templateCount').textContent = state.library.templates.length;
   const list = $('#templateList');
   list.replaceChildren();
-  if (config.guest && !state.library.templates.length) {
+  if (config.team && !state.library.templates.length) {
     const empty = document.createElement('p');
     empty.textContent = '暂无模板，主人添加后会显示在这里。';
     list.append(empty);
@@ -51,7 +51,7 @@ function renderTemplates() {
       append(item.text);
     };
     row.append(use);
-    if (!config.guest) {
+    if (!config.team) {
       const edit = document.createElement('button');
       edit.textContent = '编辑';
       edit.onclick = () => editTemplate(item);
@@ -138,7 +138,7 @@ export function initShortcuts() {
   };
   $('#exitPlan').onclick = () => setPlanMode(false);
   document.addEventListener('librarychange', renderTemplates);
-  if (config.guest) {
+  if (config.team) {
     $('#addTemplate').hidden = true;
     return;
   }

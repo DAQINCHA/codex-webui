@@ -1,6 +1,6 @@
 import { renderQueue } from "./queue.js";
 import { workspaceKey as storageKey } from "./access.js";
-import { currentFolder, groupFor, groupKey, groupMenu, guestGroups, syncGroupControl } from "./guest-groups.js";
+import { currentFolder, groupFor, groupKey, groupMenu, teamGroups, syncGroupControl } from "./team-groups.js";
 import { sessionOptions } from "./versions.js";
 import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
@@ -195,7 +195,7 @@ function workspaceKey(path) {
 }
 
 function currentSidebarProjectKey() {
-  if (state.config.guest) return groupKey(currentFolder().id);
+  if (state.config.team) return groupKey(currentFolder().id);
   if (state.active) return sidebarProjectKey(state.active);
   if (state.projectless) return '__tasks__';
   return workspaceKey(state.workspaceContext?.cwd || $('#projectPath').textContent || '');
@@ -251,7 +251,7 @@ function workspaceActions(group, label) {
     return button;
   }
   const create = actionButton('new', 'plus', '新建会话');
-  if (state.config.guest) {
+  if (state.config.team) {
     create.onclick = () => {
       sidebarProjectExpansion[group.key] = true;
       startNewTask({groupId:group.id});
@@ -383,7 +383,7 @@ function modifiedAt(thread) {
 }
 
 export function threadWorkspaceName(thread) {
-  if (state.config.guest) return groupFor(thread).name;
+  if (state.config.team) return groupFor(thread).name;
   const key = sidebarProjectKey(thread);
   return key === '__tasks__' ? '无项目' : thread.sidebarProject?.name || sidebarProjectName(key);
 }
@@ -445,7 +445,7 @@ function threadGroups(pins) {
   }
   ordered.sort((a, b) =>
     Number(pins.has(b.id)) - Number(pins.has(a.id)) || modifiedAt(b) - modifiedAt(a) || b.id.localeCompare(a.id));
-  if (state.config.guest) return guestGroups(ordered, pins);
+  if (state.config.team) return teamGroups(ordered, pins);
   for (const thread of ordered) {
     const key = pins.has(thread.id) ? '__pinned__' : sidebarProjectKey(thread);
     if (removedWorkspaces.has(key)) continue;
@@ -480,8 +480,8 @@ function renderThreads() {
   renderQueue();
   const list = $('#threadList');
   // 拖动中的标题不能被后台刷新替换，松手或取消时再按最新数据绘制。
-  if (list.dataset.guestDrag) {
-    list.dataset.guestDrag = 'refresh';
+  if (list.dataset.teamDrag) {
+    list.dataset.teamDrag = 'refresh';
     return;
   }
   const groups = threadGroups(new Set(state.library.pins));
@@ -497,11 +497,11 @@ function renderThreads() {
     if (group.key === currentKey || group.threads.some(thread => thread.id === state.active?.id)) {
       expandedByDefault.add(group.key);
     }
-    const expanded = sidebarProjectExpansion[group.key] ?? (state.config.guest || folder || expandedByDefault.has(group.key));
+    const expanded = sidebarProjectExpansion[group.key] ?? (state.config.team || folder || expandedByDefault.has(group.key));
     const section = document.createElement('section');
     section.className = 'sidebar-project-group';
     section.dataset.project = group.key;
-    if (state.config.guest && group.id !== undefined) section.dataset.folder = group.id;
+    if (state.config.team && group.id !== undefined) section.dataset.folder = group.id;
     const heading = document.createElement('button');
     heading.type = 'button';
     heading.className = 'sidebar-project-row';
@@ -510,8 +510,8 @@ function renderThreads() {
     const pinned = group.key === '__pinned__';
     const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
     heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
-    if (state.config.guest && group.id) {
-      if (state.library.groups.length > 1) heading.classList.add('guest-draggable');
+    if (state.config.team && group.id) {
+      if (state.library.groups.length > 1) heading.classList.add('team-draggable');
       if (group.id === localStorage.getItem(storageKey('codex-webui-default-group'))) {
         heading.title += ' · 本机默认';
         heading.lastElementChild.insertAdjacentHTML('beforebegin', codexIcon('star', 'group-star'));
@@ -537,7 +537,7 @@ function renderThreads() {
       row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
       if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
       row.dataset.id = thread.id;
-      if (state.config.guest) row.classList.add('guest-draggable');
+      if (state.config.team) row.classList.add('team-draggable');
       row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
