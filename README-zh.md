@@ -119,7 +119,7 @@ HOST=0.0.0.0 CODEX_WEBUI_PASSWORD='use-a-long-random-password' node server.js
 
 localhost 仍可直接访问。局域网客户端在设置或输入密码前，无法访问应用模块、HTTP API 和事件流。认证成功后使用签名的 `HttpOnly`、`SameSite=Strict` 会话 Cookie。
 
-### 访客共享
+### 团队空间
 
 访客入口默认关闭。主人在「工具与设置 → 访客管理」添加工作区、设置独立的访客密码，再开启访问。开启后可复制局域网和 Tailscale 地址，具体取决于主人端已有的监听地址。只监听本机时，没有外部访客地址。修改密码会让旧登录失效。关闭访问会停止监听访客端口。
 
