@@ -34,7 +34,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Markdown headings, tables, lists, fenced code blocks and links. Formulas remain plain text.
 - Project-folder picker with restricted filesystem browsing
 - Pinned chats, rename, edit, retry and fork with version navigation. A branch preserves the original conversation and shares the same working files.
-- Type `/` to list commands, including `/skills`. Manage templates and custom commands from the sidebar under New chat. The interface uses Simplified Chinese. The theme button cycles through system, light and dark. `/plan` requests read-only collaboration. `/compact` starts native context compaction.
+- Type `/` to list commands, including `/skills`. The owner manages templates and custom commands under **工具与设置 → 任务模板**. The interface uses Simplified Chinese. The theme button cycles through system, light and dark. `/plan` requests read-only collaboration. `/compact` starts native context compaction.
 - While busy, sending queues another turn. Pause, resume, cancel or steer a running turn from the queue. Queues survive a closed tab but are cleared on server restart. Pins, version links and templates are shared in `data/webui-library.json`.
 - Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
 - Open the side panel from the header and use New tab to access Side chat, Review, Browser, Files or Side tasks.
@@ -126,7 +126,9 @@ Direct `localhost` access remains available without the password screen. LAN req
 
 Guest access starts disabled. In **工具与设置 → 访客管理**, add a workspace, choose a separate guest password and enable access. Copy the guest LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the guest password invalidates existing guest sessions.
 
-The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Guests in the same workspace share conversations, folders, pins, archives, templates and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its guest tasks and clears pending turns. Adding the same path again restores the organization.
+The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Guests in the same workspace share conversations, folders, pins, archives and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its guest tasks and clears pending turns. Adding the same path again restores the organization.
+
+Guests in every workspace can view and use all of the owner's templates and custom commands. Only the owner can create, edit or delete templates in the WebUI. Open guest tabs receive changes automatically.
 
 **Only share with trusted people.** Both ports share the Codex account, quota, app-server and `CODEX_HOME`. Keep `data/guest/workspaces/` intact, as it records which threads belong to guests. Other Codex clients may still display these threads. The WebUI filters history and file browsing. Guests can select full access and run commands outside the shared directory with the service account's privileges, including access to local services and the network.
 

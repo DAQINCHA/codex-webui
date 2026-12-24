@@ -188,6 +188,17 @@ function slashSuggestions(query, skills = []) {
   return items.filter(item => rank(item) < 3).sort((a, b) => rank(a) - rank(b));
 }
 
+// Keep an open slash menu in sync without reloading workspace skills.
+document.addEventListener('librarychange', () => {
+  const {match, items, selected} = autocompleteState;
+  if (match?.type !== 'slash') return;
+  const skills = items.filter(item => item.source === 'skill');
+  const next = slashSuggestions(match.query.toLowerCase(), skills);
+  autocompleteState.selected = Math.max(0, next.findIndex(item => item.id === items[selected]?.id));
+  autocompleteState.items = next;
+  renderComposerAutocomplete();
+});
+
 async function searchSlashSuggestions(match) {
   const cwd = currentComposerCwd() || state.config.home;
   const requestId = ++autocompleteState.requestId;

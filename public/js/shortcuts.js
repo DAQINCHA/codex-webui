@@ -1,4 +1,5 @@
 import { setMobileSidebarOpen } from "./panels.js";
+import { config } from "./access.js";
 import { $, state } from "./context.js";
 import { rpc } from "./bridge.js";
 import { resizePrompt } from "./sync.js";
@@ -34,6 +35,11 @@ function renderTemplates() {
   $('#templateCount').textContent = state.library.templates.length;
   const list = $('#templateList');
   list.replaceChildren();
+  if (config.guest && !state.library.templates.length) {
+    const empty = document.createElement('p');
+    empty.textContent = '暂无模板，主人添加后会显示在这里。';
+    list.append(empty);
+  }
   for (const item of state.library.templates) {
     const row = document.createElement('div');
     row.className = 'tool-row';
@@ -44,10 +50,13 @@ function renderTemplates() {
       $('#taskDialog').close();
       append(item.text);
     };
-    const edit = document.createElement('button');
-    edit.textContent = '编辑';
-    edit.onclick = () => editTemplate(item);
-    row.append(use, edit);
+    row.append(use);
+    if (!config.guest) {
+      const edit = document.createElement('button');
+      edit.textContent = '编辑';
+      edit.onclick = () => editTemplate(item);
+      row.append(edit);
+    }
     list.append(row);
   }
 }
@@ -128,9 +137,13 @@ export function initShortcuts() {
     openTemplates();
   };
   $('#exitPlan').onclick = () => setPlanMode(false);
+  document.addEventListener('librarychange', renderTemplates);
+  if (config.guest) {
+    $('#addTemplate').hidden = true;
+    return;
+  }
   $('#addTemplate').onclick = () => editTemplate();
   $('#cancelTemplate').onclick = () => { $('#templateForm').hidden = true };
   $('#templateForm').onsubmit = event => { event.preventDefault(); changeTemplate('save') };
   $('#removeTemplate').onclick = () => changeTemplate('remove');
-  document.addEventListener('librarychange', renderTemplates);
 }

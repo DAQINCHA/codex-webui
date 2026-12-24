@@ -116,7 +116,10 @@ const sidebarProjects = createSidebarProjects(request);
 const tasks = createTaskQueue({request, broadcast, workspace, approvals});
 const sideChats = createSideChats({request, sendRaw, workspace});
 const threadTitles = createThreadTitles({request, sendRaw});
-const library = createLibrary({dataDir, request, workspace, broadcast});
+const library = createLibrary({
+  dataDir, request, workspace, broadcast,
+  onTemplatesChanged:() => guests.refreshTemplates()
+});
 const guestAccess = createGuestAccess({
   dataDir, port, listeners, workspace, listen:guestPort => listen(guestPort, true),
   matchesOwnerPassword:password => password === environmentPassword || password === accessToken ||
@@ -137,6 +140,7 @@ const guestAccess = createGuestAccess({
 });
 const guests = createGuestRuntime({
   dataDir, request, broadcast, settings:guestAccess.initial,
+  getSharedTemplates:() => library.snapshot().templates,
   revoke({owns, snapshot}) {
     tasks.revoke(owns);
     sideChats.revoke(owns);
