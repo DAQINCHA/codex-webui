@@ -55,7 +55,7 @@ function addressRow(host, port) {
   return row;
 }
 
-export function initTeamSettings(settingsPath) {
+export function initTeamSettings() {
   const dialog = $('#teamDialog'), form = $('#teamPasswordForm'), error = $('#teamError');
   const settings = $('#teamSettings'), toggle = $('#toggleTeam');
   const password = $('#teamPassword'), edit = $('#editTeamPassword');
@@ -111,7 +111,7 @@ export function initTeamSettings(settingsPath) {
     error.textContent = change ? '' : '正在读取设置…';
     const request = loading = new AbortController();
     try {
-      const response = await fetch(settingsPath, {
+      const response = await fetch('/api/team-settings', {
         signal:request.signal, cache:'no-store', ...(change && {
           method:'POST', headers:{'content-type':'application/json'},
           body:JSON.stringify({...change, revision:current.revision})

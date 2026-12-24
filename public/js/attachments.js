@@ -1,5 +1,6 @@
 import { codexIcon } from '../codex-icons.js';
 import { isVideoPath, localDownloadUrl, localImageUrl, localVideoUrl } from '../rendering.js';
+import { workspaceUploadPath } from './access.js';
 
 const filePrefix = '附件路径：';
 
@@ -20,7 +21,8 @@ export function previewableImage(name) {
 export function buildUserInput(text, files) {
   const input = [];
   const lines = text ? [text] : [];
-  for (const {path} of files) {
+  for (const file of files) {
+    const path = workspaceUploadPath(file.path);
     if (/\.(?:gif|jpe?g|png|webp)$/i.test(path)) input.push({type:'localImage', path});
     else lines.push(filePrefix + JSON.stringify(path));
   }

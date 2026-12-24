@@ -714,8 +714,7 @@ async function handleHttp(req, res) {
     else unauthorizedResponse(res);
     return;
   }
-  // Tabs opened before the server restarted still use the previous URL.
-  if (url.pathname === "/api/team-settings" || url.pathname === "/api/guest-settings") {
+  if (url.pathname === "/api/team-settings") {
     if (req.team) return sendError(res, 403, "只有管理员可以管理团队");
     try {
       if (req.method === "GET") return sendJson(res, 200, teamAccess.status());

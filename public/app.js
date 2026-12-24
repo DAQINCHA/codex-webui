@@ -1,4 +1,4 @@
-import { config, teamSettingsPath } from "./js/access.js";
+import { config } from "./js/access.js";
 import { initTeamSettings } from "./js/team-settings.js";
 import { initTeamGroups } from "./js/team-groups.js";
 import { initShortcuts } from "./js/shortcuts.js";
@@ -298,7 +298,7 @@ function boot() {
   syncOverlayPanelMode();
   setStatus('connecting', '正在连接 Codex');
   state.config = config;
-  if (teamSettingsPath) initTeamSettings(teamSettingsPath);
+  if (config.teamManagement) initTeamSettings();
   if (config.team) {
     initTeamGroups();
     if (!config.workspaceId) {

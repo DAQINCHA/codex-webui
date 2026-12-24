@@ -1,4 +1,4 @@
-import { apiPath } from './js/access.js';
+import { apiPath, workspaceUploadPath } from './js/access.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
 import { codexIcon } from "./codex-icons.js";
 
@@ -133,7 +133,7 @@ export function isImageReference(value = "") {
 }
 
 function localFileUrl(endpoint, path, cwd) {
-  const query = new URLSearchParams({ path: String(path || "") });
+  const query = new URLSearchParams({ path: workspaceUploadPath(path) || "" });
   if (cwd) query.set("cwd", String(cwd));
   return apiPath(`${endpoint}?${query}`);
 }

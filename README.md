@@ -132,7 +132,7 @@ The sidebar shows the workspace name or a selector when multiple workspaces are 
 
 Team members in every workspace can view and use all of the admin's templates and custom commands. Only the admin can create, edit or delete templates in the WebUI. Open team tabs receive changes automatically.
 
-New installations store team thread membership in `data/team/workspaces/` and the team password hash and workspace settings in `data/team-access.json`. Upgrades continue using existing files and directories in place. Keep these records intact.
+Team conversations use `data/team/workspaces/` for thread membership, folders and uploads. The team password hash and workspace settings live in `data/team-access.json`. Keep both when upgrading or moving the service.
 
 **Only share with trusted people.** Both ports share the Codex account, quota, app-server and `CODEX_HOME`. Other Codex clients may still display team threads. The WebUI filters history and file browsing. Team members can select full access and run commands outside the shared directory with the service account's privileges, including access to local services and the network.
 
