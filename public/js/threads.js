@@ -5,13 +5,14 @@ import { sessionOptions } from "./versions.js";
 import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
+import { requestWaitingState, waitingStates } from "../codex-surfaces.js";
 import { sidebarThreadView } from "../ui-core.js";
 import { revealScene } from "../ui-motion.js";
 import { $, escapeHtml, formatAge, state, toast } from "./context.js";
-import { rpc } from "./bridge.js";
+import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft } from "./drafts.js";
-import { deletePlanAnswers } from "./questions.js";
+import { deletePlanAnswers, hasPendingQuestions } from "./questions.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { deleteThreadModel, renderContextUsage } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
@@ -348,11 +349,35 @@ async function deleteThread(thread) {
 
 function syncThreadWorkingRow(row, status) {
   if (!row) return;
-  const waiting = status?.activeFlags?.some(flag => flag === 'waitingOnApproval' || flag === 'waitingOnUserInput');
-  const working = status?.type === 'active' && !waiting;
-  row.querySelector('.thread-working-spinner').hidden = !working;
-  if (working) row.setAttribute('aria-description', '正在处理');
+  const threadId = row.dataset.id;
+  // 状态通知和实际请求可能先后抵达。优先展示会阻塞执行的审批。
+  const flags = new Set(status?.activeFlags);
+  for (const request of pendingApprovals.values()) {
+    if (request.params?.threadId === threadId) flags.add(requestWaitingState(request));
+  }
+  const kind = flags.has('waitingOnApproval') ? 'waitingOnApproval'
+    : flags.has('waitingOnUserInput') || hasPendingQuestions(threadId) ? 'waitingOnUserInput'
+    : status?.type === 'active' ? 'working' : '';
+  const slot = row.querySelector('.thread-status');
+  if (slot.dataset.state === kind) return;
+  slot.dataset.state = kind;
+  const waiting = waitingStates[kind];
+  slot.innerHTML = waiting ? codexIcon(waiting.icon)
+    : kind === 'working' ? '<span class="turn-working-spinner thread-working-spinner"></span>' : '';
+  slot.title = waiting?.label || (kind ? '正在处理' : '');
+  if (kind) row.setAttribute('aria-description', slot.title);
   else row.removeAttribute('aria-description');
+}
+
+export function refreshSidebarActivity(threadId, resolvedFlag) {
+  if (!threadId) return;
+  const thread = state.threads.find(item => item.id === threadId) || (state.active?.id === threadId ? state.active : null);
+  // 提交成功时不必等下一条状态推送。其他尚未结束的同类请求仍由上面的列表保留。
+  if (resolvedFlag && thread?.status?.activeFlags?.includes(resolvedFlag)) {
+    thread.status = {...thread.status, activeFlags:thread.status.activeFlags.filter(flag => flag !== resolvedFlag)};
+    state.threadListSignature = '';
+  }
+  syncThreadWorkingRow(document.querySelector(`.thread-item[data-id="${CSS.escape(threadId)}"]`), thread?.status);
 }
 
 function updateSidebarThreadActivity(method, params) {
@@ -547,10 +572,10 @@ function renderThreads() {
       time.textContent = formatAge(modifiedAt(thread));
       meta.append(time);
       const options = sessionOptionsButton(thread);
-      const spinner = document.createElement('span');
-      spinner.className = 'turn-working-spinner thread-working-spinner';
-      spinner.setAttribute('aria-hidden', 'true');
-      row.append(spinner, threadLabel(thread, pinned), meta, options);
+      const status = document.createElement('span');
+      status.className = 'thread-status';
+      status.setAttribute('aria-hidden', 'true');
+      row.append(status, threadLabel(thread, pinned), meta, options);
       syncThreadWorkingRow(row, thread.status);
       const open = () => openThread(thread.id, null, {sidebarRow: row});
       row.onclick = event => {

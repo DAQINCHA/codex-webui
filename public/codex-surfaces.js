@@ -1,4 +1,18 @@
-// 子代理会独立发出 turn/completed，而且不一定在普通会话列表中。
+export const waitingStates = {
+  waitingOnApproval: {icon:"shield", label:"等待权限审批"},
+  waitingOnUserInput: {icon:"circleHelp", label:"有问题待回答"},
+};
+
+export function requestWaitingState(request) {
+  switch (request.method) {
+    case "item/tool/requestUserInput": return "waitingOnUserInput";
+    case "item/commandExecution/requestApproval":
+    case "item/fileChange/requestApproval":
+    case "item/permissions/requestApproval": return "waitingOnApproval";
+  }
+}
+
+// 子代理会独立发出通知，而且不一定在普通会话列表中。
 // 只接受能确认来源的主会话。用户自己创建的分支也有独立的主会话编号。
 function isMainThread(thread) {
   return thread.ephemeral === false && !thread.sideTask && !thread.parentThreadId &&
@@ -7,7 +21,12 @@ function isMainThread(thread) {
 }
 
 export async function taskNotificationThread({threadId, turn}, request, cached) {
-  if (!threadId || !turn?.id || !["completed", "failed"].includes(turn.status)) return null;
+  if (!turn?.id || !["completed", "failed"].includes(turn.status)) return null;
+  return notificationThread(threadId, request, cached);
+}
+
+export async function notificationThread(threadId, request, cached) {
+  if (!threadId) return null;
   if (cached?.id === threadId && cached.source && typeof cached.ephemeral === "boolean") {
     if (!isMainThread(cached)) return null;
     if (cached.name?.trim() && (cached.cwd || cached.sidebarProject || cached.projectless)) return cached;

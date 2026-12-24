@@ -1,20 +1,21 @@
 import { codexIcon } from "../codex-icons.js";
-import { buildApprovalModel, permissionRows } from "../codex-surfaces.js";
+import { buildApprovalModel, permissionRows, requestWaitingState } from "../codex-surfaces.js";
 import { patchAssistantMarkdown } from "../rendering.js";
 import { applyTerminalInteraction, ensureActivity, updateActivitySummary } from "./activity.js";
 import { $, escapeHtml, scrollBottom, state, toast } from "./context.js";
 import { pendingApprovals, respondToCodex } from "./bridge.js";
 import { resumeFollowingBeforeUpdate, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
-import { notifyTaskCompleted } from "./notifications.js";
+import { clearPendingBanner, notifyPending, notifyTaskCompleted } from "./notifications.js";
 import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
-import { questionForm, receiveQuestionItem, restoreQuestions, savePlanAnswer, showQuestionReplies } from "./questions.js";
+import { clearPendingQuestions, questionForm, receiveQuestionItem, restoreQuestions, savePlanAnswer, showQuestionReplies } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
 import { invalidateArchiveCount, loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
 import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
+  refreshSidebarActivity,
   renderThreads,
   shortPath,
   updateThreadName,
@@ -25,31 +26,26 @@ import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./ti
 function onNotification(method, p) {
   if (method === 'thread/archived' || method === 'thread/unarchived' || method === 'thread/deleted') invalidateArchiveCount();
   if (method === 'thread/archived' || method === 'thread/deleted') {
+    clearPendingQuestions(p.threadId);
     const thread = state.threads.find(item => item.id === p.threadId);
     if (thread) delete thread.pendingListUntil;
     return refreshThreadsSoon({historyChanged: true});
   }
   if (method === 'thread/unarchived') return refreshThreadsSoon({historyChanged: true});
-  if (method === 'serverRequest/resolved') pendingApprovals.delete(p.requestId);
+  if (method === 'serverRequest/resolved') return resolveServerRequest(p.requestId);
+  if (method === 'turn/started') clearPendingQuestions(p.threadId || state.active?.id, p.turn?.id);
   if (method === 'thread/status/changed' || method === 'turn/started' || method === 'turn/completed') updateSidebarThreadActivity(method, p);
   if (method === 'turn/completed') notifyTaskCompleted(p);
   if (p.threadId && p.threadId !== state.active?.id) {
+    if (method === 'item/completed') receiveQuestionItem(p.item, p.turnId, p.threadId);
     if (method === 'turn/completed') {
+      restoreQuestions(p.turn, p.threadId, true);
       refreshThreadsSoon();
       return;
     }
-    if (method.startsWith('item/') || method.startsWith('turn/') || method === 'serverRequest/resolved') return;
+    if (method.startsWith('item/') || method.startsWith('turn/')) return;
   }
   resumeFollowingBeforeUpdate();
-  if (method === 'serverRequest/resolved') {
-    const request = state.requestCards.get(p.requestId);
-    if (request) {
-      state.requestCards.delete(p.requestId);
-      request.card.remove();
-      setApprovalWaiting(request.group, request.itemId, false);
-    }
-    return;
-  }
   if (method === 'thread/compacted') {
     updateContextUsage(p.threadId, null);
     if (p.threadId === state.active?.id) {
@@ -119,7 +115,7 @@ function onNotification(method, p) {
     if ((!p.threadId || p.threadId === state.active?.id) && (!p.turn?.id || activeTurnId() === p.turn.id)) setActiveTurnId('');
     if (p.turn?.items) for (const i of p.turn.items) upsertItem(i, p.turn.id);
     if (p.turn?.items) showQuestionReplies(p.turn.items);
-    restoreQuestions(p.turn);
+    restoreQuestions(p.turn, state.active?.id, true);
     if (p.turn?.id) syncWorkedForDivider(p.turn.id, turnDurationMs(p.turn));
     scheduleActiveThreadSync(0);
     refreshThreadsSoon()
@@ -155,9 +151,9 @@ function setApprovalWaiting(group, itemId, waiting) {
   syncCompactHint();
   if (!group) return;
   const row = itemId ? group.querySelector(`[data-item-id="${CSS.escape(itemId)}"]`) : null, summary = group.querySelector('.activity-summary-copy');
-  group.classList.toggle('waiting-approval', waiting);
+  group.classList.toggle('waiting-approval', Boolean(waiting));
   if (waiting) {
-    summary.textContent = '正在等待审批';
+    summary.textContent = waiting === 'waitingOnUserInput' ? '正在等待回答' : '正在等待审批';
     summary.classList.remove('loading-shimmer');
     if (row) {
       row.querySelector('.activity-name')?.classList.remove('loading-shimmer');
@@ -232,32 +228,47 @@ function renderApprovalActions(card, model, answer) {
   };
 }
 
-async function onServerRequest(req) {
-  if (![
-    'item/tool/requestUserInput',
-    'item/commandExecution/requestApproval',
-    'item/fileChange/requestApproval',
-    'item/permissions/requestApproval'
-  ].includes(req.method)) return;
-  pendingApprovals.set(req.id, req);
+const requestNoticeId = req => `request:${req.params?.threadId}:${req.params?.turnId}:${req.id}`;
+
+// 本页提交、其他窗口处理、断线重连都从这里移除待办。
+function resolveServerRequest(id) {
+  const req = pendingApprovals.get(id);
+  if (!req) return;
+  pendingApprovals.delete(id);
+  clearPendingBanner(requestNoticeId(req));
+  refreshSidebarActivity(req.params?.threadId, requestWaitingState(req));
+  const entry = state.requestCards.get(id);
+  if (!entry) return;
+  state.requestCards.delete(id);
+  entry.card.remove();
+  const next = [...state.requestCards.values()].find(other => other.group === entry.group);
+  setApprovalWaiting(entry.group, entry.itemId, next?.kind);
+}
+
+function onServerRequest(req) {
+  const kind = requestWaitingState(req);
+  if (!kind) return;
   const p = req.params || {};
+  if (!pendingApprovals.has(req.id)) {
+    pendingApprovals.set(req.id, req);
+    refreshSidebarActivity(p.threadId);
+    void notifyPending(p.threadId, kind, requestNoticeId(req), () => pendingApprovals.get(req.id) === req);
+  }
   if (p.threadId && p.threadId !== state.active?.id) return;
   if (state.requestCards.get(req.id)?.card.isConnected) return;
   resumeFollowingBeforeUpdate();
   const group = ensureActivity(p.turnId || 'approval', $('#conversation'), p.itemId);
-  if (req.method === 'item/tool/requestUserInput') {
+  if (kind === 'waitingOnUserInput') {
     const questions = p.questions || [];
     const card = questionForm(questions, async values => {
       const answers = Object.fromEntries(questions.map(({id}, index) => [id, {answers: [values[index]]}]));
       await respondToCodex(req.id, {answers});
       savePlanAnswer(req, values);
-      pendingApprovals.delete(req.id);
-      state.requestCards.delete(req.id);
-      setApprovalWaiting(group, p.itemId, false);
+      resolveServerRequest(req.id);
     });
     $('#questionDeck').prepend(card);
-    state.requestCards.set(req.id, {card, group, itemId: p.itemId});
-    setApprovalWaiting(group, p.itemId, true);
+    state.requestCards.set(req.id, {card, group, itemId: p.itemId, kind});
+    setApprovalWaiting(group, p.itemId, kind);
     scrollBottom();
     return;
   }
@@ -270,10 +281,7 @@ async function onServerRequest(req) {
     buttons.forEach(button => button.disabled = true);
     try {
       await respondToCodex(req.id, model.kind === 'permission' ? decision : {decision});
-      pendingApprovals.delete(req.id);
-      state.requestCards.delete(req.id);
-      setApprovalWaiting(group, p.itemId, false);
-      card.remove();
+      resolveServerRequest(req.id);
     } catch (error) {
       buttons.forEach(button => button.disabled = false);
       toast(error.message);
@@ -282,9 +290,9 @@ async function onServerRequest(req) {
   renderApprovalActions(card, model, answer);
   card.querySelector('.approval-review-link')?.addEventListener('click', () => openReviewPanel(diffForTurn(p.turnId)));
   group.after(card);
-  state.requestCards.set(req.id, {card, group, itemId: p.itemId});
-  setApprovalWaiting(group, p.itemId, true);
+  state.requestCards.set(req.id, {card, group, itemId: p.itemId, kind});
+  setApprovalWaiting(group, p.itemId, kind);
   scrollBottom()
 }
 
-export { onNotification, onServerRequest, setApprovalWaiting };
+export { onNotification, onServerRequest, resolveServerRequest };

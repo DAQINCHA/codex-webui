@@ -131,6 +131,7 @@ body.side-panel-open{--changes-w:var(--right-panel-size)}
   --app-hover:color-mix(in oklab,var(--app-text) 5%,transparent);
   --app-input:#f7f7f7;
   --app-link:#175ea8;
+  --app-approval:#b75408;
   --app-success:#197443;
   --app-danger:#a52f2a;
   --app-decoration-added:#00a240;
@@ -167,6 +168,7 @@ body.side-panel-open{--changes-w:var(--right-panel-size)}
   --app-fog:rgba(255,255,255,.025);
   --app-input:#242424;
   --app-link:#9bb9e5;
+  --app-approval:#f5aa55;
   --app-success:#75ad8c;
   --app-danger:#d17770;
   --app-decoration-added:#40c977;
@@ -905,8 +907,11 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .thread-item{height:var(--thread-row-height);padding:0 8px 0 32px;border-radius:10px;color:var(--app-text-secondary)}
 .thread-item:hover{background:var(--app-hover);color:var(--app-text)}
 .thread-item.active{background:color-mix(in srgb,var(--app-text) 10%,transparent);color:var(--app-text)}
-.thread-item .thread-working-spinner{position:absolute;left:12px;width:12px;height:12px}
-.thread-working-spinner[hidden]{display:none}
+.thread-status{position:absolute;left:9px;display:grid;place-items:center;width:18px;height:18px}
+.thread-status:empty{display:none}
+.sidebar-project-group[data-project="__pinned__"] .thread-status{top:7px}
+.thread-status svg{stroke-width:2}
+.thread-status .thread-working-spinner{width:12px;height:12px}
 .session-options{display:grid;place-items:center;flex:0 0 26px;height:26px;border-radius:7px;color:var(--app-text-secondary);opacity:0}
 .thread-item:is(:hover,:focus-within) .session-options,.session-options[aria-expanded=true]{opacity:1}
 .session-options:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--app-hover);color:var(--app-text)}
@@ -1468,7 +1473,9 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 }
 .task-banner-open:hover { background:var(--app-hover) }
 .task-banner-open .icon-slot { color:var(--app-success) }
-.task-banner.failed .task-banner-open .icon-slot { color:var(--app-danger) }
+.task-banner[data-state=failed] .task-banner-open .icon-slot { color:var(--app-danger) }
+.thread-status[data-state=waitingOnApproval], .task-banner[data-state=waitingOnApproval] .task-banner-open .icon-slot { color:var(--app-approval) }
+.thread-status[data-state=waitingOnUserInput], .task-banner[data-state=waitingOnUserInput] .task-banner-open .icon-slot { color:var(--app-link) }
 .task-banner-open span:last-child { min-width:0 }
 .task-banner strong, .task-banner small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .task-banner button:focus-visible { outline:2px solid var(--app-link); outline-offset:1px }

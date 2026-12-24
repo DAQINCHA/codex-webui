@@ -2,6 +2,8 @@ import { codexIcon } from "../codex-icons.js";
 import { questionAnswerText, questionReplies, renderQuestionSummary } from "../rendering.js";
 import { $, state, toast } from "./context.js";
 import { sendQuestionAnswer } from "./composer.js";
+import { clearPendingBanner, notifyPending } from "./notifications.js";
+import { refreshSidebarActivity } from "./threads.js";
 
 // 暂停等待的计划提问和不中断任务的提问使用相同的控件，提交途径不同。
 export function questionForm(questions, submit, showError = toast) {
@@ -93,7 +95,14 @@ export function questionForm(questions, submit, showError = toast) {
   return form;
 }
 
+// 切换会话会清空当前页面的卡片，未答问题随会话保留。任务结束后仍可回答。
+const pendingQuestions = new Map();
 const handled = new Set();
+const questionKey = (threadId, id) => `question:${threadId}:${id}`;
+
+export function hasPendingQuestions(threadId) {
+  return pendingQuestions.has(threadId);
+}
 
 // 保留原消息节点给复制、搜索和消息刻度用。快照同步时不重建已展开的详情。
 export function showQuestionRecord(node, questions, values) {
@@ -116,6 +125,7 @@ export function showQuestionReplies(items, previous) {
     original.dataset.replyId = reply.id;
     original.hidden = true;
     state.liveQuestions.delete(question.id);
+    finishQuestion(state.active?.id, question.id);
   }
 }
 
@@ -163,36 +173,64 @@ export function deletePlanAnswers(threadId) {
   try { localStorage.removeItem(planKey(threadId)) } catch {}
 }
 
-function finishQuestion(card) {
-  handled.add(card.dataset.questionId);
+function finishQuestion(threadId, id) {
+  const pending = pendingQuestions.get(threadId);
+  if (!pending?.delete(id)) return;
+  if (!pending.size) pendingQuestions.delete(threadId);
+  const key = questionKey(threadId, id);
+  handled.add(key);
   if (handled.size > 128) handled.delete(handled.values().next().value);
-  const original = state.items.get(card.dataset.questionId);
+  clearPendingBanner(key);
+  refreshSidebarActivity(threadId, 'waitingOnUserInput');
+  if (threadId !== state.active?.id) return;
+  const original = state.items.get(id);
   if (original && !original.dataset.replyId) original.hidden = false;
-  card.remove();
+  $('#questionDeck').querySelector(`[data-question-id="${CSS.escape(id)}"]`)?.remove();
 }
 
-export function receiveQuestionItem(item, turnId) {
-  const deck = $('#questionDeck');
+export function clearPendingQuestions(threadId, exceptTurnId) {
+  for (const [id, entry] of pendingQuestions.get(threadId) || []) {
+    if (!exceptTurnId || entry.turnId !== exceptTurnId) finishQuestion(threadId, id);
+  }
+}
+
+export function receiveQuestionItem(item, turnId, threadId = state.active?.id, notify = true) {
+  if (!threadId || !item) return;
+  const active = threadId === state.active?.id;
   if (item.type === 'userMessage') {
-    showQuestionReplies([item], [...state.liveQuestions.values()]);
-    for (const card of deck.querySelectorAll('[data-question-id]')) {
-      if (card.dataset.turnId !== turnId || !deck.querySelector('[aria-busy="true"]')) finishQuestion(card);
-    }
-    for (const id of state.liveQuestions.keys()) {
-      if (handled.has(id)) state.liveQuestions.delete(id);
+    const submitting = active && $('#questionDeck').querySelector('[aria-busy="true"]');
+    if (active) showQuestionReplies([item], [...state.liveQuestions.values()]);
+    clearPendingQuestions(threadId, submitting ? turnId : undefined);
+    if (active) {
+      for (const id of state.liveQuestions.keys()) {
+        if (handled.has(questionKey(threadId, id))) state.liveQuestions.delete(id);
+      }
     }
     return;
   }
   if (item.type !== 'agentMessage' || !Array.isArray(item.questions) || !item.questions.length || !item.id) return;
-  const threadId = state.active?.id;
-  if (!threadId || handled.has(item.id) || [...deck.children].some(card => card.dataset.questionId === item.id)) return;
+  const key = questionKey(threadId, item.id);
+  if (handled.has(key)) return;
+  let pending = pendingQuestions.get(threadId);
+  if (!pending) {
+    pending = new Map();
+    pendingQuestions.set(threadId, pending);
+  }
+  if (!pending.has(item.id)) {
+    pending.set(item.id, {turnId, item});
+    refreshSidebarActivity(threadId);
+    if (notify) void notifyPending(threadId, 'waitingOnUserInput', key, () => pending.has(item.id));
+  }
+  if (!active) return;
+  const deck = $('#questionDeck');
+  if ([...deck.children].some(card => card.dataset.questionId === item.id)) return;
   const questions = item.questions;
   const card = questionForm(questions, async values => {
     await sendQuestionAnswer(threadId, turnId, questionAnswerText(questions, values));
     // 提交确认和用户消息可能先后到达。消息尚未出现时先在问题原位展示答案。
     const node = state.items.get(item.id);
     if (threadId === state.active?.id && node && !node.dataset.replyId) showQuestionRecord(node, questions, values);
-    finishQuestion(card);
+    finishQuestion(threadId, item.id);
   });
   state.liveQuestions.set(item.id, item);
   card.dataset.questionId = item.id;
@@ -205,7 +243,7 @@ export function receiveQuestionItem(item, turnId) {
   dismiss.innerHTML = codexIcon('x');
   dismiss.onclick = () => {
     state.liveQuestions.delete(item.id);
-    finishQuestion(card);
+    finishQuestion(threadId, item.id);
   };
   card.prepend(dismiss);
   const original = state.items.get(item.id);
@@ -214,14 +252,18 @@ export function receiveQuestionItem(item, turnId) {
 }
 
 // 只恢复最新一轮里最后一条用户消息之后的问题，翻看旧记录时不重新提问。
-export function restoreQuestions(turn) {
+export function restoreQuestions(turn, threadId = state.active?.id, notify = turn?.status === 'inProgress') {
   const items = turn?.items || [];
   const lastUser = items.findLastIndex(item => item.type === 'userMessage');
-  for (const card of $('#questionDeck').querySelectorAll('[data-question-id]')) {
-    const index = items.findIndex(item => item.id === card.dataset.questionId);
-    if (index >= 0 && index < lastUser) finishQuestion(card);
+  for (const [id, entry] of pendingQuestions.get(threadId) || []) {
+    const index = items.findIndex(item => item.id === id);
+    if (index >= 0 && index < lastUser) finishQuestion(threadId, id);
+    // 刚切回会话时，历史记录里可能还没有实时推送里的问题和选项。
+    else if (threadId === state.active?.id && entry.turnId === turn?.id) {
+      receiveQuestionItem(entry.item, entry.turnId, threadId, false);
+    }
   }
   for (const item of items.slice(lastUser + 1)) {
-    if (item.questions?.length) receiveQuestionItem(item, turn.id);
+    if (item.questions?.length) receiveQuestionItem(item, turn.id, threadId, notify);
   }
 }

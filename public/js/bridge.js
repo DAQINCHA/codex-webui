@@ -5,7 +5,7 @@ import { createBridgeError } from "../bridge-errors.js";
 import { filterAppModels } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
 import { $, state, toast } from "./context.js";
-import { onNotification, onServerRequest, setApprovalWaiting } from "./events.js";
+import { onNotification, onServerRequest, resolveServerRequest } from "./events.js";
 import { openThread } from "./history.js";
 import { loadPermissionProfiles, renderModels, syncModelLabel } from "./models.js";
 import { loadAccount } from "./settings.js";
@@ -62,13 +62,9 @@ function respondToCodex(requestId, result, error) {
 const pendingApprovals = new Map();
 
 function reconcileApprovals(requests) {
-  pendingApprovals.clear();
-  for (const req of requests) pendingApprovals.set(req.id, req);
-  for (const [id, entry] of state.requestCards) {
-    if (pendingApprovals.has(id)) continue;
-    entry.card.remove();
-    state.requestCards.delete(id);
-    setApprovalWaiting(entry.group, entry.itemId, false);
+  const current = new Set(requests.map(req => req.id));
+  for (const id of pendingApprovals.keys()) {
+    if (!current.has(id)) resolveServerRequest(id);
   }
   for (const req of requests) onServerRequest(req);
 }

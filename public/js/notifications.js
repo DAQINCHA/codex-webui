@@ -1,5 +1,5 @@
 import { codexIcon } from "../codex-icons.js";
-import { taskNotificationThread } from "../codex-surfaces.js";
+import { notificationThread, taskNotificationThread, waitingStates } from "../codex-surfaces.js";
 import { rpc } from "./bridge.js";
 import { $, scrollBottom, state } from "./context.js";
 import { openThread } from "./history.js";
@@ -113,18 +113,22 @@ function visitThread(id) {
   scrollBottom();
 }
 
-function showBanner(threadId, label, title, failed) {
+function showBanner(thread, label, kind, pendingId) {
+  const title = thread.name || thread.preview ? titleOf(thread) : '新对话';
+  const icon = waitingStates[kind]?.icon || (kind === 'failed' ? 'triangleAlert' : 'check');
   const list = $('#taskBanners'), row = document.createElement('div');
-  row.className = 'task-banner' + (failed ? ' failed' : '');
+  row.className = 'task-banner';
+  row.dataset.state = kind;
+  if (pendingId) row.dataset.pendingId = pendingId;
   row.innerHTML = `<button type="button" class="task-banner-open">
-    ${codexIcon(failed ? 'triangleAlert' : 'check')}<span><strong></strong><small></small></span>
+    ${codexIcon(icon)}<span><strong></strong><small></small></span>
   </button><button type="button" class="icon-button" aria-label="关闭通知">${codexIcon('x')}</button>`;
   row.querySelector('strong').textContent = label;
   row.querySelector('small').textContent = title;
   row.querySelector('.task-banner-open').title = label + '\n' + title;
   row.querySelector('.task-banner-open').onclick = () => {
     row.remove();
-    visitThread(threadId);
+    visitThread(thread.id);
   };
   row.querySelector('.icon-button').onclick = () => row.remove();
   list.prepend(row);
@@ -144,12 +148,12 @@ function showBanner(threadId, label, title, failed) {
   else dismiss();
 }
 
-// 同一个任务会广播到每个标签页。仅记最近的编号，让前台页面优先处理。
-const recentTurns = new Set();
-function claimTurn(id) {
-  if (recentTurns.has(id)) return false;
-  recentTurns.add(id);
-  if (recentTurns.size > 32) recentTurns.delete(recentTurns.values().next().value);
+// 同一个事件会广播到每个标签页。仅记最近的编号，让前台页面优先处理。
+const recentNotices = new Set();
+function claimNotice(id) {
+  if (recentNotices.has(id)) return false;
+  recentNotices.add(id);
+  if (recentNotices.size > 32) recentNotices.delete(recentNotices.values().next().value);
   const key = 'codex-webui-notified-turns';
   try {
     const recent = JSON.parse(localStorage.getItem(key) || '[]');
@@ -159,19 +163,46 @@ function claimTurn(id) {
   return true;
 }
 
+function scheduleNotice(deliver) {
+  const delay = document.hidden ? 300 : document.hasFocus() ? 0 : 100;
+  setTimeout(() => {
+    if (navigator.locks) void navigator.locks.request('codex-webui-notifications', deliver).catch(deliver);
+    else deliver();
+  }, delay);
+}
+
+function cachedThread(threadId) {
+  return state.active?.id === threadId ? state.active : state.threads.find(t => t.id === threadId);
+}
+
+export async function notifyPending(threadId, kind, id, stillPending) {
+  if (!$('#notifyBanner').checked || state.sideTasks.has(threadId)) return;
+  const thread = await notificationThread(threadId, rpc, cachedThread(threadId));
+  if (!thread) return;
+  scheduleNotice(() => {
+    if (!$('#notifyBanner').checked || state.sideTasks.has(threadId) || !stillPending() || !claimNotice(id)) return;
+    showBanner(thread, waitingStates[kind].label + ' · ' + threadWorkspaceName(thread), kind, id);
+  });
+}
+
+export function clearPendingBanner(id) {
+  for (const row of $('#taskBanners').children) {
+    if (row.dataset.pendingId === id) row.remove();
+  }
+}
+
 export async function notifyTaskCompleted(params) {
   const {threadId, turn} = params;
   if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId)) return;
-  const cached = state.active?.id === threadId ? state.active : state.threads.find(t => t.id === threadId);
-  const thread = await taskNotificationThread(params, rpc, cached);
+  const thread = await taskNotificationThread(params, rpc, cachedThread(threadId));
   if (!thread) return;
   const id = thread.id + ':' + turn.id;
   const failed = turn.status === 'failed';
   const workspace = threadWorkspaceName(thread);
   const label = (failed ? '任务失败' : '任务完成') + ' · ' + workspace;
   const title = thread.name?.trim() || '新对话';
-  function deliver() {
-    if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId) || !claimTurn(id)) return;
+  scheduleNotice(() => {
+    if ($('#taskNotifications').dataset.enabled !== 'true' || state.sideTasks.has(threadId) || !claimNotice(id)) return;
     if ($('#notifySound').checked) {
       try { playSound(failed) } catch {}
     }
@@ -187,11 +218,6 @@ export async function notifyTaskCompleted(params) {
         return;
       } catch {}
     }
-    if ($('#notifyBanner').checked) showBanner(threadId, label, thread.name || thread.preview ? titleOf(thread) : title, failed);
-  }
-  const delay = document.hidden ? 300 : document.hasFocus() ? 0 : 100;
-  setTimeout(() => {
-    if (navigator.locks) void navigator.locks.request('codex-webui-notifications', deliver).catch(deliver);
-    else deliver();
-  }, delay);
+    if ($('#notifyBanner').checked) showBanner(thread, label, turn.status);
+  });
 }
