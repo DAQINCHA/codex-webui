@@ -3,7 +3,8 @@ import { createUserMessage } from "./user-message.js";
 import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
-import { agentMessageText, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from "../rendering.js";
+import { agentMessageText, questionReplies, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from "../rendering.js";
+import { showPlanAnswers, showQuestionRecord, showQuestionReplies } from "./questions.js";
 import {
   activityItemId,
   activityOutput,
@@ -98,7 +99,7 @@ function clearTurnPlaceholder(root) {
   root.querySelector(':scope > [data-notice]')?.remove();
 }
 
-function renderTurn(turn, root = $('#conversation'), preserveItems = null) {
+function renderTurn(turn, root = $('#conversation'), preserveItems = null, previousTurn) {
   if (turn.items?.length) clearTurnPlaceholder(root);
   const stream = state.turns.get(turn.id)?.querySelector('.turn-event-stream');
   const events = stream ? new Set() : null;
@@ -112,6 +113,8 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null) {
     if (el) events?.add(el);
   }
   if (hasFileChanges) syncTurnReviewFromItems(turn.id);
+  showQuestionReplies(turn.items || [], previousTurn?.items);
+  showPlanAnswers(turn.id);
   if (stream && !preserveItems) reconcileTurnStream(turn.id, stream, events, changed);
   // 一整轮排好顺序后再统计每组，避免每插入一条命令就重算整组。
   for (const group of changed) updateActivitySummary(group);
@@ -122,18 +125,29 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null) {
 export function renderOpeningMessages(turns) {
   const preview = document.createElement('div');
   preview.dataset.notice = 'preview';
+  const replies = questionReplies(turns.flatMap(turn => turn.items || []));
+  const answered = new Set(replies.map(pair => pair.question.id));
+  const answers = new Map(replies.map(pair => [pair.reply.id, pair]));
   for (const turn of turns) {
     for (const item of turn.items || []) {
+      if (answered.has(item.id)) continue;
       const node = document.createElement('article');
       if (item.type === 'userMessage') {
         node.className = 'turn user-turn';
         node.dataset.userTurnId = turn.id;
         node.append(createUserMessage(userInputSummary(item.content)));
+        const pair = answers.get(item.id);
+        if (pair) showQuestionRecord(node, pair.question.questions, pair.values);
       } else if (item.type === 'agentMessage') {
-        const text = agentMessageText(item);
-        if (!text) continue;
-        node.className = 'turn assistant-response message-text';
-        node.innerHTML = renderFileMarkdown(text);
+        if (item.questions?.length) {
+          node.className = 'turn assistant-response';
+          showQuestionRecord(node, item.questions);
+        } else {
+          const text = agentMessageText(item);
+          if (!text) continue;
+          node.className = 'turn assistant-response message-text';
+          node.innerHTML = renderFileMarkdown(text);
+        }
       } else continue;
       node.dataset.previewId = item.id;
       preview.append(node);
@@ -188,7 +202,9 @@ function claimEquivalentAgentMessage(item, turnId) {
 }
 
 function placeAgentMessage(el, item, timeline) {
-  const commentary = item.phase === 'commentary', slot = timeline.querySelector(commentary ? '.turn-event-stream' : '.turn-final-slot');
+  // 提问有时也标为 final_answer，始终留在提问当时的位置。
+  const commentary = item.phase === 'commentary' || item.questions?.length || el.querySelector('.question-record');
+  const slot = timeline.querySelector(commentary ? '.turn-event-stream' : '.turn-final-slot');
   el.className = commentary ? 'assistant-response assistant-commentary' : 'assistant-response';
   if (commentary) {
     delete el.dataset.localConversationFinalAssistant;
@@ -360,7 +376,8 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     placeAgentMessage(el, item, timeline);
     body.dataset.raw = text;
     delete body.__mdState;
-    body.innerHTML = renderAssistantMarkdown(text, {cwd})+renderItemImages(item, {cwd, className: 'message-image-grid structured-message-images', excludeText: text});
+    if (item.questions?.length) showQuestionRecord(el, item.questions);
+    else body.innerHTML = renderAssistantMarkdown(text, {cwd})+renderItemImages(item, {cwd, className: 'message-image-grid structured-message-images', excludeText: text});
     if (live) syncWorkedForDivider(turnId)
   }
   if (item.type === 'imageGeneration') {

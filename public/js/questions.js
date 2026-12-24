@@ -1,4 +1,5 @@
 import { codexIcon } from "../codex-icons.js";
+import { questionAnswerText, questionReplies, renderQuestionSummary } from "../rendering.js";
 import { $, state, toast } from "./context.js";
 import { sendQuestionAnswer } from "./composer.js";
 
@@ -94,19 +95,91 @@ export function questionForm(questions, submit, showError = toast) {
 
 const handled = new Set();
 
+// 保留原消息节点给复制、搜索和消息刻度用。快照同步时不重建已展开的详情。
+export function showQuestionRecord(node, questions, values) {
+  let record = node.querySelector(':scope > .question-record');
+  if (record && (!values || record.dataset.answered)) return;
+  if (!record) {
+    record = document.createElement('div');
+    record.className = 'question-record';
+    node.prepend(record);
+  }
+  if (values) record.dataset.answered = 'true';
+  record.innerHTML = renderQuestionSummary(questions, values);
+}
+
+export function showQuestionReplies(items, previous) {
+  for (const {question, reply, values} of questionReplies(items, previous)) {
+    const original = state.items.get(question.id), message = state.items.get(reply.id);
+    if (!original || !message) continue;
+    showQuestionRecord(message, question.questions, values);
+    original.dataset.replyId = reply.id;
+    original.hidden = true;
+    state.liveQuestions.delete(question.id);
+  }
+}
+
+// 计划模式的回答通过工具提交，不会形成一条用户消息。只在当前浏览器留存非保密内容。
+const planKey = threadId => 'codex-webui-plan-answers:' + threadId;
+
+function planAnswers(threadId) {
+  try {
+    const entries = JSON.parse(localStorage.getItem(planKey(threadId)));
+    if (Array.isArray(entries)) return entries;
+  } catch {}
+  return [];
+}
+
+export function showPlanAnswers(turnId, entries = planAnswers(state.active?.id)) {
+  const stream = state.turns.get(turnId)?.querySelector('.turn-event-stream');
+  if (!stream) return;
+  for (const entry of entries) {
+    if (entry.turnId !== turnId || stream.querySelector(`[data-plan-answer="${CSS.escape(entry.id)}"]`)) continue;
+    const row = document.createElement('div');
+    row.dataset.planAnswer = entry.id;
+    showQuestionRecord(row, entry.questions, entry.values);
+    stream.append(row);
+  }
+}
+
+export function savePlanAnswer({id, params}, values) {
+  const {threadId, turnId, itemId, questions} = params;
+  if (!threadId || !turnId) return;
+  const entries = planAnswers(threadId);
+  entries.push({
+    id:String(itemId ?? id), turnId,
+    questions:questions.map(q => q.isSecret ? {title:q.title || q.question, isSecret:true} : q),
+    values:values.map((value, index) => questions[index].isSecret ? null : value)
+  });
+  if (threadId === state.active?.id) showPlanAnswers(turnId, entries);
+  try {
+    localStorage.setItem(planKey(threadId), JSON.stringify(entries));
+  } catch {
+    toast('回答已提交，浏览器无法保存这条计划问答。');
+  }
+}
+
+export function deletePlanAnswers(threadId) {
+  try { localStorage.removeItem(planKey(threadId)) } catch {}
+}
+
 function finishQuestion(card) {
   handled.add(card.dataset.questionId);
   if (handled.size > 128) handled.delete(handled.values().next().value);
   const original = state.items.get(card.dataset.questionId);
-  if (original) original.hidden = false;
+  if (original && !original.dataset.replyId) original.hidden = false;
   card.remove();
 }
 
 export function receiveQuestionItem(item, turnId) {
   const deck = $('#questionDeck');
   if (item.type === 'userMessage') {
+    showQuestionReplies([item], [...state.liveQuestions.values()]);
     for (const card of deck.querySelectorAll('[data-question-id]')) {
       if (card.dataset.turnId !== turnId || !deck.querySelector('[aria-busy="true"]')) finishQuestion(card);
+    }
+    for (const id of state.liveQuestions.keys()) {
+      if (handled.has(id)) state.liveQuestions.delete(id);
     }
     return;
   }
@@ -115,11 +188,13 @@ export function receiveQuestionItem(item, turnId) {
   if (!threadId || handled.has(item.id) || [...deck.children].some(card => card.dataset.questionId === item.id)) return;
   const questions = item.questions;
   const card = questionForm(questions, async values => {
-    const text = values.length === 1 ? values[0] :
-      values.map((value, index) => questions[index].title + '：' + value).join('\n');
-    await sendQuestionAnswer(threadId, turnId, text);
+    await sendQuestionAnswer(threadId, turnId, questionAnswerText(questions, values));
+    // 提交确认和用户消息可能先后到达。消息尚未出现时先在问题原位展示答案。
+    const node = state.items.get(item.id);
+    if (threadId === state.active?.id && node && !node.dataset.replyId) showQuestionRecord(node, questions, values);
     finishQuestion(card);
   });
+  state.liveQuestions.set(item.id, item);
   card.dataset.questionId = item.id;
   card.dataset.turnId = turnId;
   const dismiss = document.createElement('button');
@@ -128,7 +203,10 @@ export function receiveQuestionItem(item, turnId) {
   dismiss.title = '暂不回答';
   dismiss.setAttribute('aria-label', dismiss.title);
   dismiss.innerHTML = codexIcon('x');
-  dismiss.onclick = () => finishQuestion(card);
+  dismiss.onclick = () => {
+    state.liveQuestions.delete(item.id);
+    finishQuestion(card);
+  };
   card.prepend(dismiss);
   const original = state.items.get(item.id);
   if (original) original.hidden = true;

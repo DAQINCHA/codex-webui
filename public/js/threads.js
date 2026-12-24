@@ -9,6 +9,7 @@ import { $, escapeHtml, formatAge, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft } from "./drafts.js";
+import { deletePlanAnswers } from "./questions.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { deleteThreadModel, renderContextUsage } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
@@ -51,6 +52,7 @@ function clearConversationRuntime() {
   state.sideTasks.clear();
   state.dividers.clear();
   state.requestCards.clear();
+  state.liveQuestions.clear();
   $('#questionDeck').replaceChildren();
   renderSideTasks()
 }
@@ -314,6 +316,7 @@ async function deleteThread(thread) {
   try {
     await rpc('thread/delete', {threadId: thread.id});
     deleteThreadDraft(thread.id);
+    deletePlanAnswers(thread.id);
     deleteThreadModel(thread.id);
     removeFromSidebar(thread.id);
     toast('任务已删除');

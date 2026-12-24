@@ -1,4 +1,4 @@
-import { renderQueue, syncCompactHint } from "./queue.js";
+import { discardSentDrafts, renderQueue, syncCompactHint } from "./queue.js";
 import { createBridgeError } from "../bridge-errors.js";
 import { filterAppModels } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
@@ -74,6 +74,7 @@ function reconcileApprovals(requests) {
 function handle(message) {
   if (message.type === 'host/queues') {
     state.queues = new Map(message.queues.map(row => [row.threadId, row]));
+    discardSentDrafts();
     renderQueue();
     return;
   }
@@ -81,6 +82,7 @@ function handle(message) {
     const queue = message.queue;
     if (queue.items.length || queue.compacting) state.queues.set(queue.threadId, queue);
     else state.queues.delete(queue.threadId);
+    discardSentDrafts();
     if (queue.threadId === state.active?.id) renderQueue();
     return;
   }

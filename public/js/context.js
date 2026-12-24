@@ -31,6 +31,7 @@ const state = {
   dividers: new Map(),
   changes: new Map(),
   requestCards: new Map(),
+  liveQuestions: new Map(),
   turnDiffs: new Map(),
   activeReview: null,
   account: null,

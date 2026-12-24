@@ -1,4 +1,4 @@
-import { compactBlockReason, currentQueue, renderQueue, syncCompactHint } from "./queue.js";
+import { compactBlockReason, currentQueue, enqueueDraft, renderQueue, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
 import { openSideChat } from "./side-chat.js";
 import {
@@ -694,7 +694,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     if (insert) {
       await rpc('turn/steer', {threadId, expectedTurnId: turnId, input, cwd});
     } else if (queue) {
-      await rpc('host/queue', {threadId, action: 'add', expectedTurnId: turnId, turn});
+      await enqueueDraft(turn, turnId, submitted);
     } else {
       await startTurn(turn);
     }

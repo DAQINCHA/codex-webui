@@ -1,6 +1,38 @@
 import { $, hasComposerInput, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
-import { activeTurnId } from "./sync.js";
+import { closeComposerAutocomplete, renderContextTray } from "./composer.js";
+import { appendWithdrawnDraft } from "./drafts.js";
+import { activeTurnId, resizePrompt } from "./sync.js";
+
+// 按队列编号保留发送前的原稿，避免撤回时把快捷命令、引用标签还原成展开后的文本。
+const queuedDrafts = new Map();
+
+export async function enqueueDraft(turn, expectedTurnId, submitted) {
+  const {threadId} = turn;
+  const queue = await rpc('host/queue', {threadId, action:'add', expectedTurnId, turn});
+  const id = queue.items.at(-1)?.id;
+  if (id && submitted) queuedDrafts.set(id, {threadId, submitted});
+}
+
+export function discardSentDrafts() {
+  for (const [id, {threadId}] of queuedDrafts) {
+    if (!state.queues.get(threadId)?.items.some(item => item.id === id)) queuedDrafts.delete(id);
+  }
+}
+
+async function withdraw(threadId, id) {
+  // 原稿在手时也要等服务器确认。没有原稿时用新操作，旧服务会拒绝，避免只剩 160 字摘要。
+  const submitted = queuedDrafts.get(id)?.submitted;
+  const {withdrawn} = await rpc('host/queue', {threadId, id, action:submitted ? 'cancel' : 'withdraw'});
+  if (!appendWithdrawnDraft(threadId, submitted, withdrawn)) return;
+  closeComposerAutocomplete();
+  renderContextTray();
+  resizePrompt();
+  const field = $('#prompt');
+  field.focus({preventScroll:true});
+  field.setSelectionRange(field.value.length, field.value.length);
+  field.scrollTop = field.scrollHeight;
+}
 
 export function currentQueue() {
   return state.queues.get(state.active?.id);
@@ -13,7 +45,7 @@ export function compactBlockReason() {
   if (queue?.compacting) return '正在压缩上下文，请等待完成';
   if (state.requestCards.size) return '请先处理会话中的待确认事项';
   if (activeTurnId() || queue?.sending) return '请等待当前任务结束';
-  if (queue?.items.length) return '请先完成或取消排队中的消息';
+  if (queue?.items.length) return '请先完成或撤回排队中的消息';
   return '';
 }
 
@@ -43,8 +75,11 @@ function control(label, action, id) {
   button.onclick = async () => {
     button.disabled = true;
     try {
-      await rpc('host/queue', {threadId, action, id, expectedTurnId:activeTurnId()});
-    } catch (error) { toast(error.message) }
+      if (action === 'withdraw') await withdraw(threadId, id);
+      else await rpc('host/queue', {threadId, action, id, expectedTurnId:activeTurnId()});
+    } catch (error) {
+      toast(error.message === '未知队列操作' ? '消息仍在排队。请从发送页面撤回，或等服务更新后再试。' : error.message);
+    }
     finally { button.disabled = false }
   };
   return button;
@@ -82,7 +117,7 @@ export function renderQueue() {
     if (item.id === queue.sending) row.append('发送中…');
     else {
       if (running && !item.plan && !queue.compacting) row.append(control('立即插入', 'insert', item.id));
-      row.append(control('取消', 'cancel', item.id));
+      row.append(control('撤回', 'withdraw', item.id));
     }
     panel.append(row);
   }

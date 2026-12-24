@@ -1231,6 +1231,33 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .question-submit { display:grid; place-items:center; background:var(--app-text); color:var(--app-main); border-radius:50%; width:30px; height:30px }
 .question-card > .question-submit { width:auto; height:auto; margin:10px 0 0 auto; padding:7px 14px; border-radius:20px }
 .question-submit:disabled, .question-card[aria-busy=true] { opacity:.45; cursor:default }
+.question-record + :is(.message-text, .user-message-row) { display:none }
+.turn-event-stream > :last-child > .question-record { margin-bottom:8px }
+.question-record {
+  width:100%; min-width:0; padding-inline-start:12px; border-inline-start:2px solid var(--app-border-default);
+  color:var(--app-text-secondary); font-size:var(--codex-chat-font-size); line-height:1.5; overflow-wrap:anywhere;
+}
+.question-summary + .question-summary { margin-top:12px }
+.question-summary summary {
+  position:relative; display:flex; flex-direction:column; justify-content:center; min-height:44px;
+  padding-inline-end:28px; list-style:none; cursor:pointer;
+}
+.question-summary summary::-webkit-details-marker { display:none }
+.question-summary summary:focus-visible { outline:2px solid var(--app-link); outline-offset:2px; border-radius:4px }
+.question-title { display:block; font-size:max(12px, .875em); white-space:pre-wrap }
+.question-chevron { position:absolute; inset-inline-end:2px; top:calc(50% - 9px) }
+.question-summary summary:hover .question-chevron { color:var(--app-text) }
+.question-summary[open] .question-chevron { transform:rotate(180deg) }
+.question-summary[open] summary > .question-answer { display:none }
+.question-summary ul { display:grid; gap:6px; list-style:none }
+.question-summary li, .question-answer { position:relative; display:block; padding-inline-start:24px; white-space:pre-wrap }
+.question-summary li:not(.question-answer,.question-custom-answer)::before { content:'·'; position:absolute; inset-inline-start:7px }
+.question-summary li.question-custom-answer { padding:0 }
+.question-summary small { display:block; font-size:.875em; color:var(--app-text-secondary) }
+.question-answer { color:var(--app-text) }
+.question-title ~ .question-answer { margin-top:3px }
+.question-check { position:absolute; inset-inline-start:0; top:calc(.75em - 9px); color:var(--app-success) }
+.question-check svg { stroke-width:2.5 }
 :is(.tool-dialog,.session-actions,#taskState,#queuePanel,.user-turn,.folder-dialog,.question-card) :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
 
 @media screen and (max-width:720px), screen and (pointer:coarse) and (max-height:540px) {

@@ -9,7 +9,7 @@ import { updateContextUsage } from "./models.js";
 import { notifyTaskCompleted } from "./notifications.js";
 import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
-import { questionForm, receiveQuestionItem, restoreQuestions } from "./questions.js";
+import { questionForm, receiveQuestionItem, restoreQuestions, savePlanAnswer, showQuestionReplies } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
 import { invalidateArchiveCount, loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
 import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
@@ -118,6 +118,7 @@ function onNotification(method, p) {
   else if (method === 'turn/completed') {
     if ((!p.threadId || p.threadId === state.active?.id) && (!p.turn?.id || activeTurnId() === p.turn.id)) setActiveTurnId('');
     if (p.turn?.items) for (const i of p.turn.items) upsertItem(i, p.turn.id);
+    if (p.turn?.items) showQuestionReplies(p.turn.items);
     restoreQuestions(p.turn);
     if (p.turn?.id) syncWorkedForDivider(p.turn.id, turnDurationMs(p.turn));
     scheduleActiveThreadSync(0);
@@ -200,6 +201,7 @@ async function onServerRequest(req) {
     const card = questionForm(questions, async values => {
       const answers = Object.fromEntries(questions.map(({id}, index) => [id, {answers: [values[index]]}]));
       await respondToCodex(req.id, {answers});
+      savePlanAnswer(req, values);
       pendingApprovals.delete(req.id);
       state.requestCards.delete(req.id);
       setApprovalWaiting(group, p.itemId, false);

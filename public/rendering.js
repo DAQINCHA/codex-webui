@@ -1,4 +1,5 @@
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
+import { codexIcon } from "./codex-icons.js";
 
 const decodeAttribute = (value = "") => String(value)
   .replaceAll("&amp;", "&")
@@ -26,6 +27,73 @@ export function stripAgentInternalMarkup(value = "") {
   const source = String(value || "");
   const cleaned = source.replace(/\n*<oai-mem-citation>\s*[\s\S]*?<\/oai-mem-citation>\s*/gi, "");
   return cleaned === source ? source : cleaned.trimEnd();
+}
+
+const questionTitle = question => question.title || question.question || "";
+const optionLabel = option => typeof option === "string" ? option : option.label;
+
+// 单选沿用选项原文。自定义回答和多题一起带上题目，重开会话时不必猜哪句话是回答。
+export function questionAnswerText(questions, values) {
+  if (questions.length === 1 && questions[0].options?.some(option => optionLabel(option) === values[0])) return values[0];
+  return questions.map((q, i) => questionTitle(q) + "：" + values[i]).join("\n");
+}
+
+function questionAnswerValues(questions, content) {
+  if (content?.length !== 1 || content[0]?.type !== "text" || typeof content[0].text !== "string") return null;
+  const text = content[0].text;
+  if (questions.length === 1 && questions[0].options?.some(option => optionLabel(option) === text)) return [text];
+  // 按完整题目分隔，题目或选项本身也可能包含换行。
+  const prefixes = questions.map(q => questionTitle(q) + "：");
+  const values = [];
+  let start = 0;
+  for (const [i, prefix] of prefixes.entries()) {
+    if (!text.startsWith(prefix, start)) return null;
+    start += prefix.length;
+    const end = i + 1 === prefixes.length ? text.length : text.indexOf("\n" + prefixes[i + 1], start);
+    if (end <= start) return null;
+    values.push(text.slice(start, end));
+    start = end + 1;
+  }
+  return values;
+}
+
+// 只在紧接着的用户回答中匹配。多张卡可依次回答，遇到无关消息就停止匹配。
+export function questionReplies(items, previous = []) {
+  const replies = [];
+  const isQuestion = item => item.type === "agentMessage" && Array.isArray(item.questions) && item.questions.length;
+  const pending = previous.slice(previous.findLastIndex(item => item.type === "userMessage") + 1).filter(isQuestion);
+  for (const item of items) {
+    if (isQuestion(item)) pending.push(item);
+    if (item.type !== "userMessage") continue;
+    while (pending.length) {
+      const question = pending.shift();
+      const values = questionAnswerValues(question.questions, item.content);
+      if (values) {
+        replies.push({question, reply:item, values});
+        break;
+      }
+    }
+  }
+  return replies;
+}
+
+export function renderQuestionSummary(questions, values = []) {
+  const check = codexIcon("check", "question-check") + '<span class="sr-only">你的回答</span>';
+  return questions.map((question, index) => {
+    const title = escapeHtml(questionTitle(question));
+    const value = question.isSecret && index < values.length ? "已回答（内容已隐藏）" : values[index];
+    const options = question.isSecret ? [] : question.options || [];
+    const answer = value ? `<span class="question-answer">${check}<span>${escapeHtml(value)}</span></span>` : "";
+    const heading = `<span class="question-title">${title}</span>`;
+    if (!options.length) return `<div class="question-summary">${heading}${answer}</div>`;
+    const selected = options.findIndex(option => optionLabel(option) === value);
+    const rows = options.map((option, i) => {
+      const description = option.description ? `<small>${escapeHtml(option.description)}</small>` : "";
+      return `<li${i === selected ? ' class="question-answer"' : ""}>${i === selected ? check : ""}<span>${escapeHtml(optionLabel(option))}${description}</span></li>`;
+    }).join("");
+    return `<details class="question-summary"><summary>${heading}${codexIcon("chevronDown", "question-chevron")}${answer}</summary>
+      <ul>${rows}${value && selected < 0 ? `<li class="question-custom-answer">${answer}</li>` : ""}</ul></details>`;
+  }).join("");
 }
 
 const TEXT_PREVIEW_EXTENSION = /(?:\.(?:md|markdown|txt|log(?:\.\d+)?|csv|tsv|jsonl?|ya?ml|toml|ini|xml|html?|css|scss|[cm]?js|tsx?|jsx|py|rb|go|rs|java|kt|c|cpp|h|hpp|sh|bash|zsh|sql|diff|patch)|(?:^|\/)(?:Dockerfile|Makefile))$/i;

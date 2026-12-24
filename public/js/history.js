@@ -11,6 +11,7 @@ import { $, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 import { onServerRequest } from "./events.js";
+import { showQuestionReplies } from "./questions.js";
 import { renderContextUsage, saveThreadModel } from "./models.js";
 import { setMobileSidebarOpen } from "./panels.js";
 import { renderChanges, resetReviewState } from "./review.js";
@@ -89,7 +90,9 @@ function paintReadHistory(thread, root) {
   // When a live update beats the snapshot, keep its DOM, latest text and approvals.
   // Fill missing history, then put historical turns before newer, live-only turns.
   const alreadyLive = root.querySelector('.turn') ? new Set(state.items.keys()) : null;
-  for (const turn of thread.turns || []) renderTurn(turn, root, alreadyLive);
+  for (const [index, turn] of (thread.turns || []).entries()) {
+    renderTurn(turn, root, alreadyLive, thread.turns[index - 1]);
+  }
   if (alreadyLive) {
     const order = new Map((thread.turns || []).map((turn, index) => [turn.id, index]));
     const rank = node => order.get(node.dataset.userTurnId || node.dataset.turnId) ?? Infinity;
@@ -220,7 +223,9 @@ function prependHistory(turns, history, nextCursor) {
   const changes = new Map(state.changes), newerTasks = state.sideTasks;
   state.sideTasks = new Map();
   try {
-    for (const turn of turns) renderTurn(turn, staging);
+    for (const [index, turn] of turns.entries()) renderTurn(turn, staging, null, turns[index - 1]);
+    // 上一页的最后一道题可能由下一页的首条消息回答。
+    if (turns.length) showQuestionReplies(state.active.turns[0]?.items || [], turns.at(-1).items);
     const restore = preserveHistoryAnchor(root, anchor, staging.querySelectorAll('img'));
     button.after(...staging.childNodes);
     state.active.turns.unshift(...turns);

@@ -63,7 +63,12 @@ async function openMatch({thread, turnId, itemId, role, query}) {
   }
   if (!item) return toast('找不到匹配的消息，请重新搜索');
   stopHistoryAnchor();
-  revealMatch(root, item.querySelector('.user-message,.message-text') || item, query);
+  item = state.items.get(item.dataset.replyId) || item;
+  const record = item.querySelector('.question-record');
+  for (const details of record?.querySelectorAll('details') || []) {
+    if (details.querySelector('ul').textContent.toLowerCase().includes(query.toLowerCase())) details.open = true;
+  }
+  revealMatch(root, record || item.querySelector('.user-message,.message-text') || item, query);
   state.readingHistory = root.scrollHeight - root.clientHeight - root.scrollTop >= 80;
 }
 

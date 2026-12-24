@@ -128,7 +128,16 @@ describe("WebUI task policy and history", () => {
     }
     const [a, b] = tasks.snapshot()[0].items;
     await control("pause");
-    await control("cancel", a.id);
+    const input = [{type:"text", text:"长消息".repeat(100)}, {type:"localImage", path:"image.png"}];
+    const queue = await tasks.rpc("host/queue", {threadId, action:"add", turn:{input}});
+    const last = queue.items.at(-1);
+    assert.equal(last.text.length, 160);
+    const withdrawn = await control("withdraw", last.id);
+    assert.deepEqual(withdrawn.withdrawn, input);
+    assert.deepEqual(withdrawn.items, tasks.snapshot()[0].items);
+    assert.equal(tasks.snapshot()[0].withdrawn, undefined);
+    await assert.rejects(control("withdraw", last.id), /已开始发送或已撤回/);
+    assert.deepEqual((await control("cancel", a.id)).withdrawn, [{type:"text", text:"a"}]);
     await control("insert", b.id);
     assert.deepEqual(calls, [["turn/steer","b"]]);
     await control("resume");

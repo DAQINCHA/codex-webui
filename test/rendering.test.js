@@ -1,6 +1,58 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { agentMessageText, isImageReference, itemImageReferences, localDownloadUrl, localImageUrl, parseFileReference, renderAssistantMarkdown, renderItemImages } from "../public/rendering.js";
+import { buildUserInput, mergeWithdrawnDraft } from "../public/js/attachments.js";
+import { agentMessageText, isImageReference, itemImageReferences, localDownloadUrl, localImageUrl, parseFileReference, questionAnswerText, questionReplies, renderAssistantMarkdown, renderItemImages, renderQuestionSummary } from "../public/rendering.js";
+
+describe("提问卡片", () => {
+  const question = {id:"q", type:"agentMessage", phase:"final_answer", delivery:"async",
+    questions:[{title:"卡顿主要出现在什么时候？", options:["打开列表", "切换会话", "翻历史记录"]}]};
+  const reply = text => ({type:"userMessage", content:[{type:"text", text}]});
+
+  test("旧会话的单选和下一轮才提交的回答都能匹配，普通追问和附件不算回答", () => {
+    const answer = reply("切换会话");
+    const [pair] = questionReplies([question, {type:"commandExecution"}, answer]);
+    assert.deepEqual(pair.values, ["切换会话"]);
+    assert.deepEqual(questionReplies([answer], [question]), [pair]);
+    assert.deepEqual(questionReplies([question, reply("再看一下"), answer]), []);
+    assert.deepEqual(questionReplies([question, {...answer, content:[...answer.content, {type:"localImage"}]}]), []);
+    const html = renderQuestionSummary(question.questions, pair.values);
+    assert.match(html, /<details [^>]*><summary>.*切换会话<\/span><\/span><\/summary>/);
+    assert.match(html, /<li class="question-answer">.*切换会话<\/span><\/li>/);
+    assert.doesNotMatch(html.split("</summary>")[0], /打开列表|翻历史记录/);
+  });
+
+  test("自定义和多题回答按题目还原，说明和答案只作为文字，保密答案不显示", () => {
+    const questions = [{title:"哪个页面？", options:[{label:"列表", description:"<列表说明>"}]}, {title:"补充\n说明？"}];
+    const values = ["<详情>", "有时卡顿"];
+    for (const count of [1, 2]) {
+      const group = questions.slice(0, count), expected = values.slice(0, count);
+      const text = questionAnswerText(group, expected);
+      const [pair] = questionReplies([{...question, questions:group}, reply(text)]);
+      assert.deepEqual(pair.values, expected);
+    }
+    const html = renderQuestionSummary(questions, values);
+    assert.match(html, /&lt;详情&gt;/);
+    assert.match(html, /&lt;列表说明&gt;/);
+    assert.doesNotMatch(renderQuestionSummary([{question:"验证", isSecret:true}], ["不可显示"]), /不可显示/);
+  });
+});
+
+test("撤回时保留新草稿，跨窗口从完整消息还原图片、文件和技能", () => {
+  const image = {source:"attachment", title:"图.png", path:"/uploads/attachment-AbC123/图.png"};
+  const file = {source:"attachment", title:"说明.pdf", path:"/uploads/attachment-def456/说明.pdf"};
+  const current = {text:"正在写的内容", mentions:[image]};
+  const original = {text:"/指令 参数", mentions:[file]};
+  const text = "排队的正文".repeat(100);
+  const input = [...buildUserInput(text, [image, file]), {type:"skill", name:"skill", path:"skill.md"}];
+  assert.deepEqual(mergeWithdrawnDraft(current, original, input),
+    {text:"正在写的内容\n\n/指令 参数", mentions:[image, file]});
+  const recovered = mergeWithdrawnDraft(current, null, input);
+  assert.equal(recovered.text, "正在写的内容\n\n" + text);
+  assert.deepEqual(recovered.mentions.slice(0, 2), [image, file]);
+  assert.equal(recovered.mentions[2].name, "skill");
+  assert.deepEqual(mergeWithdrawnDraft({text:"", mentions:[]}, null, buildUserInput("", [image])),
+    {text:"", mentions:[image]});
+});
 
 describe("assistant Markdown rendering", () => {
   test("renders headings, lists and fenced code blocks", () => {

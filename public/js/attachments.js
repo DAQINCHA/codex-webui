@@ -52,6 +52,23 @@ export function readUserInput(content = []) {
   return {text:lines.join('\n'), files:files.concat(paths.reverse()), other};
 }
 
+// 跨窗口撤回时只有提交给 Codex 的完整输入。原窗口还能直接还原快捷命令和引用标签。
+export function mergeWithdrawnDraft(current, original, input) {
+  if (!original) {
+    const {text, files, other} = readUserInput(input);
+    const skills = other.filter(item => item.type === 'skill').map(({name, path}) =>
+      ({source:'skill', id:'skill:' + path, name, path, title:name, icon:'wrench'}));
+    original = {text, mentions:[...files, ...skills]};
+  }
+  const mentions = current.mentions.slice();
+  for (const item of original.mentions) {
+    const duplicate = mentions.some(old => item.id ? old.id === item.id :
+      old.source === item.source && old.path === item.path);
+    if (!duplicate) mentions.push(item);
+  }
+  return {text:[current.text, original.text].filter(Boolean).join('\n\n'), mentions};
+}
+
 export function userInputSummary(content) {
   const {text, files} = readUserInput(content);
   return text || files.map(file => file.title).join('、') || '（图片消息）';

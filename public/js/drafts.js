@@ -1,5 +1,5 @@
 import { $, state, toast } from './context.js';
-import { incompleteAttachment, readUserInput, uploadName } from './attachments.js';
+import { incompleteAttachment, mergeWithdrawnDraft, readUserInput, uploadName } from './attachments.js';
 
 const prefix = 'codex-webui-draft:';
 const threadKey = id => prefix + 'thread:' + id;
@@ -64,15 +64,23 @@ function validMention(item) {
   return ['file', 'folder', 'task'].includes(item.source);
 }
 
+function parseDraft(value) {
+  let draft;
+  try {
+    draft = JSON.parse(value);
+  } catch {}
+  return {
+    text: typeof draft?.text === 'string' ? draft.text : '',
+    mentions: Array.isArray(draft?.mentions) ? draft.mentions.filter(validMention) : []
+  };
+}
+
 export function restoreDraft(threadId, cwd) {
   flush();
   activeKey = threadId ? threadKey(threadId) : prefix + (cwd ? 'workspace:' + cwd : 'projectless');
-  let draft;
-  try {
-    draft = JSON.parse(read(activeKey));
-  } catch {}
-  $('#prompt').value = typeof draft?.text === 'string' ? draft.text : '';
-  state.composerMentions = Array.isArray(draft?.mentions) ? draft.mentions.filter(validMention) : [];
+  const draft = parseDraft(read(activeKey));
+  $('#prompt').value = draft.text;
+  state.composerMentions = draft.mentions;
   lastValue = serialize();
   // 旧草稿把上传路径写在正文末尾，下次保存时和新附件一起存放。
   const {text, files} = readUserInput([{type:'text', text:$('#prompt').value}]);
@@ -80,6 +88,23 @@ export function restoreDraft(threadId, cwd) {
     $('#prompt').value = text;
     state.composerMentions.push(...files);
   }
+}
+
+export function appendWithdrawnDraft(threadId, submitted, input) {
+  const key = threadKey(threadId);
+  const active = key === activeKey && state.active?.id === threadId;
+  const current = active ? {text:$('#prompt').value, mentions:state.composerMentions} : parseDraft(read(key));
+  const merged = mergeWithdrawnDraft(current, submitted && parseDraft(submitted), input);
+  // 等待撤回期间可能已切走，只写回原会话的草稿。
+  if (!active) {
+    write(key, JSON.stringify(merged));
+    return false;
+  }
+  $('#prompt').value = merged.text;
+  state.composerMentions = merged.mentions;
+  scheduleDraftSave();
+  flush();
+  return true;
 }
 
 // 新会话拿到编号后，首条消息发送失败也能在这个会话中找回草稿。

@@ -197,11 +197,12 @@ function syncTurnRuntime(turn) {
 function syncTurnSnapshot(turn, threadId = state.active?.id) {
   if (!turn || !threadId || threadId !== state.active?.id) return false;
   const root = $('#conversation'), nearBottom = nearConversationBottom(root), turns = state.active.turns || [], index = turns.at(-1)?.id === turn.id ? turns.length-1 : turns.findIndex(existing => existing.id === turn.id);
+  const previousTurn = index < 0 ? turns.at(-1) : turns[index - 1];
   if (index < 0) turns.push(turn); else turns[index] = turn;
   state.active.turns = turns;
   if (turns.length === 1) renderThreadTitle();
   root.querySelectorAll('.conversation-loading').forEach(node => node.remove());
-  renderTurn(turn, root);
+  renderTurn(turn, root, null, previousTurn);
   syncTurnRuntime(turn);
   if (nearBottom) {
     state.readingHistory = false;
