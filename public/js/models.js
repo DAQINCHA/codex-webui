@@ -1,8 +1,12 @@
 import { codexIcon } from "../codex-icons.js";
-import { createLatestRequestGate, selectModelState } from "../ui-core.js";
+import { createLatestRequestGate, createModelPreferences } from "../ui-core.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
+import { rememberedThreadId } from "./threads.js";
 
+const modelPreferences = createModelPreferences(localStorage, () => toast('浏览器无法保存模型设置，刷新后可能丢失。', 5200));
+// 启动时模型列表可能先于上次会话的历史记录返回。
+const modelThreadId = () => state.active?.id ?? rememberedThreadId;
 const permissionProfileRequestGate = createLatestRequestGate();
 let permissionProfilesCwd;
 const reasoningLabels = {none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最大', ultra: '超高'};
@@ -21,22 +25,34 @@ function selectedModel() {
   return state.models.find(x => x.model === state.selectedModel)
 }
 
-function renderModels() {
-  const saved = localStorage.getItem('codex-webui-model'), selection = selectModelState(state.models, saved);
-  state.selectedModel = selection.model;
-  updateEfforts(selection.effort);
+function renderModels(options) {
+  const {model, effort, efforts} = modelPreferences.load(state.models, modelThreadId(), options);
+  state.selectedModel = model;
+  const select = $('#effortSelect');
+  select.replaceChildren();
+  for (const value of efforts) {
+    const option = document.createElement('option');
+    option.value = option.textContent = value;
+    option.selected = value === effort;
+    select.append(option);
+  }
   syncModelLabel();
-  renderModelMenuMain();
+  if (!$('#modelMenu').hidden) renderModelMenuMain();
 }
 
-function chooseModel(model, keepOpen = false) {
-  const previous = $('#effortSelect').value;
-  state.selectedModel = model;
-  localStorage.setItem('codex-webui-model', model);
-  updateEfforts(previous);
-  syncModelLabel();
-  if (keepOpen) renderModelMenuMain(); else closeModelMenu();
-  toast(`模型：${modelDisplay(selectedModel())}`)
+export function saveThreadModel(threadId, options) {
+  modelPreferences.save(threadId, {model: state.selectedModel, effort: $('#effortSelect').value}, options);
+}
+
+export function deleteThreadModel(threadId) {
+  modelPreferences.remove(threadId);
+}
+
+function chooseModel(model) {
+  closeModelMenu();
+  renderModels({model, previousEffort: $('#effortSelect').value});
+  toast(`模型：${modelDisplay(selectedModel())}`);
+  saveThreadModel(modelThreadId(), {manual: true});
 }
 
 function syncModelLabel() {
@@ -49,20 +65,6 @@ function syncModelLabel() {
 window.addEventListener('codex-webui:layout-change', () => {
   if (state.models.length) syncModelLabel();
 });
-
-function updateEfforts(preferred) {
-  const model = selectedModel(), effort = $('#effortSelect');
-  effort.innerHTML = '';
-  const supported = model?.supportedReasoningEfforts || [{reasoningEffort: 'medium'}], values = supported.map(item => item.reasoningEffort).filter(Boolean), saved = localStorage.getItem(`codex-webui-effort:${state.selectedModel}`), selected = [saved, preferred, model?.defaultReasoningEffort, values[0], 'medium'].find(value => values.includes(value)) || 'medium';
-  for (const value of values.length ? values : ['medium']) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = value;
-    option.selected = value === selected;
-    effort.append(option)
-  }
-  $('#effortLabel').textContent = reasoningLabel(effort.value);
-}
 
 export function updateContextUsage(threadId, tokenUsage) {
   if (!threadId) return;
@@ -142,10 +144,12 @@ function chooseEffort(value) {
   if (![...effort.options].some(option => option.value === value)) return;
   effort.value = value;
   $('#effortLabel').textContent = reasoningLabel(value);
-  localStorage.setItem(`codex-webui-effort:${state.selectedModel}`, value);
   closeModelMenu();
-  toast(`思考强度：${reasoningLabel(value)}`)
+  toast(`思考强度：${reasoningLabel(value)}`);
+  saveThreadModel(modelThreadId(), {manual: true});
 }
+
+$('#effortSelect').onchange = event => chooseEffort(event.target.value);
 
 function openModelMenu(view = 'main') {
   if (view === 'models') renderModelSubmenu(); else renderModelMenuMain();

@@ -10,7 +10,7 @@ import { rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
 import { deleteThreadDraft } from "./drafts.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
-import { renderContextUsage } from "./models.js";
+import { deleteThreadModel, renderContextUsage } from "./models.js";
 import { renderSideFiles, setMobileSidebarOpen, setSidePanelOpen } from "./panels.js";
 import { disposeSideChat } from "./side-chat.js";
 import { resetReviewState } from "./review.js";
@@ -314,6 +314,7 @@ async function deleteThread(thread) {
   try {
     await rpc('thread/delete', {threadId: thread.id});
     deleteThreadDraft(thread.id);
+    deleteThreadModel(thread.id);
     removeFromSidebar(thread.id);
     toast('任务已删除');
   } catch (error) {

@@ -23,6 +23,8 @@ import {
   permissionThreadPolicy,
   permissionTurnPolicy,
   renderContextUsage,
+  renderModels,
+  saveThreadModel,
   syncPermissionControl
 } from "./models.js";
 import {
@@ -398,6 +400,7 @@ function beginComposerDraft() {
 
 export function restoreComposerDraft(threadId = state.active?.id) {
   restoreDraft(threadId, currentComposerCwd());
+  if (state.models.length) renderModels();
   renderContextTray();
   resizePrompt();
 }
@@ -541,6 +544,7 @@ async function startConversation(cwd) {
   if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
   state.active = addStartedThread({...result.thread, projectless, canAcceptDirectInput: true});
   attachDraftToThread(state.active.id);
+  saveThreadModel(state.active.id);
   if (!projectless) restoreSelectedWorkspace(cwd);
   rememberActiveThread(state.active.id);
   renderContextUsage();

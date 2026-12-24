@@ -30,6 +30,57 @@ export function selectModelState(models, requestedModel) {
   return { model: selected.model, effort, efforts: efforts.length ? efforts : [effort] };
 }
 
+export function createModelPreferences(storage, onSaveError) {
+  const threadKey = id => `codex-webui-model:thread:${id}`;
+  const lastKey = "codex-webui-model:last";
+  const unsaved = new Map();
+
+  function read(key) {
+    if (unsaved.has(key)) return unsaved.get(key);
+    try {
+      return storage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  function write(key, value) {
+    try {
+      if (value === null) storage.removeItem(key);
+      else storage.setItem(key, value);
+      unsaved.delete(key);
+    } catch {
+      if (!unsaved.size) onSaveError?.();
+      unsaved.set(key, value);
+    }
+  }
+
+  function preference(key) {
+    try { return JSON.parse(read(key)); } catch { return null; }
+  }
+
+  function load(models, threadId, {model, previousEffort} = {}) {
+    const saved = preference(threadId ? threadKey(threadId) : lastKey);
+    // 旧版全局设置只读，未单独设置过的历史会话不会跟着新选择改变。
+    const selection = selectModelState(models, model || saved?.model || read("codex-webui-model"));
+    const effort = saved?.effortByModel?.[selection.model] ?? read(`codex-webui-effort:${selection.model}`);
+    selection.effort = [effort, previousEffort].find(value => selection.efforts.includes(value)) || selection.effort;
+    return selection;
+  }
+
+  function save(threadId, {model, effort}, {manual = false} = {}) {
+    if (!model) return;
+    function remember(key) {
+      const effortByModel = {...preference(key)?.effortByModel, [model]: effort};
+      write(key, JSON.stringify({model, effortByModel}));
+    }
+    if (threadId) remember(threadKey(threadId));
+    if (manual) remember(lastKey);
+  }
+
+  return {load, save, remove: id => write(threadKey(id), null)};
+}
+
 export function filterAppModels(models) {
   return Array.isArray(models) ? [...models] : [];
 }

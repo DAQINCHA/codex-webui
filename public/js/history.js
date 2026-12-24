@@ -11,7 +11,7 @@ import { $, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 import { onServerRequest } from "./events.js";
-import { renderContextUsage } from "./models.js";
+import { renderContextUsage, saveThreadModel } from "./models.js";
 import { setMobileSidebarOpen } from "./panels.js";
 import { renderChanges, resetReviewState } from "./review.js";
 import {
@@ -299,6 +299,8 @@ $('#conversation').addEventListener('scroll', event => {
 // A first-turn fork has no saved transcript until its first message.
 export function openBranch(thread) {
   resetActiveThreadSync();
+  // 分支、编辑和重试都从原会话当前的选择开始，之后各自保存。
+  saveThreadModel(thread.id);
   prepareThread(addStartedThread({...thread, canAcceptDirectInput: true}));
   rememberActiveThread(thread.id);
   renderHeader();

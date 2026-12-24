@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState, sidebarThreadView } from "../public/ui-core.js";
+import { DEFAULT_TURN_PAGE_SIZE, applyComposerSuggestion, createLatestRequestGate, createModelPreferences, filterAppModels, getComposerAutocomplete, resolveComposerPlaceholder, selectModelState, sidebarThreadView } from "../public/ui-core.js";
 
 test("loads five turns per history page", () => {
   assert.equal(DEFAULT_TURN_PAGE_SIZE, 5);
@@ -66,6 +66,46 @@ describe("model selection", () => {
       { model: "gpt-6-astra", isDefault: true, defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium" }] },
     ];
     assert.equal(selectModelState(models, "removed-model").model, "gpt-6-astra");
+  });
+
+  test("remembers effort per thread and model, and only manual choices seed new chats", () => {
+    const models = ["one", "two"].map(model => ({
+      model, defaultReasoningEffort: "medium",
+      supportedReasoningEfforts: ["low", "medium", "high"].map(reasoningEffort => ({reasoningEffort})),
+    }));
+    const data = new Map([["codex-webui-model", "two"], ["codex-webui-effort:two", "high"]]);
+    const storage = {
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, value),
+      removeItem: key => data.delete(key),
+    };
+    const prefs = createModelPreferences(storage);
+    const legacy = prefs.load(models, "old");
+    assert.equal(legacy.model, "two");
+    assert.equal(legacy.effort, "high");
+    prefs.save("a", {model: "one", effort: "high"}, {manual: true});
+    prefs.save("b", {model: "one", effort: "low"}, {manual: true});
+    assert.equal(prefs.load(models, "a").effort, "high");
+    assert.equal(prefs.load(models, "b").effort, "low");
+    prefs.save("a", {model: "two", effort: "medium"}, {manual: true});
+    prefs.save("branch", prefs.load(models, "b"));
+
+    const reopened = createModelPreferences(storage);
+    assert.deepEqual(reopened.load(models, "old"), legacy);
+    assert.deepEqual(reopened.load(models, "branch"), reopened.load(models, "b"));
+    assert.equal(reopened.load(models, "a").model, "two");
+    assert.equal(reopened.load(models, "a", {model: "one", previousEffort: "medium"}).effort, "high");
+    const limited = [{...models[0], supportedReasoningEfforts: [{reasoningEffort: "medium"}]}];
+    assert.equal(reopened.load(limited, "a").model, "one");
+    assert.equal(reopened.load(limited, "b").effort, "medium");
+    assert.equal(reopened.load(models, "b").effort, "low");
+    assert.deepEqual(reopened.load(models, null), reopened.load(models, "a"));
+    reopened.save(null, {model: "two", effort: "low"}, {manual: true});
+    reopened.save("new", reopened.load(models, null));
+    assert.equal(reopened.load(models, "new").effort, "low");
+    assert.equal(reopened.load(models, "a").effort, "medium");
+    reopened.remove("a");
+    assert.deepEqual(reopened.load(models, "a"), legacy);
   });
 });
 
