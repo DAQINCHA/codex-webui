@@ -36,7 +36,7 @@ Codex WebUI connects directly to `codex app-server --stdio` and exposes the loca
 - Pinned chats, rename, edit, retry and fork with version navigation. A branch preserves the original conversation and shares the same working files.
 - Type `/` to list commands, including `/skills`. The admin manages templates and custom commands under **工具与设置 → 任务模板**. The interface uses Simplified Chinese. The theme button cycles through system, light and dark. `/plan` requests read-only collaboration. `/compact` starts native context compaction.
 - While busy, sending queues another turn. Pause, resume, cancel or steer a running turn from the queue. Queues survive a closed tab but are cleared on server restart. Pins, version links and templates are shared in `data/webui-library.json`.
-- Codex-style sidebar account identity with display name, same-origin avatar fallback, and plan
+- The admin sidebar shows the account menu button only when the ChatGPT avatar loads successfully
 - Open the side panel from the header and use New tab to access Side chat, Review, Browser, Files or Side tasks.
 - Light and dark surfaces driven by shared Codex-style color tokens, including the monochrome transparent Codex Knot
 - Long conversations open on the latest five turns. Scroll toward the top or select **Load earlier messages** to load five more turns without losing your place.

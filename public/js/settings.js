@@ -114,35 +114,26 @@ function renderAccountUsage(usage, detail) {
 
 function renderAccount(account) {
   state.account = account;
-  const available = !state.config.team && account?.type === 'chatgpt';
-  const button = $('#accountButton');
-  button.hidden = !available;
-  $('#accountLogout').hidden = !available || !!account.remote;
   syncPermissionControl();
-  if (!available) {
-    toggleAccountMenu(false);
-    return;
-  }
-  const displayName = account.remote || account.displayName === 'Profile' ? '' : account.displayName?.trim();
-  const name = displayName || (account.remote ? '管理员' : 'Codex 账号');
-  $('#accountMenuName').textContent = name;
-  $('#accountMenuSubtitle').textContent = account.planType || 'ChatGPT 账号';
-  button.title = name;
-  const avatars = [$('#accountMenuAvatar'), $('#accountAvatar')];
-  for (const avatar of avatars) {
-    avatar.classList.add('account-initials');
-    if (displayName && account.initials) avatar.textContent = account.initials;
-    else avatar.innerHTML = codexIconSvg('user');
-  }
-  if (!account.avatarUrl?.startsWith('/api/account/avatar')) return;
+  const button = $('#accountButton');
+  button.hidden = true;
+  $('#accountLogout').hidden = true;
+  toggleAccountMenu(false);
+  if (state.config.team || account?.type !== 'chatgpt' || account.avatarUrl !== '/api/account/avatar') return;
+
+  // 只在真实头像加载成功后显示入口，失败时不占位。
   const image = new Image();
   image.alt = '';
   image.onload = () => {
     if (account !== state.account) return;
-    for (const avatar of avatars) {
-      avatar.classList.remove('account-initials');
-      avatar.replaceChildren(image.cloneNode());
-    }
+    const displayName = account.remote || account.displayName === 'Profile' ? '' : account.displayName?.trim();
+    button.title = displayName || (account.remote ? '管理员' : 'Codex 账号');
+    $('#accountMenuName').textContent = button.title;
+    $('#accountMenuSubtitle').textContent = account.planType || 'ChatGPT 账号';
+    $('#accountMenuAvatar').replaceChildren(image.cloneNode());
+    $('#accountAvatar').replaceChildren(image);
+    $('#accountLogout').hidden = !!account.remote;
+    button.hidden = false;
   };
   image.src = account.avatarUrl + '?v=' + Date.now();
 }

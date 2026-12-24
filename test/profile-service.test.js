@@ -16,9 +16,10 @@ describe("Codex account profile", () => {
     const directory = mkdtempSync(join(tmpdir(), "codex-webui-profile-"));
     temporaryDirectories.push(directory);
     const authPath = join(directory, "auth.json");
+    const accessToken = "test-access-token-" + "x".repeat(1024);
     writeFileSync(authPath, JSON.stringify({
       tokens: {
-        access_token: "test-access-token",
+        access_token: accessToken,
         account_id: "account-123",
         refresh_token: "must-not-leak",
       },
@@ -44,7 +45,7 @@ describe("Codex account profile", () => {
     });
 
     assert.equal(request?.url, "https://chatgpt.com/backend-api/wham/profiles/me");
-    assert.equal(request?.headers.get("authorization"), "Bearer test-access-token");
+    assert.equal(request?.headers.get("authorization"), "Bearer " + accessToken);
     assert.equal(request?.headers.get("chatgpt-account-id"), "account-123");
     assert.equal(redirect, "error");
     assert.deepEqual(profile, {
@@ -77,7 +78,7 @@ describe("Codex account profile", () => {
     assert.equal(buildAccountIdentity({ account: null, requiresOpenaiAuth: true }, null).displayName, "Settings");
   });
 
-  test("creates the same compact two-letter fallback used by the sidebar avatar", () => {
+  test("formats compact initials for account profiles", () => {
     assert.equal(profileInitials("Zimu Yang"), "ZY");
     assert.equal(profileInitials(" Codex "), "CO");
     assert.equal(profileInitials(""), "?");
