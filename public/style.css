@@ -1493,11 +1493,24 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .sidebar-top:has(#guestWorkspace:not([hidden])) { gap:2px }
 .group-star, .group-star svg { width:13px; height:13px; min-width:13px; color:var(--app-text-tertiary) }
 #groupDown svg { transform:rotate(180deg) }
-#threadList [draggable=true] { -webkit-touch-callout:none; user-select:none; -webkit-user-select:none }
+#threadList .guest-draggable { -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; cursor:grab }
+#threadList[data-guest-drag], #threadList[data-guest-drag] * { cursor:grabbing }
 #threadList .moving { opacity:.45 }
+.guest-drag-preview {
+  position:fixed; z-index:65; transform:translate(-50%,-50%); pointer-events:none;
+  max-width:min(210px,90vw); padding:6px 11px; border:1px solid var(--app-border-default); border-radius:10px;
+  background:var(--app-panel); color:var(--app-text); box-shadow:var(--app-elevation-shadow);
+  font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis
+}
 #threadList .drop-inside { border-radius:10px; background:color-mix(in srgb,var(--app-link) 10%,transparent); outline:1px solid var(--app-link) }
-#threadList .drop-before { box-shadow:inset 0 2px var(--app-link) }
-#threadList .drop-after { box-shadow:inset 0 -2px var(--app-link) }
+#threadList :is(.drop-before,.drop-after) { position:relative }
+#threadList :is(.drop-before,.drop-after) > .sidebar-project-row { color:var(--app-link); background:color-mix(in srgb,var(--app-link) 8%,transparent) }
+#threadList :is(.drop-before,.drop-after)::after {
+  content:""; position:absolute; z-index:2; pointer-events:none; left:6px; right:4px; height:3px;
+  background:var(--app-link); border-radius:3px
+}
+#threadList .drop-before::after { top:-1px }
+#threadList .drop-after::after { bottom:-1px }
 #guestDialog { width:min(510px,calc(100vw - 28px)) }
 #guestDialog .guest-divider { border-top:1px solid var(--app-border-default); padding-top:8px; margin-top:8px }
 #guestDialog strong { font-weight:550 }

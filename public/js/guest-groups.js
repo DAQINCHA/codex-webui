@@ -1,4 +1,5 @@
 import { codexIcon } from '../codex-icons.js';
+import { guestGroupReorder } from '../ui-core.js';
 import { config, workspaceKey } from './access.js';
 import { $, state, toast } from './context.js';
 import { rpc } from './bridge.js';
@@ -74,9 +75,11 @@ export function groupMenu(group, trigger) {
         change({action:'group/delete', id});
       }
     } else {
-      const after = action === 'groupDown';
-      const target = groups()[index + (after ? 1 : -1)];
-      if (target) change({action:'group/reorder', id, targetId:target.id, after});
+      const rows = groups();
+      const currentIndex = rows.findIndex(row => row.id === id);
+      const target = rows[currentIndex + (action === 'groupDown' ? 1 : -1)];
+      const params = guestGroupReorder(rows, id, target?.id);
+      if (params) change(params);
     }
   });
 }
@@ -163,82 +166,159 @@ export function initGuestGroups() {
 }
 
 function initDrag() {
-  const list = $('#threadList');
-  let drag, target, timer, touch, suppressClick = false;
-  function source(event) {
-    if (event.target.closest('.session-options, .workspace-action')) return;
-    const el = event.target.closest('.thread-item, .sidebar-project-row');
-    if (!el) return;
-    const id = el.closest('section').dataset.folder;
-    if (el.dataset.id || id) return {el, threadId:el.dataset.id, id};
-  }
-  function highlight(el, y) {
-    target?.classList.remove('drop-before', 'drop-after', 'drop-inside');
-    target = el?.closest('.sidebar-project-group');
-    const id = target?.dataset.folder;
-    if (id == null || (!drag.threadId && (!id || id === drag.id))) { target = null; return; }
-    const rect = target.getBoundingClientRect();
-    target.classList.add(drag.threadId ? 'drop-inside' : y > rect.top + rect.height / 2 ? 'drop-after' : 'drop-before');
-  }
-  function reset() {
-    clearTimeout(timer);
-    touch = null;
-    drag?.el.classList.remove('moving');
-    highlight(null);
-    drag = null;
-  }
-  function drop() {
-    if (drag && target) {
-      const id = target.dataset.folder;
-      if (drag.threadId) change({action:'group/move', threadId:drag.threadId, id});
-      else change({action:'group/reorder', id:drag.id, targetId:id, after:target.classList.contains('drop-after')});
-    }
-    reset();
-  }
-  list.ondragstart = event => {
-    drag = source(event);
-    if (!drag) return event.preventDefault();
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', drag.el.innerText);
-  };
-  list.ondragover = event => {
-    if (!drag) return;
-    event.preventDefault();
-    highlight(event.target, event.clientY);
-  };
-  list.ondrop = event => { if (drag) { event.preventDefault(); drop(); } };
-  list.ondragend = reset;
-  list.addEventListener('click', event => {
-    if (suppressClick) { suppressClick = false; event.stopImmediatePropagation(); event.preventDefault(); }
-  }, true);
-  list.addEventListener('touchstart', event => {
-    reset();
+  const list = $('#threadList'), scroller = list.parentElement;
+  let press, preview, target, frame, suppressClick = false;
+
+  function start(event, point, pointerId) {
+    cancel();
     suppressClick = false;
-    const item = event.touches.length === 1 && source(event);
-    if (!item) return;
-    touch = event.touches[0];
-    timer = setTimeout(() => { drag = item; item.el.classList.add('moving'); }, 420);
+    if (event.target.closest('.session-options, .workspace-action')) return;
+    const row = event.target.closest('.guest-draggable');
+    if (!row) return;
+    press = {
+      row, pointerId, x:point.clientX, y:point.clientY,
+      threadId:row.dataset.id, groupId:row.closest('section').dataset.folder
+    };
+    if (pointerId == null) press.timer = setTimeout(begin, 420);
+    else row.setPointerCapture(pointerId);
+  }
+
+  function begin() {
+    if (!list.contains(press.row)) return cancel();
+    // 以眼前的顺序确定前后，避免别人的同步操作在松手时反转插入方向。
+    press.order = groups();
+    list.dataset.guestDrag = 'active';
+    press.row.classList.add('moving');
+    preview = document.createElement('div');
+    preview.className = 'guest-drag-preview';
+    preview.textContent = (press.row.querySelector('.thread-name') || press.row).textContent;
+    document.body.append(preview);
+    press.margin = preview.offsetWidth / 2 + 6;
+    positionPreview(press.x, press.y);
+  }
+
+  function positionPreview(x, y) {
+    const offset = press.pointerId == null ? 50 : 30;
+    const {margin} = press;
+    preview.style.left = Math.max(margin, Math.min(innerWidth - margin, x)) + 'px';
+    preview.style.top = (y < offset + 20 ? y + offset : y - offset) + 'px';
+  }
+
+  function destination(x, y) {
+    const section = document.elementFromPoint(x, y)?.closest('.sidebar-project-group');
+    const id = section?.dataset.folder;
+    if (id == null || !list.contains(section)) return null;
+    const {threadId, groupId} = press;
+    if (threadId) {
+      const current = state.library.byThread?.[threadId];
+      if (current == null || current === id || (id && !find(id))) return null;
+      return {section, mark:'drop-inside', params:{action:'group/move', threadId, id}};
+    }
+    const params = guestGroupReorder(press.order, groupId, id);
+    return params && {section, mark:params.after ? 'drop-after' : 'drop-before', params};
+  }
+
+  function highlight(next) {
+    if (next?.section === target?.section && next?.mark === target?.mark) return;
+    target?.section.classList.remove(target.mark);
+    target = next;
+    target?.section.classList.add(target.mark);
+  }
+
+  function move({clientX:x, clientY:y}) {
+    press.moved = true;
+    positionPreview(x, y);
+    cancelAnimationFrame(frame);
+    const {left, right, top, bottom} = scroller.getBoundingClientRect();
+    const inside = x >= left && x < right && y >= top && y < bottom;
+    const step = !inside ? 0 : y < top + 32 ? -6 : y > bottom - 32 ? 6 : 0;
+    function scroll() {
+      const prev = scroller.scrollTop;
+      scroller.scrollTop += step;
+      highlight(destination(x, y));
+      if (prev !== scroller.scrollTop) frame = requestAnimationFrame(scroll);
+    }
+    highlight(destination(x, y));
+    if (step) frame = requestAnimationFrame(scroll);
+  }
+
+  function cancel() {
+    if (!press) return;
+    const {row, pointerId, timer} = press;
+    press = null;
+    clearTimeout(timer);
+    if (pointerId != null && row.hasPointerCapture(pointerId)) row.releasePointerCapture(pointerId);
+    if (!preview) return;
+    cancelAnimationFrame(frame);
+    highlight(null);
+    preview.remove();
+    preview = null;
+    row.classList.remove('moving');
+    const refresh = list.dataset.guestDrag === 'refresh';
+    delete list.dataset.guestDrag;
+    suppressClick = true;
+    if (refresh) renderThreads();
+  }
+
+  function finish(point) {
+    const next = press.moved && destination(point.clientX, point.clientY);
+    cancel();
+    if (next) void change(next.params);
+  }
+
+  // 桌面端直接跟踪鼠标，按钮仍可单击，移出侧栏松手则取消。
+  list.onpointerdown = event => {
+    if (event.pointerType !== 'touch' && event.isPrimary && event.button === 0) {
+      start(event, event, event.pointerId);
+    }
+  };
+  list.onpointermove = event => {
+    if (event.pointerId !== press?.pointerId) return;
+    if (!preview && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 5) begin();
+    if (preview) move(event);
+  };
+  list.onpointerup = event => { if (event.pointerId === press?.pointerId) finish(event); };
+  list.onpointercancel = list.onlostpointercapture = event => {
+    if (event.pointerId === press?.pointerId) cancel();
+  };
+  list.addEventListener('click', event => {
+    if (suppressClick && event.detail) {
+      suppressClick = false;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }
+  }, true);
+
+  // 长按生效前保留正常滚动及侧栏滑动手势。
+  list.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) return cancel();
+    start(event, event.touches[0]);
   }, {passive:true});
   list.addEventListener('touchmove', event => {
-    if (!touch || event.touches.length !== 1) return reset();
-    const {clientX:x, clientY:y} = event.touches[0];
-    if (!drag) {
-      if (Math.hypot(x - touch.clientX, y - touch.clientY) > 8) reset();
+    if (!press || press.pointerId != null) return;
+    if (event.touches.length !== 1 || !event.cancelable) return cancel();
+    const point = event.touches[0];
+    const moved = Math.hypot(point.clientX - press.x, point.clientY - press.y) > 8;
+    if (!preview) {
+      if (moved) cancel();
       return;
     }
     event.preventDefault();
     event.stopPropagation();
-    const scroller = list.parentElement, rect = scroller.getBoundingClientRect();
-    if (y < rect.top + 32) scroller.scrollTop -= 12;
-    if (y > rect.bottom - 32) scroller.scrollTop += 12;
-    highlight(document.elementFromPoint(x, y), y);
+    if (moved || press.moved) move(point);
   }, {passive:false});
   list.addEventListener('touchend', event => {
-    if (!drag) return reset();
-    event.preventDefault();
-    suppressClick = true;
-    drop();
+    if (!press || press.pointerId != null) return;
+    if (preview) event.preventDefault();
+    finish(event.changedTouches[0]);
   }, {passive:false});
-  list.addEventListener('touchcancel', reset);
-  list.oncontextmenu = event => { if (touch || drag) event.preventDefault(); };
+  list.addEventListener('touchcancel', cancel);
+  list.oncontextmenu = event => { if (press) event.preventDefault(); };
+  window.addEventListener('blur', cancel);
+  document.addEventListener('keydown', event => {
+    if (press && event.key === 'Escape') {
+      event.preventDefault();
+      cancel();
+    }
+  });
 }

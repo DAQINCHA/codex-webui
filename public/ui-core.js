@@ -9,6 +9,15 @@ export function sidebarThreadView({ key, threads }, showAll = false) {
   return { folder, canExpand, rows };
 }
 
+// 占用目标分组的位置。向下移到它后面，向上移到它前面，与展开高度无关。
+export function guestGroupReorder(groups, id, targetId) {
+  if (!id || !targetId || id === targetId) return null;
+  const from = groups.findIndex(group => group.id === id);
+  const to = groups.findIndex(group => group.id === targetId);
+  if (from < 0 || to < 0) return null;
+  return { action: "group/reorder", id, targetId, after: from < to };
+}
+
 export function createLatestRequestGate() {
   let generation = 0;
   return {

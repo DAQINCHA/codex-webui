@@ -478,7 +478,13 @@ export function listWorkspaces() {
 function renderThreads() {
   syncGroupControl();
   renderQueue();
-  const list = $('#threadList'), groups = threadGroups(new Set(state.library.pins));
+  const list = $('#threadList');
+  // 拖动中的标题不能被后台刷新替换，松手或取消时再按最新数据绘制。
+  if (list.dataset.guestDrag) {
+    list.dataset.guestDrag = 'refresh';
+    return;
+  }
+  const groups = threadGroups(new Set(state.library.pins));
   const focused = list.contains(document.activeElement) ? document.activeElement : null;
   const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
   const groupKey = focused?.closest('.sidebar-project-group')?.dataset.project;
@@ -505,7 +511,7 @@ function renderThreads() {
     const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
     heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
     if (state.config.guest && group.id) {
-      heading.draggable = true;
+      if (state.library.groups.length > 1) heading.classList.add('guest-draggable');
       if (group.id === localStorage.getItem(storageKey('codex-webui-default-group'))) {
         heading.title += ' · 本机默认';
         heading.lastElementChild.insertAdjacentHTML('beforebegin', codexIcon('star', 'group-star'));
@@ -531,7 +537,7 @@ function renderThreads() {
       row.className = 'thread-item'+(state.active?.id === thread.id ? ' active' : '');
       if (state.active?.id === thread.id) row.setAttribute('aria-current', 'true');
       row.dataset.id = thread.id;
-      if (state.config.guest) row.draggable = true;
+      if (state.config.guest) row.classList.add('guest-draggable');
       row.title = [titleOf(thread), shortPath(thread.cwd)].filter(Boolean).join(' — ');
       row.setAttribute('role', 'button');
       row.tabIndex = 0;
