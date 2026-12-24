@@ -13,6 +13,7 @@ import { NO_ACTIVE_TURN, bridgeErrorCode, threadInputErrorMessage } from "../bri
 import { codexIcon } from "../codex-icons.js";
 import { applyComposerSuggestion, getComposerAutocomplete } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
+import { attachmentCard, buildUserInput, incompleteAttachment, previewableImage, uploadName } from "./attachments.js";
 import { $, escapeHtml, hasComposerInput, state, toast } from "./context.js";
 import { attachDraftToThread, captureDraft, clearSentDraft, restoreDraft } from "./drafts.js";
 import { rpc } from "./bridge.js";
@@ -272,15 +273,22 @@ function renderContextTray() {
   const tray = $('#composerContextTray');
   tray.innerHTML = '';
   for (const mention of state.composerMentions) {
+    const remove = () => {
+      if (mention.source === 'attachment') releaseUpload(mention);
+      state.composerMentions = state.composerMentions.filter(item => item !== mention);
+      renderContextTray();
+      resizePrompt();
+      $('#prompt').focus();
+    };
+    if (mention.source === 'attachment') {
+      tray.append(attachmentCard(mention, remove));
+      continue;
+    }
     const chip = document.createElement('div');
     chip.className = 'composer-context-chip';
     chip.dataset.contextId = mention.id;
     chip.innerHTML = `${codexIcon(mention.icon || 'file')}<span>${escapeHtml(mention.title)}</span><button type="button" aria-label="移除 ${escapeHtml(mention.title)}">${codexIcon('x')}</button>`;
-    chip.querySelector('button').onclick = () => {
-      state.composerMentions = state.composerMentions.filter(item => item.id !== mention.id);
-      renderContextTray();
-      resizePrompt();
-    };
+    chip.querySelector('button').onclick = remove;
     tray.append(chip)
   }
   tray.hidden = !state.composerMentions.length
@@ -370,13 +378,22 @@ async function resumeActiveThread() {
 const attachmentButton = document.querySelector('[data-composer-control="add"]');
 const attachmentInput = $('#composerFileInput');
 let attachmentUploadQueue = Promise.resolve();
-let pendingAttachmentUploads = 0;
 let composerDraftId = 0;
-let activeUploadController = null;
+
+function releaseUpload(item) {
+  item.controller?.abort();
+  if (item.preview) URL.revokeObjectURL(item.preview);
+  delete item.controller;
+  delete item.preview;
+}
 
 function beginComposerDraft() {
   composerDraftId++;
-  activeUploadController?.abort();
+  if (state.composerMentions.some(incompleteAttachment)) {
+    state.composerMentions.filter(incompleteAttachment).forEach(releaseUpload);
+    state.composerMentions = state.composerMentions.filter(item => !incompleteAttachment(item));
+    renderContextTray();
+  }
 }
 
 export function restoreComposerDraft(threadId = state.active?.id) {
@@ -386,14 +403,14 @@ export function restoreComposerDraft(threadId = state.active?.id) {
 }
 
 function syncAttachmentUploadControls() {
-  const uploading = pendingAttachmentUploads > 0;
+  const incomplete = state.composerMentions.filter(incompleteAttachment);
+  const uploading = incomplete.some(item => !item.error);
   attachmentButton.disabled = uploading;
   if (uploading) {
     if (attachmentButton.getAttribute('aria-busy') !== 'true') beginPending(attachmentButton)
   } else endPending(attachmentButton);
   attachmentButton.setAttribute('aria-label', uploading ? '正在上传附件…' : '附加文件');
-  const stopAvailable = Boolean(activeTurnId()) && !hasComposerInput();
-  $('#sendButton').disabled = uploading && !stopAvailable;
+  $('#sendButton').disabled = $('#insertNow').disabled = incomplete.length > 0;
 }
 
 attachmentButton.onclick = () => attachmentInput.click();
@@ -405,65 +422,67 @@ attachmentInput.onchange = () => {
 $('#prompt').addEventListener('paste', event => {
   const clipboard = event.clipboardData;
   if (!clipboard) return;
-  const isImage = file => file?.type.startsWith('image/');
-  const images = [...clipboard.files].filter(isImage);
-  const files = images.length ? images : [...clipboard.items]
-  .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
-  .map(item => item.getAsFile()).filter(isImage);
+  const files = clipboard.files?.length ? [...clipboard.files] : [...(clipboard.items || [])]
+    .filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
   if (!files.length) return;
-  if (!clipboard.getData('text/plain')) event.preventDefault();
-  queueAttachmentUploads(files.map(file => {
-    if (file.name) return file;
-    const extension = file.type.split('/')[1].split('+')[0].replace(/[^a-z0-9]/gi, '');
-    return new File([file], `clipboard-image.${extension || 'png'}`, { type: file.type });
-  }));
+  // 文件管理器可能同时提供路径或文件名，不能再让浏览器粘贴一份文字。
+  event.preventDefault();
+  queueAttachmentUploads(files);
 });
 
 function queueAttachmentUploads(files) {
   if (!files.length) return;
   const draftId = composerDraftId;
-  const draftIsCurrent = () => composerDraftId === draftId;
-  pendingAttachmentUploads++;
-  syncAttachmentUploadControls();
-  attachmentUploadQueue = attachmentUploadQueue.then(async () => {
-    const controller = new AbortController();
-    activeUploadController = controller;
-    try {
-      await uploadAttachmentFiles(files, draftIsCurrent, controller.signal);
+  for (const file of files) {
+    const extension = file.type.match(/^image\/(png|jpeg|gif|webp|bmp|avif)$/i)?.[1];
+    const title = extension && !file.name?.includes('.') ? (file.name || 'clipboard-image') + '.' + extension :
+      file.name || 'clipboard-file';
+    const item = {source:'attachment', title, size:file.size};
+    state.composerMentions.push(item);
+    if (file.size > 25 * 1024 * 1024) {
+      item.error = true;
+      toast(`${title} 超过单个附件 25 MiB 的上限`);
+      continue;
     }
-    finally {
-      if (activeUploadController === controller) activeUploadController = null;
-    }
-  }).finally(() => {
-    pendingAttachmentUploads--;
-    syncAttachmentUploadControls();
-  });
+    if (previewableImage(title)) item.preview = URL.createObjectURL(file);
+    attachmentUploadQueue = attachmentUploadQueue.then(() => uploadAttachment(file, item, draftId));
+  }
+  renderContextTray();
+  resizePrompt();
 }
 
-async function uploadAttachmentFiles(files, draftIsCurrent, signal) {
-  const prompt = $('#prompt');
-  for (const file of files) {
-    if (!draftIsCurrent()) break;
-    try {
-      const response = await fetch(`/api/files/upload?name=${encodeURIComponent(file.name)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: file,
-        signal,
-      });
-      const result = await response.json().catch (() => null);
-      if (!response.ok || !result?.path) {
-        const message = response.status === 404
+async function uploadAttachment(file, item, draftId) {
+  const current = () => draftId === composerDraftId && state.composerMentions.includes(item);
+  if (!current()) return;
+  item.controller = new AbortController();
+  try {
+    const response = await fetch(`/api/files/upload?name=${encodeURIComponent(item.title)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+      signal: item.controller.signal,
+    });
+    const result = await response.json().catch(() => null);
+    const title = uploadName(result?.path);
+    if (!response.ok || !title) {
+      const message = response.status === 404
         ? '当前服务不支持上传，请重启 Codex WebUI 后刷新页面。'
         : `上传失败（HTTP ${response.status}）`;
-        throw new Error(result?.error || message);
-      }
-      if (!draftIsCurrent()) break;
-      prompt.value += `${prompt.value ? '\n' : ''}附件路径：${JSON.stringify(result.path)}`;
+      throw new Error(result?.error || message);
+    }
+    if (current()) {
+      item.path = result.path;
+      item.title = title;
+    }
+  } catch (error) {
+    if (!current()) return;
+    item.error = true;
+    toast(`${item.title} · ${error.message}`);
+  } finally {
+    releaseUpload(item);
+    if (current()) {
+      renderContextTray();
       resizePrompt();
-    } catch (error) {
-      if (error?.name === 'AbortError' || !draftIsCurrent()) break;
-      toast(`${file.name}: ${error.message}`);
     }
   }
 }
@@ -578,12 +597,12 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   const origin = state.active?.id;
   if (!origin && rememberedThreadId) return toast('会话正在加载，请稍后发送。');
   let text = field.value.trim();
-  if (!hasComposerInput()) {
+  if (!hasComposerInput() && !attachments.length) {
     const turnId = activeTurnId();
     if (turnId && origin && !insert) await interrupt(origin, turnId);
     return;
   }
-  if (pendingAttachmentUploads) return;
+  if (state.composerMentions.some(incompleteAttachment)) return;
   closeComposerAutocomplete();
   closePermissionMenu();
   const draft = composerDraftId;
@@ -643,6 +662,8 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
   if (insert && (!turnId || state.planMode)) return toast('计划消息需要单独执行');
   if (!state.selectedModel) return toast('请等待模型加载完成');
   if (currentQueue()?.compacting) return toast('请等待上下文压缩完成');
+  const files = state.composerMentions.filter(item => item.source === 'attachment');
+  if (files.some(file => !file.path)) return;
   const submitted = captureDraft();
   const skills = state.composerMentions.filter(item => item.source === 'skill')
     .map(({name, path}) => ({type:'skill', name, path}));
@@ -652,7 +673,7 @@ export async function sendDraft({insert = false, attachments = [], replay = fals
     for (const token of text.match(/\$[\w-]+(?::[\w-]+)*/g) || []) markers.delete(token);
     text = [...markers, text].join(' ').trim();
   }
-  const input = [{type: 'text', text}, ...skills, ...attachments];
+  const input = [...buildUserInput(text, files), ...skills, ...attachments];
   const settings = {model: state.selectedModel, effort: $('#effortSelect').value || null, cwd, ...turnOptions(cwd)};
   const queue = Boolean(turnId || currentQueue()?.items.length);
   submitting = true;

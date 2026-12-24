@@ -74,8 +74,10 @@ export function renderQueue() {
   for (const [index, item] of queue.items.entries()) {
     const row = document.createElement('div');
     const text = document.createElement('span');
-    text.textContent = (index + 1) + '. ' + (item.plan ? '计划 · ' : '') + (item.text || '附件');
-    text.title = item.text;
+    // 队列摘要可能截断文件路径，不把残缺的地址展示在正文里。
+    const summary = item.text?.replace(/(?:^|\n)附件路径："[\s\S]*$/, '').trim() || '附件';
+    text.textContent = (index + 1) + '. ' + (item.plan ? '计划 · ' : '') + summary;
+    text.title = summary;
     row.append(text);
     if (item.id === queue.sending) row.append('发送中…');
     else {

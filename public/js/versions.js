@@ -4,7 +4,8 @@ import { rpc } from "./bridge.js";
 import { openThread, openBranch } from "./history.js";
 import { archiveThread, deleteThread, titleOf, updateThreadName } from "./threads.js";
 import { activeTurnId, resizePrompt } from "./sync.js";
-import { sendDraft } from "./composer.js";
+import { renderContextTray, sendDraft } from "./composer.js";
+import { showMessageAttachments } from "./attachments.js";
 
 const versionLabels = {branch:"分支", retry:"重新生成", edit:"编辑"};
 function family(threadId) {
@@ -115,7 +116,7 @@ function showSidebarMenu(trigger, onAction) {
   dialog.style.left = Math.max(8, Math.min(rect.left, innerWidth - dialog.offsetWidth - 8)) + 'px';
 }
 
-export function historyActions(el, turnId, item) {
+export function historyActions(el, turnId, user) {
   let trigger = el.querySelector('.history-actions');
   if (!trigger) {
     trigger = document.createElement('button');
@@ -128,10 +129,10 @@ export function historyActions(el, turnId, item) {
     const threadId = state.active?.id;
     if (!threadId || activeTurnId()) return toast('请先等待当前任务完成');
     const dialog = $('#versionDialog');
-    const text = el.querySelector('.user-message').textContent;
-    const attachments = item.content?.filter(part => part.type !== 'text') || [];
+    const {text, files, other:attachments} = user;
     const field = $('#editedMessage');
     field.value = text;
+    showMessageAttachments(field, user);
     const hint = $('#versionHint');
     hint.textContent = '保留原会话。重试使用原消息，编辑使用上面的文字。' +
       (state.planMode ? '当前为只读计划模式。' : '将按当前模型和权限执行。');
@@ -140,7 +141,7 @@ export function historyActions(el, turnId, item) {
       button.onclick = async () => {
         const kind = button.dataset.fork;
         const prompt = kind === 'edit' ? field.value.trim() : text;
-        if (kind !== 'branch' && !prompt.trim()) {
+        if (kind !== 'branch' && !prompt.trim() && !files.length && !attachments.some(part => /image/i.test(part.type))) {
           hint.textContent = '请输入消息。';
           return;
         }
@@ -152,6 +153,8 @@ export function historyActions(el, turnId, item) {
           openBranch(thread);
           if (kind !== 'branch') {
             $('#prompt').value = prompt;
+            state.composerMentions.push(...files);
+            renderContextTray();
             resizePrompt();
             await sendDraft({attachments, replay:true});
           } else {

@@ -1,4 +1,5 @@
 import { agentMessageText, renderFileMarkdown } from "../rendering.js";
+import { userInputSummary } from "./attachments.js";
 import { $, formatAge, toast } from "./context.js";
 import { rpc } from "./bridge.js";
 import { historyPage, openThread } from "./history.js";
@@ -48,7 +49,7 @@ function archiveMessage(item) {
   const message = document.createElement('div');
   if (item.type === 'userMessage') {
     message.className = 'user-message';
-    message.textContent = (item.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n') || '（图片消息）';
+    message.textContent = userInputSummary(item.content);
   } else {
     message.className = 'message-text';
     // 预览不加载远程图片，也不触发工作区文件操作。

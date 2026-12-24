@@ -46,7 +46,8 @@ const icons = {
 };
 
 export function hasComposerInput() {
-  return Boolean($('#prompt').value.trim()) || state.composerMentions.some(item => item.source === 'skill');
+  return Boolean($('#prompt').value.trim()) ||
+    state.composerMentions.some(item => item.source === 'skill' || item.source === 'attachment');
 }
 
 function scrollBottom() {

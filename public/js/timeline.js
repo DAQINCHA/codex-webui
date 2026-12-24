@@ -1,5 +1,6 @@
 import { historyActions } from "./versions.js";
 import { createUserMessage } from "./user-message.js";
+import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
 import { agentMessageText, renderAssistantMarkdown, renderFileMarkdown, renderItemImages } from "../rendering.js";
@@ -117,10 +118,6 @@ function renderTurn(turn, root = $('#conversation'), preserveItems = null) {
   syncWorkedForDivider(turn.id, turnDurationMs(turn));
 }
 
-function textFromInput(content = []) {
-  return content.filter(x => x.type === 'text').map(x => x.text).join('\n')
-}
-
 // 首屏只显示问答，不写入实时消息表，避免把预览误认为更新中的消息。
 export function renderOpeningMessages(turns) {
   const preview = document.createElement('div');
@@ -131,7 +128,7 @@ export function renderOpeningMessages(turns) {
       if (item.type === 'userMessage') {
         node.className = 'turn user-turn';
         node.dataset.userTurnId = turn.id;
-        node.append(createUserMessage(textFromInput(item.content) || '（图片消息）'));
+        node.append(createUserMessage(userInputSummary(item.content)));
       } else if (item.type === 'agentMessage') {
         const text = agentMessageText(item);
         if (!text) continue;
@@ -145,9 +142,9 @@ export function renderOpeningMessages(turns) {
   return preview;
 }
 
-function claimOptimisticUser(item, root) {
+function claimOptimisticUser(item, root, text) {
   if (String(item.id).startsWith('local-')) return null;
-  const text = textFromInput(item.content), candidates = [...root.querySelectorAll('.user-turn[data-optimistic-user="true"]')];
+  const candidates = [...root.querySelectorAll('.user-turn[data-optimistic-user="true"]')];
   const el = candidates.find(node => node.querySelector('.user-message')?.textContent === text);
   if (!el) return null;
   for (const[id, node]of state.items) if (node === el) state.items.delete(id);
@@ -295,6 +292,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
   }
   if (live) clearTurnPlaceholder(root);
   let el = state.items.get(item.id), row;
+  const user = item.type === 'userMessage' ? readUserInput(item.content) : null;
   if (item.type === 'userMessage' && item.legacyId) {
     const legacy = state.items.get(item.legacyId);
     if (legacy?.dataset.userTurnId === turnId) {
@@ -305,7 +303,7 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     }
   }
   if (!el && item.type === 'userMessage') {
-    el = claimOptimisticUser(item, root);
+    el = claimOptimisticUser(item, root, user.text);
     if (el) el.dataset.userTurnId = turnId;
   }
   if (!el && item.type === 'agentMessage') el = claimEquivalentAgentMessage(item, turnId);
@@ -352,8 +350,10 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
   }
   if (item.type === 'userMessage') {
     if (steering !== undefined && steering !== (el.parentElement !== root)) placeUserMessage(el, turnId, root, steering);
-    el.querySelector('.user-message').textContent = textFromInput(item.content);
-    if (turnId && turnId !== 'optimistic' && el.parentElement === root) historyActions(el, turnId, item);
+    const message = el.querySelector('.user-message');
+    message.textContent = user.text;
+    showMessageAttachments(message, user);
+    if (turnId && turnId !== 'optimistic' && el.parentElement === root) historyActions(el, turnId, user);
   }
   if (item.type === 'agentMessage') {
     const timeline = ensureTurnTimeline(turnId, root), body = el.querySelector('.message-text'), text = agentMessageText(item, body.dataset.raw ?? ''), cwd = imageCwd(item);

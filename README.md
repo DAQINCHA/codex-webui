@@ -74,7 +74,7 @@ http://127.0.0.1:8899
 
 The default bind address is localhost. Use the folder button in the composer or sidebar to select the project Codex should work in.
 
-Use **Attach files** or paste an image into the composer to upload files up to 25 MiB each. WebUI stores them in its local `data/uploads/` directory and adds their paths to the draft. Uploaded files remain there until removed.
+Use **Attach files** or paste files into the composer to upload up to 25 MiB per file. Images and files appear above the text as removable previews. WebUI sends PNG, JPEG, GIF, and WebP images directly to Codex and includes local paths for other files when you send the message. Removing an attachment from the draft leaves the uploaded file in `data/uploads/`.
 
 Click a Markdown, text, log, or image link in a chat to preview it. Text previews show up to 512 KiB and include a link to download the complete file.
 

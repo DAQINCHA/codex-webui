@@ -1,4 +1,5 @@
 import { $, state, toast } from "./context.js";
+import { userInputSummary } from "./attachments.js";
 import { historyPage, loadOlderTurns, stopHistoryAnchor } from "./history.js";
 import { activeThreadSyncGeneration, activeTurnId } from "./sync.js";
 
@@ -36,7 +37,7 @@ function excerpt(value) {
 function preview(target) {
   if (target.turnId) return target.label;
   if (target.classList.contains('load-older')) return target.textContent;
-  return excerpt(target.querySelector('.user-message').textContent);
+  return excerpt(target.querySelector('.user-message').textContent || target.querySelector('.attachment-card')?.title || '');
 }
 
 // 首屏已有完整消息。旧记录只保留定位信息和预览，不提前渲染工具输出或图片。
@@ -51,7 +52,7 @@ async function readMessageIndex(history) {
       let ordinal = 0;
       for (const item of turn.items || []) {
         if (item.type !== 'userMessage') continue;
-        const text = (item.content || []).filter(part => part.type === 'text').map(part => part.text).join(' ');
+        const text = userInputSummary(item.content);
         entries.push({turnId:turn.id, itemId:item.id, ordinal:ordinal++, label:excerpt(text)});
       }
     }

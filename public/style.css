@@ -479,6 +479,40 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .composer-context-chip>button{width:18px;height:18px;display:grid;place-items:center;margin-right:-4px;border-radius:5px;color:var(--app-text-tertiary)}
 .composer-context-chip>button:hover{background:var(--app-hover);color:var(--app-text)}
 .composer-context-chip>button .icon-slot,.composer-context-chip>button .icon-slot>svg{width:12px;height:12px}
+.composer-context-tray:has(.attachment-card) { max-height:min(26dvh,190px); overflow-y:auto; padding-bottom:3px }
+.message-attachments { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:6px }
+.user-message-row .message-attachments { justify-content:flex-end }
+.message-attachments + .user-message { width:fit-content; max-width:100%; margin-left:auto }
+.message-attachments + .user-message:empty { display:none }
+.attachment-card {
+  position:relative; display:flex; align-items:center; max-width:min(260px,100%); min-width:0;
+  border:1px solid var(--app-border-default); border-radius:11px; background:var(--app-fog)
+}
+.attachment-card .attachment-image { padding:0; border-radius:10px; overflow:hidden; cursor:zoom-in }
+.attachment-image img { display:block; width:auto; min-width:58px; height:76px; max-width:120px; object-fit:contain }
+.message-attachments .attachment-image img { height:116px; max-width:min(200px,100%) }
+.attachment-file {
+  display:flex; align-items:center; gap:8px; padding:7px 11px; min-width:0; border-radius:10px;
+  text-decoration:none; color:var(--app-text); font-size:13px; line-height:18px; text-align:left
+}
+.attachment-file .icon-slot { color:var(--app-text-secondary) }
+.attachment-file>span:last-child { display:grid; min-width:0 }
+.attachment-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.attachment-image:disabled { opacity:.65; cursor:progress }
+.attachment-file small { font-size:11px; line-height:16px; color:var(--app-text-secondary) }
+.attachment-file.failed small { color:var(--app-danger) }
+.composer-context-tray .attachment-file { padding-right:34px }
+.attachment-remove {
+  position:absolute; top:3px; right:3px; display:grid; place-items:center; width:24px; height:24px;
+  border-radius:50%; background:var(--app-input); color:var(--app-text-secondary)
+}
+.attachment-remove .icon-slot, .attachment-remove svg { width:14px; height:14px; min-width:14px }
+a.attachment-file:hover, .attachment-card button:hover { background:var(--surface-raised); color:var(--app-text) }
+.attachment-card :focus-visible { outline:2px solid var(--app-link); outline-offset:1px }
+@media(max-width:720px), (pointer:coarse) {
+  .attachment-remove { width:32px; height:32px }
+  .composer-context-tray .attachment-file { padding-right:40px }
+}
 .composer{position:relative;border-radius:22px;overflow:visible}
 .composer-autocomplete{position:absolute;left:0;bottom:calc(100% + 8px);z-index:45;width:min(420px,100%);max-height:min(360px,52vh);overflow-y:auto;padding:6px;border:1px solid var(--app-border-default);border-radius:12px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow)}
 .composer-autocomplete[hidden]{display:none}

@@ -1,4 +1,5 @@
 import { $, state, toast } from './context.js';
+import { incompleteAttachment, readUserInput, uploadName } from './attachments.js';
 
 const prefix = 'codex-webui-draft:';
 const threadKey = id => prefix + 'thread:' + id;
@@ -28,7 +29,9 @@ function write(key, value) {
 }
 
 function serialize() {
-  const text = $('#prompt').value, mentions = state.composerMentions;
+  const text = $('#prompt').value;
+  // 只保存上传成功的附件，不把临时预览地址或上传状态带到下次打开。
+  const mentions = state.composerMentions.filter(item => !incompleteAttachment(item));
   return text || mentions.length ? JSON.stringify({text, mentions}) : null;
 }
 
@@ -54,6 +57,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function validMention(item) {
+  if (item?.source === 'attachment') return !!item.title && item.title === uploadName(item.path) && !item.preview && !item.controller;
   if (typeof item?.id !== 'string' || typeof item.title !== 'string') return false;
   if (!['file', 'folderOpen', 'messageSquare', 'wrench'].includes(item.icon)) return false;
   if (item.source === 'skill') return typeof item.name === 'string' && typeof item.path === 'string';
@@ -70,6 +74,12 @@ export function restoreDraft(threadId, cwd) {
   $('#prompt').value = typeof draft?.text === 'string' ? draft.text : '';
   state.composerMentions = Array.isArray(draft?.mentions) ? draft.mentions.filter(validMention) : [];
   lastValue = serialize();
+  // 旧草稿把上传路径写在正文末尾，下次保存时和新附件一起存放。
+  const {text, files} = readUserInput([{type:'text', text:$('#prompt').value}]);
+  if (files.length) {
+    $('#prompt').value = text;
+    state.composerMentions.push(...files);
+  }
 }
 
 // 新会话拿到编号后，首条消息发送失败也能在这个会话中找回草稿。
@@ -93,7 +103,7 @@ export function clearSentDraft(threadId, submitted) {
   if (key === activeKey) flush();
   if (read(key) === submitted) write(key, null);
   // 等待服务器确认期间，可能已经切到别的会话或输入了新内容。
-  if (key !== activeKey || serialize() !== submitted) return false;
+  if (key !== activeKey || serialize() !== submitted || state.composerMentions.some(incompleteAttachment)) return false;
   lastValue = null;
   return true;
 }
