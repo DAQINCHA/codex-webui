@@ -1314,6 +1314,9 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .session-actions button:not([hidden]) { min-height:44px }
   .mobile-device .conversation { padding:16px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left)) }
   .conversation .turn { scroll-margin-top:12px }
+  /* 审批按钮紧贴卡片底部，菜单向上展开，避免被圆角边界裁掉。 */
+  .approval-menu { top:auto; bottom:calc(100% + 6px); min-width:min(190px,calc(100cqi - 32px)) }
+  .approval-menu .approval-scoped { height:auto; min-height:44px; padding-block:6px; overflow-wrap:anywhere }
   .mobile-device .composer-dock { padding:4px max(8px,env(safe-area-inset-right)) max(8px,var(--bottom-safe)) max(8px,env(safe-area-inset-left)) }
   .composer .composer-footer { overflow:visible; gap:1px; padding:0 5px 5px }
   .composer .composer-left { flex:1; gap:0 }
