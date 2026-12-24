@@ -172,7 +172,7 @@ const permissionModes = {
     kind: 'legacy',
     label: '请求审批',
     description: '编辑工作区外的文件或使用互联网前始终请求许可',
-    icon: 'shieldCheck',
+    icon: 'shield',
     approvalPolicy: 'on-request',
     approvalsReviewer: 'user',
     sandbox: 'workspace-write'
@@ -181,7 +181,7 @@ const permissionModes = {
     kind: 'legacy',
     label: '代我审批',
     description: '仅在检测到可能不安全的操作时请求许可',
-    icon: 'shield',
+    icon: 'shieldCheck',
     approvalPolicy: 'on-request',
     approvalsReviewer: 'auto_review',
     sandbox: 'workspace-write'
