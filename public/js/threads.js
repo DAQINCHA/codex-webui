@@ -230,6 +230,11 @@ function restoreSelectedWorkspace(path) {
   if (removedWorkspaces.size) saveWorkspaceVisibility(workspaceKey(path), null);
 }
 
+function workspaceDirectory(group) {
+  // 一个项目可能包含多个目录，使用组内最近修改的会话所在目录。
+  return group.key.startsWith('project:') ? group.threads.find(thread => thread.cwd)?.cwd : group.key;
+}
+
 function workspaceActions(group, label) {
   function actionButton(action, icon, title) {
     const button = document.createElement('button');
@@ -243,8 +248,7 @@ function workspaceActions(group, label) {
   }
   const create = actionButton('new', 'plus', '新建会话');
   create.onclick = () => {
-    // 一个项目可能包含多个目录，此时使用组内最近修改的会话所在目录。
-    const cwd = group.key.startsWith('project:') ? group.threads.find(thread => thread.cwd)?.cwd : group.key;
+    const cwd = workspaceDirectory(group);
     if (!cwd) return toast('找不到该工作区的目录，请重新选择文件夹。');
     sidebarProjectExpansion[group.key] = true;
     startNewTask({cwd});
@@ -414,15 +418,8 @@ export function selectSidebarThread(row) {
   renderQueue();
 }
 
-function renderThreads() {
-  renderQueue();
-  const list = $('#threadList'), groups = new Map;
-  const focused = list.contains(document.activeElement) ? document.activeElement : null;
-  const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
-  const groupKey = focused?.closest('.sidebar-project-group')?.dataset.project;
-  const workspaceAction = focused?.dataset.workspaceAction;
-  const sections = document.createDocumentFragment();
-  const pins = new Set(state.library.pins);
+function threadGroups(pins) {
+  const groups = new Map();
   // 先排会话。每个项目第一次出现的位置就由它最近修改的会话决定。
   const ordered = [...state.threads];
   // 搜索和恢复能打开列表以外的会话，切走前保留当前行和会话菜单。
@@ -438,6 +435,36 @@ function renderThreads() {
     group.threads.push(thread);
     groups.set(key, group)
   }
+  return groups;
+}
+
+export function listWorkspaces() {
+  // 置顶只影响侧栏顺序。即使一个工作区的会话全部置顶，菜单里也能切回去。
+  const groups = threadGroups(new Set());
+  const current = currentSidebarProjectKey();
+  const workspaces = [];
+  // 刚选的目录可能还没有会话。
+  const currentCwd = state.active?.cwd || state.workspaceContext?.cwd;
+  if (current !== '__tasks__' && !removedWorkspaces.has(current) && currentCwd) {
+    const name = groups.get(current)?.name || state.active?.sidebarProject?.name || sidebarProjectName(current);
+    workspaces.push({name, cwd: currentCwd, current: true});
+  }
+  for (const group of groups.values()) {
+    if (group.key === '__tasks__' || group.key === current) continue;
+    const cwd = workspaceDirectory(group);
+    if (cwd) workspaces.push({name: group.name || sidebarProjectName(group.key), cwd});
+  }
+  return workspaces;
+}
+
+function renderThreads() {
+  renderQueue();
+  const list = $('#threadList'), groups = threadGroups(new Set(state.library.pins));
+  const focused = list.contains(document.activeElement) ? document.activeElement : null;
+  const rowId = focused?.closest('.thread-item')?.dataset.id, wasOptions = focused?.classList.contains('session-options');
+  const groupKey = focused?.closest('.sidebar-project-group')?.dataset.project;
+  const workspaceAction = focused?.dataset.workspaceAction;
+  const sections = document.createDocumentFragment();
   const currentKey = currentSidebarProjectKey();
   for (const group of groups.values()) {
     const showAll = fullThreadLists.has(group.key);

@@ -4,8 +4,8 @@ import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
 import { renderSideFiles } from "./panels.js";
-import { rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
-import { restoreComposerDraft } from "./composer.js";
+import { listWorkspaces, rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
+import { closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 
 let folderBrowse = {path: '~', parent: null, selected: null};
 let folderListRequest = 0;
@@ -160,7 +160,58 @@ async function loadFolders(path = folderBrowse.path) {
   }
 }
 
+export function closeWorkspaceMenu() {
+  const menu = $('#workspaceMenu');
+  if (menu.hidden) return;
+  const restoreFocus = menu.contains(document.activeElement);
+  menu.hidden = true;
+  $('#composerProjectButton').setAttribute('aria-expanded', 'false');
+  if (restoreFocus) $('#composerProjectButton').focus({preventScroll: true});
+}
+
+export function toggleWorkspaceMenu() {
+  const menu = $('#workspaceMenu');
+  if (!menu.hidden) return closeWorkspaceMenu();
+  closeComposerAutocomplete();
+  const list = $('#workspaceOptions'), workspaces = listWorkspaces();
+  const counts = new Map();
+  for (const {name} of workspaces) counts.set(name, (counts.get(name) || 0) + 1);
+  list.replaceChildren();
+  for (const {name, cwd, current} of workspaces) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.role = 'menuitemradio';
+    button.setAttribute('aria-checked', String(!!current));
+    button.title = shortPath(cwd);
+    const path = counts.get(name) > 1 ? `<small>${escapeHtml(button.title)}</small>` : '';
+    button.innerHTML = `${codexIcon('folderOpen')}<span>${escapeHtml(name)}${path}</span>${current ? codexIcon('check') : ''}`;
+    button.onclick = () => {
+      closeWorkspaceMenu();
+      if (!current) startNewTask({cwd});
+    };
+    list.append(button);
+  }
+  menu.hidden = false;
+  $('#composerProjectButton').setAttribute('aria-expanded', 'true');
+  list.scrollTop = 0;
+  menu.querySelector('button').focus({preventScroll: true});
+}
+
+$('#workspaceMenu').onkeydown = event => {
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') event.preventDefault();
+    return closeWorkspaceMenu();
+  }
+  const options = [...event.currentTarget.querySelectorAll('button')];
+  const index = options.indexOf(document.activeElement);
+  const next = {ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: options.length - 1}[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  options[(next + options.length) % options.length].focus();
+};
+
 function openFolderPicker() {
+  closeWorkspaceMenu();
   readFavorites();
   $('#removedWorkspaces').open = false;
   renderRemovedWorkspaces();
@@ -192,8 +243,8 @@ function syncProjectControl() {
   const button = $('#composerProjectButton'), label = $('#composerProjectLabel');
   if (!state.active) restoreComposerDraft(rememberedThreadId);
   label.textContent = state.projectless ? '任务' : ($('#projectName').textContent || '项目');
-  button.setAttribute('aria-label', '选择项目文件夹，当前为' + label.textContent);
-  button.title = state.projectless ? '选择项目文件夹' : $('#projectPath').textContent;
+  button.setAttribute('aria-label', '切换工作区，当前为' + (state.projectless ? '无项目' : label.textContent));
+  button.title = state.projectless ? '切换工作区' : $('#projectPath').textContent;
 }
 
 function refreshComposerPlaceholder() {

@@ -180,7 +180,13 @@ __STARTUP__
           <div class="composer-left">
             <input type="file" id="composerFileInput" multiple hidden>
             <button type="button" class="composer-circle-button add-control" data-composer-control="add" title="附加文件" aria-label="附加文件"><span class="icon-slot" data-icon="plus"></span></button>
-            <button type="button" class="composer-text-button composer-project-control" id="composerProjectButton" data-composer-control="project" aria-label="项目"><span class="icon-slot" data-icon="folderOpen"></span><span id="composerProjectLabel">codex-webui</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
+            <div class="workspace-picker" id="workspacePicker">
+              <button type="button" class="composer-text-button composer-project-control" id="composerProjectButton" data-composer-control="project" aria-label="切换工作区" aria-haspopup="menu" aria-expanded="false" aria-controls="workspaceMenu"><span class="icon-slot" data-icon="folderOpen"></span><span id="composerProjectLabel">codex-webui</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
+              <div class="workspace-menu" id="workspaceMenu" role="menu" aria-label="切换工作区" hidden>
+                <div id="workspaceOptions" role="group" aria-label="已有工作区"></div>
+                <button type="button" id="chooseNewWorkspace" role="menuitem" aria-haspopup="dialog" aria-controls="folderDialog"><span class="icon-slot" data-icon="plus"></span>选择新工作区</button>
+              </div>
+            </div>
             <div class="permission-picker" id="permissionPicker" data-composer-control="approval">
               <button type="button" class="composer-text-button approval-control" id="modeButton" title="更改权限" aria-haspopup="menu" aria-expanded="false"><span class="icon-slot" data-icon="shield"></span><span class="control-label">请求审批</span><span class="icon-slot chevron" data-icon="chevronDown"></span></button>
               <div class="permission-menu" id="permissionMenu" role="menu" aria-label="Codex 的操作应如何审批？" hidden>

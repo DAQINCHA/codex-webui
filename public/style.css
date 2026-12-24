@@ -568,7 +568,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .model-trigger .chevron{margin-left:0}
 /* 桌面输入栏按内容排布，图标独立占列，空间不足时优先让整组控件换行。 */
 :root:not(.mobile-device) .composer-left { flex:1; flex-wrap:wrap }
-:root:not(.mobile-device) :is(#composerProjectButton, #modelPicker) {
+:root:not(.mobile-device) :is(#workspacePicker, #composerProjectButton, #modelPicker) {
   flex:none; width:max-content; max-width:100%;
 }
 :root:not(.mobile-device) #composerProjectButton:not([hidden]) {
@@ -665,11 +665,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 @media(max-width:720px){
   .composer textarea{min-height:62px}
   .composer-footer{overflow:hidden}
-  .composer-project-control{max-width:128px}
-  .composer-project-control #composerProjectLabel{max-width:74px}
-  .model-trigger{width:auto;max-width:150px}
   .model-trigger>span:first-child{display:inline-block}
-  .model-trigger #modelLabel{max-width:78px}
   .message-image{max-height:52vh}
   .activity-output.activity-image-output{margin-left:20px}
   .image-viewer{width:100vw;height:100dvh;border:0;border-radius:0}
@@ -677,22 +673,25 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .image-viewer-heading span{display:none}
   .image-viewer-original{padding-inline:7px}
 }
-@media(max-width:420px){
-  .composer-dock{padding-top:4px}
-  .approval-control .control-label{display:none}
-  .approval-control{width:28px;padding:0;justify-content:center}
-  .composer-project-control{max-width:88px}
-  .composer-project-control>.icon-slot:first-child{display:none}
-  .composer-project-control #composerProjectLabel{max-width:54px}
-  .model-trigger{max-width:118px;padding-inline:5px}
-  .model-trigger #modelLabel{max-width:54px}
-  .composer-left{min-width:0;flex:1}
-}
 
-/* Composer permission surface and native side-panel utilities. */
-.permission-picker{position:relative;min-width:0}
-.permission-menu{position:absolute;left:0;bottom:36px;z-index:45;width:296px;padding:6px;border:1px solid var(--app-border-default);border-radius:10px;background:var(--app-panel);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
-.permission-menu[hidden]{display:none}
+/* 工作区和权限菜单共用输入栏的弹出样式。 */
+.workspace-picker,.permission-picker{position:relative;min-width:0}
+.workspace-menu,.permission-menu{position:absolute;left:0;bottom:36px;z-index:45;width:296px;padding:6px;border:1px solid var(--app-border-default);border-radius:10px;background:var(--app-panel);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
+.workspace-menu[hidden],.permission-menu[hidden]{display:none}
+.workspace-menu { display:flex; flex-direction:column; bottom:calc(100% + 8px); max-height:min(420px,calc(100dvh - 140px)) }
+#workspaceOptions { min-height:0; overflow-y:auto; overscroll-behavior:contain }
+#workspaceOptions:not(:empty) { padding-bottom:5px; margin-bottom:5px; border-bottom:1px solid var(--app-border-default) }
+.workspace-menu button {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:34px; padding:6px 8px;
+  border-radius:7px; text-align:left; font-size:13px; line-height:1.4;
+}
+.workspace-menu button:hover, .workspace-menu button:focus-visible { background:var(--app-hover) }
+.workspace-menu button:focus-visible, #composerProjectButton:focus-visible { outline:2px solid var(--app-link); outline-offset:-2px }
+.workspace-menu button>.icon-slot:first-child { color:var(--app-text-secondary) }
+#workspaceOptions button>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere }
+#workspaceOptions small { display:block; font-size:12px; color:var(--app-text-secondary) }
+#workspaceOptions [aria-checked=true] { font-weight:550 }
+#chooseNewWorkspace { flex:none }
 .permission-options{display:flex;max-height:min(420px,calc(100dvh - 160px));flex-direction:column;overflow:auto}
 .permission-option{width:100%;display:grid;grid-template-columns:22px minmax(0,1fr) 18px;align-items:start;gap:8px;padding:9px;border-radius:8px;text-align:left;color:var(--app-text)}
 .permission-option:hover{background:var(--app-hover)}
@@ -1039,7 +1038,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   dialog[open]{animation:backdrop-arrive var(--motion-fast) ease-out}
   dialog[open]::backdrop{animation:backdrop-arrive var(--motion-fast) ease-out}
   @keyframes backdrop-arrive{from{opacity:0}to{opacity:1}}
-  :is(.model-menu,.permission-menu,.composer-autocomplete):not([hidden]),.model-menu-view {
+  :is(.workspace-menu,.model-menu,.permission-menu,.composer-autocomplete):not([hidden]),.model-menu-view {
     animation:menu-arrive var(--motion-fast) var(--motion-ease);transform-origin:bottom center;
   }
   .sidebar {
@@ -1317,11 +1316,26 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .composer .composer-footer { overflow:visible; gap:1px; padding:0 5px 5px }
   .composer .composer-left, .composer .composer-right { gap:0 }
   .composer .context-usage { height:44px; padding-inline:6px; gap:4px }
-  .composer .composer-circle-button, .composer #modeButton { width:36px; height:40px; flex-basis:36px }
-  .composer .composer-project-control { max-width:76px; padding-inline:4px; height:40px }
-  .composer .composer-project-control>.icon-slot:first-child, .composer #modeButton .control-label { display:none }
-  .composer .model-trigger { min-width:38px; height:40px; padding-inline:3px }
-  .composer #modelLabel { max-width:70px }
+  .composer .composer-circle-button { width:36px; height:40px; flex-basis:36px }
+  .composer .composer-left { flex:1 }
+  .composer :is(.workspace-picker,.permission-picker) { flex:0 0 44px }
+  .composer :is(#composerProjectButton,#modeButton) {
+    display:flex; width:44px; height:44px; padding:0; gap:1px; justify-content:center;
+  }
+  .composer :is(#composerProjectButton,#modeButton) .chevron { flex-basis:13px; min-width:13px; width:13px }
+  .composer :is(#composerProjectButton,#modeButton) .icon-slot:first-child svg { width:16px; height:16px }
+  .composer #composerProjectLabel, .composer #modeButton .control-label { display:none }
+  .composer #modelButton { width:max-content; max-width:100%; min-height:44px; height:auto; padding-inline:3px; gap:3px }
+  .composer #modelLabel, .composer .model-submenu-value {
+    max-width:none; white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip;
+  }
+  .composer #modelLabel { text-align:left }
+  .composer .workspace-menu {
+    position:fixed; left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right));
+    bottom:calc(108px + var(--bottom-safe)); width:auto;
+    max-height:min(52dvh,calc(100dvh - var(--phone-header) - var(--bottom-safe) - 124px));
+  }
+  .workspace-menu button { min-height:44px; font-size:14px }
   .composer #prompt { min-height:54px; font:16px/1.45 var(--ui) }
   .composer .permission-menu, .composer .model-menu { bottom:calc(108px + var(--bottom-safe)); max-height:52dvh; overflow-y:auto }
   .tool-dialog { padding:12px 14px }
@@ -1347,8 +1361,6 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .folder-actions { position:sticky; bottom:0; margin-top:auto; background:var(--app-panel) }
 }
 @media screen and (max-width:375px) {
-  .composer .composer-project-control { max-width:55px }
-  .composer #modelLabel { max-width:49px }
   .mobile-device .topbar .icon-button { min-width:34px; width:auto }
 }
 

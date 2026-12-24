@@ -58,12 +58,14 @@ import {
 } from "./js/settings.js";
 import { regenerateTitle, startNewTask } from "./js/threads.js";
 import {
+  closeWorkspaceMenu,
   folderBrowse,
   loadFolders,
   openFolderPicker,
   refreshComposerPlaceholder,
   setWorkspace,
   toggleFolderFavorite,
+  toggleWorkspaceMenu,
   useProjectless,
   useSelectedFolder
 } from "./js/workspace.js";
@@ -139,7 +141,8 @@ $('#confirmFullAccess').onclick = () => {
   setPermissionMode('full-access');
 };
 $('#newTask').onclick = () => startNewTask();
-$('#composerProjectButton').onclick = openFolderPicker;
+$('#composerProjectButton').onclick = toggleWorkspaceMenu;
+$('#chooseNewWorkspace').onclick = openFolderPicker;
 $('#projectlessOption').onclick = useProjectless;
 $('#accountButton').onclick = () => toggleAccountMenu();
 $('#folderGo').onclick = () => loadFolders($('#folderPathInput').value);
@@ -239,6 +242,7 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('click', e => {
   const path = e.composedPath();
+  if (!path.includes($('#workspacePicker'))) closeWorkspaceMenu();
   if (!path.includes($('#modelPicker'))) closeModelMenu();
   if (!path.includes($('#permissionPicker'))) closePermissionMenu();
   if (!path.includes($('#accountMenu')) && !path.includes($('#accountButton'))) toggleAccountMenu(false);
@@ -273,6 +277,7 @@ addEventListener('keydown', e => {
   }
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault();
+    closeWorkspaceMenu();
     startNewTask()
   }
 });
