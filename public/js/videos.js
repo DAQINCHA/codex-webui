@@ -1,39 +1,9 @@
-import { isVideoPath, localDownloadUrl, localVideoUrl, parseFileReference } from '../rendering.js';
+import { localDownloadUrl, localVideoUrl } from '../rendering.js';
+import { replyPaths } from './reply-media.js';
 import { fileSize } from './attachments.js';
 
-const MAX_CANDIDATES = 16, MAX_PREVIEWS = 6;
+const MAX_PREVIEWS = 6;
 const probing = new Map();
-
-// Inspect the rendered reply, so fenced examples, link labels and remote
-// URLs never turn into file requests. A quoted path can contain spaces.
-function videoPaths(body) {
-  const paths = new Set();
-  function add(value) {
-    value = value.trim();
-    if (!isVideoPath(value)) return;
-    const ref = parseFileReference(value);
-    if (!ref || ref.lineStart != null || !isVideoPath(ref.path)) return;
-    if (/^(?:[\\/]{2}|\/?api\/)/i.test(ref.path)) return;
-    if (paths.size < MAX_CANDIDATES) paths.add(ref.path);
-  }
-  for (const link of body.querySelectorAll('a[data-video-src]')) add(link.dataset.fileDownload);
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  while (paths.size < MAX_CANDIDATES && walker.nextNode()) {
-    const node = walker.currentNode, parent = node.parentElement;
-    if (parent.closest('pre, a') || !node.data.includes('.')) continue;
-    if (parent.closest('code')) {
-      add(node.data.trim().replace(/^(['"])(.*)\1$/, '$2'));
-      continue;
-    }
-    const words = /"([^"\n]+)"|'([^'\n]+)'|“([^”\n]+)”|[^\s"'<>()[\]{}，。；：、！？（）【】「」“”‘’,;!]+/g;
-    for (const [word, quoted, single, chinese] of node.data.matchAll(words)) {
-      const path = quoted || single || chinese || word.replace(/\.+$/, '');
-      add(path.replace(/^[\u3400-\u9fff]+:(?=\/)/, ''));
-      if (paths.size >= MAX_CANDIDATES) break;
-    }
-  }
-  return [...paths];
-}
 
 function probeVideo(path, cwd) {
   const src = localVideoUrl(path, cwd);
@@ -137,7 +107,7 @@ function videoCard(file) {
 
 export async function showReplyVideos(body, text, cwd) {
   const previous = body.nextElementSibling;
-  const paths = /\.(?:mp4|m4v|mov|webm|ogv)\b/i.test(text) ? videoPaths(body) : [];
+  const paths = /\.(?:mp4|m4v|mov|webm|ogv)\b/i.test(text) ? replyPaths(body, 'video') : [];
   const key = JSON.stringify([cwd, ...paths]);
   // A timeline sync replaces the Markdown. Keep active players outside it.
   if (previous?.classList.contains('reply-videos')) {

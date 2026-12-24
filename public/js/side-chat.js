@@ -1,10 +1,11 @@
 import { apiPath } from './access.js';
 import { codexIcon } from "../codex-icons.js";
-import { patchAssistantMarkdown } from "../rendering.js";
+import { agentMessageText, patchAssistantMarkdown, renderItemImages } from "../rendering.js";
 import { $, state, toast } from "./context.js";
 import { setSidePanelOpen, setSidePanelView } from "./panels.js";
 import { createUserMessage } from "./user-message.js";
 import { showReplyVideos } from './videos.js';
+import { showReplyImages } from './reply-media.js';
 
 let current = null;
 
@@ -101,10 +102,19 @@ async function streamAnswer(chat, text) {
       if (part.type === 'error') throw new Error(part.message);
       if (part.type === 'done') {
         if (!messages.size) throw new Error('未收到旁聊回答');
-        for (const message of messages.values()) void showReplyVideos(message.node, message.text, chat.cwd);
+        for (const message of messages.values()) {
+          if (message.images) message.node.insertAdjacentHTML('beforeend', message.images);
+          showReplyImages(message.node, message.text, chat.cwd, chat.threadId);
+          void showReplyVideos(message.node, message.text, chat.cwd);
+        }
+        if (following) log.scrollTop = log.scrollHeight;
         return;
       }
-      if (!part.text) continue;
+      const images = part.type === 'message' ? renderItemImages(part, {
+        cwd:chat.cwd, threadId:chat.threadId, className:'message-image-grid structured-message-images'
+      }) : '';
+      const answer = part.type === 'message' ? agentMessageText(part) : part.text;
+      if (!answer && !images) continue;
       let message = messages.get(part.id);
       if (!message) {
         message = {node:document.createElement('div'), text:''};
@@ -113,8 +123,9 @@ async function streamAnswer(chat, text) {
         log.append(message.node);
         showStatus('');
       }
-      message.text = part.type === 'delta' ? message.text + part.text : part.text;
-      patchAssistantMarkdown(message.node, message.text, chat.cwd);
+      message.text = part.type === 'delta' ? message.text + answer : answer || message.text;
+      message.images = images;
+      patchAssistantMarkdown(message.node, message.text, chat.cwd, chat.threadId);
       if (following) log.scrollTop = log.scrollHeight;
     }
   }

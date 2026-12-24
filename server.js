@@ -8,7 +8,7 @@ import { createLibrary } from "./lib/library.js";
 import { createTeamAccess } from "./lib/team-access.js";
 import { createTeamRuntime } from "./lib/team-runtime.js";
 import { createHash } from "node:crypto";
-import { statSync, createReadStream, readFileSync } from "node:fs";
+import { statSync, createReadStream, readFileSync, realpathSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve, extname, basename, sep } from "node:path";
 import { execFile, spawn } from "node:child_process";
@@ -22,8 +22,9 @@ import { rpcErrorPayload } from "./public/bridge-errors.js";
 import { readWorkspaceContext } from "./lib/workspace-context.js";
 import { searchWorkspaceFiles } from "./lib/file-search.js";
 import { resolveLocalFile } from "./lib/file-service.js";
-import { resolveLocalImage } from "./lib/image-service.js";
-import { resolveLocalVideo, videoPoster, videoRange } from "./lib/video-service.js";
+import { createGeneratedImages, resolveLocalImage } from "./lib/image-service.js";
+import { mediaThumbnail, mediaVersion } from "./lib/media-thumbnail.js";
+import { resolveLocalVideo, videoRange } from "./lib/video-service.js";
 import { createSidebarProjects } from "./lib/sidebar-projects.js";
 import { LiveSessionStore } from "./lib/live-session-service.js";
 import {
@@ -95,7 +96,7 @@ function workspace(cwd) {
 }
 
 function allowDownload(path, uploads = uploadsDir) {
-  if (path === resolve(managedPasswordPath) ||
+  if (path === resolve(managedPasswordPath) || inside(path, generatedRoot()) ||
       (!path.startsWith(uploads + sep) && (privatePath(path) || path.startsWith(dataDir + sep)))) {
     throw new Error("File unavailable");
   }
@@ -156,6 +157,8 @@ const teamRuntime = createTeamRuntime({
 const teamStarts = new Set();
 const liveSessions = new LiveSessionStore();
 let codexSessionsRoot = resolve(process.env.CODEX_HOME || join(homeDir, ".codex"), "sessions");
+const generatedRoot = () => resolve(codexSessionsRoot, "..", "generated_images");
+const generatedImages = createGeneratedImages(generatedRoot, homeDir);
 let seq = 1;
 let codex = null;
 let cliVersion = "";
@@ -300,7 +303,12 @@ function handleCodex(message) {
   }
   if (message.method) {
     if (message.method === "serverRequest/resolved") approvals.delete(message.params?.requestId);
-    if (message.method === "thread/archived" || message.method === "thread/deleted") liveSessions.forgetThread(message.params?.threadId);
+    if (message.method === "thread/archived" || message.method === "thread/deleted") {
+      liveSessions.forgetThread(message.params?.threadId);
+      generatedImages.forget(message.params?.threadId);
+    }
+    if (message.method === "item/completed") generatedImages.observe(message.params?.threadId, [message.params?.item]);
+    if (message.method === "turn/completed") generatedImages.observe(message.params?.threadId, message.params?.turn?.items);
     if (message.method === "project/changed" || message.method === "thread/project/updated") sidebarProjects.invalidate();
     if (message.method === "account/updated") {
       accountLoader.invalidate();
@@ -326,12 +334,14 @@ function recordFileChangeDiff({ threadId, turnId, changes }) {
   if (diff) reviewDiffs.record({ threadId, turnId, diff });
 }
 
-function recordReviewDiffsFromRpc(method, params, result) {
+function recordTurnItems(method, params, result) {
+  if (method === "host/thread/live") generatedImages.observe(params.threadId, result?.turn?.items);
   if (!["thread/read", "thread/resume", "thread/turns/list"].includes(method)) return;
   const threadId = result?.thread?.id || params?.threadId;
   const turns = result?.thread?.turns || result?.data || [];
   if (typeof threadId !== "string" || !Array.isArray(turns)) return;
   for (const turn of turns) {
+    generatedImages.observe(threadId, turn?.items);
     const changes = (turn?.items || []).flatMap((item) => item?.type === "fileChange" && Array.isArray(item.changes) ? item.changes : []);
     const diff = unifiedDiffFromFileChanges(changes);
     if (typeof turn?.id === "string" && diff) reviewDiffs.record({ threadId, turnId: turn.id, diff });
@@ -465,9 +475,11 @@ async function dispatchBrowserMessage(message, req) {
         [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
       }
       if (message.method === "thread/delete") library.forget(params.threadId);
-      if (message.method === "thread/delete" || message.method === "thread/archive") liveSessions.forgetThread(params.threadId);
-      else if (result?.thread) liveSessions.rememberThread(result.thread);
-      recordReviewDiffsFromRpc(message.method, params, result);
+      if (message.method === "thread/delete" || message.method === "thread/archive") {
+        liveSessions.forgetThread(params.threadId);
+        generatedImages.forget(params.threadId);
+      } else if (result?.thread) liveSessions.rememberThread(result.thread);
+      recordTurnItems(message.method, params, result);
       return { type: "rpc/result", id, result };
     } catch (error) {
       return rpcErrorPayload(id, error);
@@ -876,38 +888,50 @@ async function handleHttp(req, res) {
   if (url.pathname === "/api/files/download" || url.pathname === "/api/images/local" || url.pathname === "/api/videos/local") {
     const image = url.pathname === "/api/images/local";
     const video = url.pathname === "/api/videos/local";
-    if (req.method !== "GET" && !(video && req.method === "HEAD")) {
-      return methodNotAllowed(res, video ? "GET, HEAD" : "GET");
+    if (req.method !== "GET" && !((image || video) && req.method === "HEAD")) {
+      return methodNotAllowed(res, image || video ? "GET, HEAD" : "GET");
     }
     const resolveFile = image ? resolveLocalImage : video ? resolveLocalVideo : resolveLocalFile;
     try {
-      const file = resolveFile(url.searchParams.get("path"), {
+      const path = url.searchParams.get("path"), threadId = url.searchParams.get("threadId");
+      if (image && threadId) teamRuntime.assertThread(space, threadId);
+      const generated = image && threadId && generatedImages.lookup(threadId, path);
+      const file = generated || resolveFile(path, {
         cwd: url.searchParams.get("cwd") || cwd,
         home: space?.path || homeDir,
         allowedRoots: space ? [space.path, uploads] : image ? imageRoots : fileRoots,
+        checkPath: candidate => allowDownload(candidate, uploads),
       });
-      allowDownload(file.path, uploads);
-      if (video && url.searchParams.has("poster")) {
-        const poster = await videoPoster(file);
-        if (!poster) return sendError(res, 404, "Poster unavailable");
+      if ((video && url.searchParams.has("poster")) || (image && url.searchParams.has("thumbnail"))) {
+        const poster = await mediaThumbnail(file);
+        if (!poster && video) return sendError(res, 404, "Poster unavailable");
         if (space && (!teamRuntime.active(space) || secret !== teamAccess.secret())) return sendError(res, 403, "团队访问已变更");
-        res.writeHead(200, {
-          "content-type": "image/jpeg", "content-length": poster.length,
-          "cache-control": "private, no-cache",
-          "cross-origin-resource-policy": "same-origin", "x-content-type-options": "nosniff",
-        });
-        return res.end(poster);
+        if (generated) teamRuntime.assertThread(space, threadId);
+        if (poster) {
+          res.writeHead(200, {
+            "content-type": image ? "image/webp" : "image/jpeg", "content-length": poster.length,
+            "cache-control": "private, no-cache",
+            "cross-origin-resource-policy": "same-origin", "x-content-type-options": "nosniff",
+          });
+          return res.end(poster);
+        }
+        // Never follow a replacement symlink when falling back after a queued decode.
+        if (realpathSync(file.path) !== file.path) return sendError(res, 404, "Image unavailable");
       }
-      const disposition = image || video ? "inline" : 'attachment; filename="download"';
+      const disposition = video || (image && !url.searchParams.has("download")) ? "inline" : 'attachment; filename="download"';
       const headers = {
         "content-type": file.contentType || "application/octet-stream",
         "content-length": String(file.size),
         "content-disposition": `${disposition}; filename*=UTF-8''${encodeContentDispositionFilename(file.filename)}`,
-        "cache-control": image ? "private, max-age=60" : "no-store",
+        "cache-control": image ? "private, no-cache" : "no-store",
         "cross-origin-resource-policy": "same-origin",
         "x-content-type-options": "nosniff",
       };
       let range;
+      if (image) {
+        headers.etag = `"${mediaVersion(file)}"`;
+        if (req.method === "HEAD") return res.writeHead(200, headers).end();
+      }
       if (video) {
         headers["accept-ranges"] = "bytes";
         headers.etag = `"${file.version}"`;

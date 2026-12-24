@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildUserInput, mergeWithdrawnDraft } from "../public/js/attachments.js";
+import { mediaPathsInText } from "../public/js/reply-media.js";
 import { agentMessageText, isImageReference, itemImageReferences, localDownloadUrl, localImageUrl, parseFileReference, questionAnswerText, questionReplies, renderAssistantMarkdown, renderItemImages, renderQuestionSummary } from "../public/rendering.js";
 
 describe("提问卡片", () => {
@@ -193,5 +194,29 @@ describe("assistant Markdown rendering", () => {
       { source: "/tmp/second.webp", title: "second.webp" },
     ]);
     assert.ok((renderItemImages({ type: "imageGeneration", src: "https://example.com/generated" })).includes('data-image-src="https://example.com/generated"'));
+  });
+
+  test("collects local stills in prose and inline code, excluding video, API and web URLs", () => {
+    assert.deepEqual(mediaPathsInText('预览：/tmp/帧.png、“./渲染 02.WEBP”，/tmp/帧.png。file:///tmp/a.jpg clip.mp4', 'image'),
+      ['/tmp/帧.png', './渲染 02.WEBP', '/tmp/a.jpg']);
+    assert.deepEqual(mediaPathsInText('renders/Final 3.png', 'image', true), ['renders/Final 3.png']);
+    assert.deepEqual(mediaPathsInText('https://example.com/a.jpg //example.com/a.jpg /api/test.jpg clip.mov', 'image'), []);
+    assert.deepEqual(mediaPathsInText('still.jpg sandbox:/tmp/video.mov', 'video'), ['/tmp/video.mov']);
+  });
+
+  test("binds saved images to the current conversation and keeps embedded generation data as backup", () => {
+    const savedPath = '/home/user/.codex/generated_images/abc/预览 1.png';
+    const result = 'iVBORw0KGgo=';
+    const html = renderItemImages({type:'imageGeneration', savedPath, result}, {threadId:'abc'});
+    assert.equal(html.match(/<img /g)?.length, 1);
+    assert.ok(html.includes('threadId=abc&amp;thumbnail=1'));
+    assert.ok(html.includes('data-image-fallback="data:image/png;base64,' + result + '"'));
+    const link = renderAssistantMarkdown('[原图](sandbox:' + savedPath.replace(' ', '%20') + ')', {threadId:'abc'});
+    assert.ok(link.includes('data-image-path="' + savedPath + '"'));
+    assert.ok(link.includes('threadId=abc'));
+    assert.deepEqual(itemImageReferences({type:'imageGeneration', result:{base64:result}}),
+      [{source:'data:image/png;base64,' + result, title:'生成图片'}]);
+    assert.equal(renderItemImages({type:'imageGeneration', result:'javascript:alert(1)'}), '');
+    assert.equal(renderItemImages({type:'commandExecution', result:savedPath}), '');
   });
 });

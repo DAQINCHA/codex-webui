@@ -8,6 +8,19 @@ import { LiveSessionStore, parseRollout } from "../lib/live-session-service.js";
 const line = (type, payload, timestamp = "2026-08-11T06:26:25.000Z") => JSON.stringify({ timestamp, type, payload }) + "\n";
 
 describe("Desktop-style live session reader", () => {
+  test("keeps assistant images and merges a generation with its saved path", () => {
+    const image = {type:"output_image", image_url:"/tmp/render.png"};
+    const state = parseRollout(
+      line("event_msg", {type:"task_started", turn_id:"turn-1"}) +
+      line("response_item", {type:"image_generation_call", id:"ig", result:"iVBORw0KGgo="}) +
+      line("event_msg", {type:"item_completed", turn_id:"turn-1", item:{type:"ImageGeneration", id:"ig", saved_path:"/tmp/gen.png"}}) +
+      line("response_item", {type:"message", id:"answer", role:"assistant", content:[image]})
+    );
+    assert.equal(state.turn.items.length, 2);
+    assert.partialDeepStrictEqual(state.turn.items[0], {type:"imageGeneration", savedPath:"/tmp/gen.png", result:"iVBORw0KGgo="});
+    assert.deepEqual(state.turn.items[1].content, [image]);
+  });
+
   test("evicts the least recently used thread path and clears stale paths", () => {
     const store = new LiveSessionStore();
     for (let i = 0; i < 256; i++) store.rememberThread({ id: String(i), path: `session-${i}` });

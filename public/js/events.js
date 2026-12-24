@@ -86,7 +86,7 @@ function onNotification(method, p) {
     }
     const body = el.querySelector('.message-text');
     body.dataset.raw = (body.dataset.raw || '')+p.delta;
-    patchAssistantMarkdown(body, body.dataset.raw, imageCwd());
+    patchAssistantMarkdown(body, body.dataset.raw, imageCwd(), p.threadId || state.active?.id);
     scrollBottom()
   }
   else if (method === 'item/reasoning/summaryPartAdded') upsertReasoningDelta(p, null);

@@ -254,6 +254,11 @@ body{background:var(--app-main);color:var(--app-text)}
 .message-image{display:block;width:auto;max-width:100%;height:auto;max-height:min(520px,65vh);margin:auto;object-fit:contain}
 .message-image-unavailable{display:inline-flex;min-height:32px;align-items:center;padding:6px 9px;border:1px solid var(--app-border-default);border-radius:8px;background:var(--app-fog);color:var(--app-text-tertiary);font-size:12px;line-height:18px}
 .assistant-generated-image{min-width:0}
+.structured-message-images:empty,.assistant-generated-image[hidden]{display:none}
+.reply-image-path{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:44px}
+.reply-image-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 10px;text-align:left;color:var(--app-text-secondary);font-size:12px;line-height:18px}
+.message-image-grid:has(> :nth-child(2)) .message-image{max-height:min(320px,42vh)}
+.message-image-grid:has(> :nth-child(2)){grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
 .reply-videos:not(:empty) { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:10px 0 2px }
 .reply-video { width:min(100%,600px); min-width:0; margin:0 }
 .video-stage {
@@ -691,6 +696,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .image-viewer-heading span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(255,255,255,.5);font:11px var(--mono)}
 .image-viewer-original{height:30px;display:inline-flex;align-items:center;padding:0 9px;border-radius:7px;color:rgba(255,255,255,.72);font-size:12px;text-decoration:none}
 .image-viewer-original:hover{background:rgba(255,255,255,.08);color:#fff}
+.image-viewer-original[hidden],.image-viewer-stage img[hidden]{display:none}
 .image-viewer-toolbar .icon-button{color:rgba(255,255,255,.72)}
 .image-viewer-toolbar .icon-button:hover{background:rgba(255,255,255,.08);color:#fff}
 .image-viewer-stage{min-width:0;min-height:0;flex:1;display:grid;place-items:center;overflow:auto;padding:20px;background:#0d0d0d}
@@ -720,6 +726,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .image-viewer-stage{padding:8px}
   .image-viewer-heading span{display:none}
   .image-viewer-original{padding-inline:7px}
+  #imageViewer .image-viewer-card{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  #imageViewer .image-viewer-original,#imageViewer .icon-button{min-height:44px;min-width:44px;white-space:nowrap}
 }
 
 /* 工作区和权限菜单共用输入栏的弹出样式。 */

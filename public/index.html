@@ -480,10 +480,11 @@ __STARTUP__
     <div class="image-viewer-toolbar">
       <div class="image-viewer-heading"><strong id="imageViewerTitle">图片</strong><span id="imageViewerPath"></span></div>
       <a class="image-viewer-original" id="imageViewerOriginal" target="_blank" rel="noopener noreferrer">打开原图</a>
+      <a class="image-viewer-original" id="imageViewerDownload" download>下载原图</a>
       <button class="icon-button" id="closeImageViewer" type="button" aria-label="关闭图片查看器"><span class="icon-slot" data-icon="x"></span></button>
     </div>
     <div class="image-viewer-stage">
-      <img id="imageViewerImage" alt="">
+      <img id="imageViewerImage" alt="" referrerpolicy="no-referrer">
       <div class="image-viewer-error" id="imageViewerError" hidden>无法加载图片。</div>
     </div>
   </div>

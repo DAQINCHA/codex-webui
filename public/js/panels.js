@@ -386,7 +386,13 @@ function openImageViewer(source, title = '图片', path = '') {
   image.hidden = false;
   image.alt = title || '';
   image.src = source;
-  $('#imageViewerOriginal').href = source;
+  const original = $('#imageViewerOriginal'), download = $('#imageViewerDownload');
+  const local = source.startsWith('/api/images/local?');
+  original.hidden = /^data:/i.test(source);
+  original.href = source;
+  download.hidden = !local && !/^(?:blob:|data:)/i.test(source);
+  download.href = local ? source + '&download=1' : source;
+  download.download = path.split(/[\\/]/).at(-1) || title || '图片';
   if (!dialog.open) dialog.showModal();
   requestAnimationFrame(() => $('#closeImageViewer').focus())
 }

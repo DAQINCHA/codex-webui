@@ -1,4 +1,5 @@
 import { config } from "./js/access.js";
+import { handleImageError } from "./js/reply-media.js";
 import { initTeamSettings } from "./js/team-settings.js";
 import { initTeamGroups } from "./js/team-groups.js";
 import { initShortcuts } from "./js/shortcuts.js";
@@ -162,6 +163,7 @@ $('#folderHome').onclick = () => loadFolders(state.config.home);
 $('#folderMounts').onclick = event => loadFolders(event.currentTarget.value);
 $('#folderFavorite').onclick = toggleFolderFavorite;
 $('#folderConfirm').onclick = useSelectedFolder;
+document.addEventListener('error', handleImageError, true);
 $('#closeImageViewer').onclick = closeImageViewer;
 $('#imageViewerImage').onload = () => {
   $('#imageViewerImage').hidden = false;
@@ -177,6 +179,8 @@ $('#imageViewer').addEventListener('click', event => {
 $('#imageViewer').addEventListener('close', () => {
   const image = $('#imageViewerImage');
   image.removeAttribute('src');
+  $('#imageViewerOriginal').removeAttribute('href');
+  $('#imageViewerDownload').removeAttribute('href');
   if (state.imageViewerReturnFocus?.isConnected) state.imageViewerReturnFocus.focus();
   state.imageViewerReturnFocus = null
 });

@@ -1,6 +1,7 @@
 import { historyActions } from "./versions.js";
 import { createUserMessage } from "./user-message.js";
 import { showReplyVideos } from "./videos.js";
+import { showReplyImages, syncGeneratedImages } from "./reply-media.js";
 import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
@@ -379,14 +380,23 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     delete body.__mdState;
     if (item.questions?.length) showQuestionRecord(el, item.questions);
     else {
-      body.innerHTML = renderAssistantMarkdown(text, {cwd})+renderItemImages(item, {cwd, className: 'message-image-grid structured-message-images', excludeText: text});
-      if (item.status !== 'inProgress') void showReplyVideos(body, text, cwd);
+      const threadId = state.active?.id;
+      body.innerHTML = renderAssistantMarkdown(text, {cwd, threadId}) +
+        renderItemImages(item, {cwd, threadId, className:'message-image-grid structured-message-images'});
+      if (item.status !== 'inProgress') {
+        showReplyImages(body, text, cwd, threadId);
+        syncGeneratedImages(timeline);
+        void showReplyVideos(body, text, cwd);
+      }
     }
     if (live) syncWorkedForDivider(turnId)
   }
   if (item.type === 'imageGeneration') {
-    const html = renderItemImages(item, {cwd: imageCwd(item), className: 'generated-image-grid'});
-    el.innerHTML = html || `<div class="generated-image-pending ${item.status === 'inProgress' ? 'loading-shimmer' : ''}">${item.status === 'failed' ? '图片生成失败' : '正在生成图片'}</div>`
+    const html = renderItemImages(item, {cwd:imageCwd(item), threadId:state.active?.id, className:'generated-image-grid'});
+    const pending = item.status === 'inProgress';
+    const label = pending ? '正在生成图片' : item.status === 'failed' ? '图片生成失败' : '暂无可显示的生成图';
+    el.innerHTML = html || `<div class="generated-image-pending ${pending ? 'loading-shimmer' : ''}">${label}</div>`;
+    syncGeneratedImages(state.turns.get(turnId));
   }
   if (item.type === 'fileChange') {
     for (const ch of item.changes || []) {

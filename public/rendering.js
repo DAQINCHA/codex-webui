@@ -138,19 +138,16 @@ function localFileUrl(endpoint, path, cwd) {
   return apiPath(`${endpoint}?${query}`);
 }
 
-export const localImageUrl = (path, cwd) => localFileUrl("/api/images/local", path, cwd);
+export function localImageUrl(path, cwd, threadId) {
+  const url = localFileUrl("/api/images/local", path, cwd);
+  return threadId && /(?:^|[\\/])generated_images[\\/]/.test(path)
+    ? url + "&threadId=" + encodeURIComponent(threadId) : url;
+}
 export const localDownloadUrl = (path, cwd) => localFileUrl("/api/files/download", path, cwd);
 export const localVideoUrl = (path, cwd) => localFileUrl("/api/videos/local", path, cwd);
 
-function imageSource(source, cwd = "", explicit = false) {
-  const value = decodeAttribute(source).trim();
-  if (/^https?:\/\//i.test(value) || /^blob:/i.test(value) || SAFE_DATA_IMAGE.test(value)) return value;
-  const reference = parseFileReference(value);
-  if (!reference || (!explicit && !isImageReference(reference.path))) return null;
-  return localImageUrl(reference.path, cwd);
-}
-
 function imageTitle(source = "") {
+  if (/^(?:blob:|data:)/i.test(source)) return "生成图片";
   const reference = parseFileReference(source);
   const value = reference?.path || source;
   const name = String(value).split(/[\\/]/).filter(Boolean).at(-1) || "图片";
@@ -158,12 +155,17 @@ function imageTitle(source = "") {
   catch { return name; }
 }
 
-export function renderImagePreview(source, { cwd = "", title = "", className = "" } = {}) {
-  const src = imageSource(source, cwd, true);
-  if (!src) return "";
-  const reference = parseFileReference(source);
+export function renderImagePreview(source, { cwd = "", threadId, title = "", className = "", fallback = "", caption = false } = {}) {
+  const value = decodeAttribute(source).trim();
+  const direct = /^(?:https?:\/\/|blob:)/i.test(value) || SAFE_DATA_IMAGE.test(value);
+  const reference = direct ? null : parseFileReference(value);
+  if (!direct && !reference) return "";
+  const src = reference ? localImageUrl(reference.path, cwd, threadId) : value;
   const label = title || imageTitle(source);
-  return `<button type="button" class="message-image-button${className ? ` ${escapeHtml(className)}` : ""}" data-image-src="${escapeHtml(src)}" data-image-title="${escapeHtml(label)}"${reference ? ` data-image-path="${escapeHtml(reference.path)}"` : ""} aria-label="查看图片 ${escapeHtml(label)}"><img class="message-image" src="${escapeHtml(src)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async"></button>`;
+  const preview = reference ? src + "&thumbnail=1" : src;
+  const backup = fallback && SAFE_DATA_IMAGE.test(fallback) ? ` data-image-fallback="${escapeHtml(fallback)}"` : "";
+  const name = caption ? `<span class="reply-image-name">${escapeHtml(label)}</span>` : "";
+  return `<button type="button" class="message-image-button${className ? ` ${escapeHtml(className)}` : ""}" data-image-src="${escapeHtml(src)}" data-image-title="${escapeHtml(label)}"${reference ? ` data-image-path="${escapeHtml(reference.path)}"` : ""}${backup} aria-label="查看图片 ${escapeHtml(label)}"><img class="message-image" src="${escapeHtml(preview)}" alt="${escapeHtml(label)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">${name}</button>`;
 }
 
 function attributeValue(attributes, name) {
@@ -171,12 +173,12 @@ function attributeValue(attributes, name) {
   return decodeAttribute(match?.[1] ?? match?.[2] ?? match?.[3] ?? "");
 }
 
-function renderFileReference(reference, label, cwd) {
+function renderFileReference(reference, label, cwd, threadId) {
   const suffix = citationSuffix(reference);
   const image = isImageReference(reference.path);
   if (image) {
     const title = `查看 ${reference.path}${suffix}`;
-    return `<a class="file-citation image-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-image-src="${escapeHtml(localImageUrl(reference.path, cwd))}" data-image-title="${escapeHtml(imageTitle(reference.path))}" data-image-path="${escapeHtml(reference.path)}"${reference.lineStart == null ? "" : ` data-file-line-start="${reference.lineStart}"`}${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`} title="${escapeHtml(title)}">${label}</a>`;
+    return `<a class="file-citation image-citation" href="#file-reference" data-file-reference="${escapeHtml(reference.path)}" data-image-src="${escapeHtml(localImageUrl(reference.path, cwd, threadId))}" data-image-title="${escapeHtml(imageTitle(reference.path))}" data-image-path="${escapeHtml(reference.path)}"${reference.lineStart == null ? "" : ` data-file-line-start="${reference.lineStart}"`}${reference.lineEnd == null ? "" : ` data-file-line-end="${reference.lineEnd}"`} title="${escapeHtml(title)}">${label}</a>`;
   }
   const preview = TEXT_PREVIEW_EXTENSION.test(reference.path);
   const url = escapeHtml(localDownloadUrl(reference.path, cwd));
@@ -196,33 +198,48 @@ function renderFileReference(reference, label, cwd) {
 function candidateSource(value) {
   if (typeof value === "string") return value;
   if (!value || typeof value !== "object") return "";
-  return candidateSource(value.url || value.path || value.src || value.imageUrl || value.image_url);
+  return candidateSource(value.url || value.path || value.filePath || value.file_path || value.src || value.imageUrl || value.image_url);
+}
+
+function imageResult(value) {
+  const raw = candidateSource(value) || value?.base64 || value?.b64_json || value?.data;
+  if (typeof raw !== "string") return "";
+  const source = raw.trim();
+  if (/^(?:https?:\/\/|blob:)/i.test(source) || SAFE_DATA_IMAGE.test(source)) return source;
+  const format = /^iVBORw0K/.test(source) ? "png" : /^\/9j\//.test(source) ? "jpeg"
+    : /^UklGR/.test(source) ? "webp" : /^R0lGOD/.test(source) ? "gif" : "";
+  if (format && /^[a-z0-9+/=\s]+$/i.test(source)) return "data:image/" + format + ";base64," + source;
+  return source.length <= 8192 && isImageReference(source) ? source : "";
 }
 
 export function itemImageReferences(item = {}) {
   const references = [];
   const seen = new Set();
-  const add = (value, title = "") => {
+  const add = (value, title = "", fallback = "") => {
     const source = candidateSource(value).trim();
     if (!source || seen.has(source)) return;
     seen.add(source);
-    references.push({ source, title: title || imageTitle(source) });
+    references.push({ source, title: title || imageTitle(source), ...(fallback && fallback !== source ? {fallback} : {}) });
   };
-  for (const path of item.imagePaths || []) add(path);
-  if (/image/i.test(String(item.type || ""))) {
-    for (const value of [item.path, item.imagePath, item.src, item.url, item.imageUrl, item.image_url]) add(value, item.alt || item.title || item.name);
-  }
-  for (const part of Array.isArray(item.content) ? item.content : []) {
+  for (const path of Array.isArray(item.imagePaths) ? item.imagePaths : []) add(path);
+  for (const part of [item, ...(Array.isArray(item.content) ? item.content : [])]) {
     if (!part || typeof part !== "object" || !/image/i.test(String(part.type || ""))) continue;
-    for (const value of [part.path, part.imagePath, part.src, part.url, part.imageUrl, part.image_url]) add(value, part.alt || part.altText || part.title || part.name);
+    const title = part.alt || part.altText || part.title || part.name;
+    const result = imageResult(part.result ?? part.base64 ?? part.b64_json ?? part.data);
+    const saved = part.savedPath || part.saved_path || part.path || part.imagePath;
+    if (saved || result) {
+      add(saved || result, title, SAFE_DATA_IMAGE.test(result) ? result : "");
+    } else {
+      add(part, title);
+    }
   }
   return references;
 }
 
-export function renderItemImages(item = {}, { cwd = "", className = "message-image-grid", excludeText = "" } = {}) {
-  const images = itemImageReferences(item).filter(image => !excludeText.includes(image.source));
-  if (!images.length) return "";
-  return `<div class="${escapeHtml(className)}">${images.map(image => renderImagePreview(image.source, { cwd, title: image.title })).join("")}</div>`;
+export function renderItemImages(item = {}, { cwd = "", threadId, className = "message-image-grid" } = {}) {
+  const html = itemImageReferences(item).map(({source, title, fallback}) =>
+    renderImagePreview(source, {cwd, threadId, title, fallback})).join("");
+  return html ? `<div class="${escapeHtml(className)}">${html}</div>` : "";
 }
 
 function externalLink(href, label, withImages) {
@@ -232,29 +249,35 @@ function externalLink(href, label, withImages) {
   return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"${attributes}>${label}</a>`;
 }
 
-function assistantOptions(cwd) {
+function markdownImagePath(path) {
+  if (!IMAGE_EXTENSION.test(path)) return path;
+  try { return decodeURIComponent(path); } catch { return path; }
+}
+
+function assistantOptions(cwd, threadId) {
   return {
     breaks: true,
     citation(attributes) {
       const reference = parseFileReference(attributeValue(" " + attributes, "path"));
-      return reference && renderFileReference(reference, escapeHtml(imageTitle(reference.path)), cwd);
+      return reference && renderFileReference(reference, escapeHtml(imageTitle(reference.path)), cwd, threadId);
     },
     link(href, label, image, alt) {
-      if (image && !isVideoPath(href.split(/[?#]/, 1)[0])) return renderImagePreview(href, {cwd, title: alt || imageTitle(href)})
+      if (!/^(?:https?:|data:|blob:)/i.test(href)) href = markdownImagePath(href);
+      if (image && !isVideoPath(href.split(/[?#]/, 1)[0])) return renderImagePreview(href, {cwd, threadId, title: alt || imageTitle(href)})
         || '<span class="message-image-unavailable">' + (label || "图片不可用") + '</span>';
       const reference = parseFileReference(href);
-      if (reference) return renderFileReference(reference, label, cwd);
+      if (reference) return renderFileReference(reference, label, cwd, threadId);
       return externalLink(href, label, true);
     },
   };
 }
 
-export function renderAssistantMarkdown(source = "", { cwd = "" } = {}) {
-  return renderMarkdown(stripAgentInternalMarkup(source), assistantOptions(cwd));
+export function renderAssistantMarkdown(source = "", { cwd = "", threadId } = {}) {
+  return renderMarkdown(stripAgentInternalMarkup(source), assistantOptions(cwd, threadId));
 }
 
-export function patchAssistantMarkdown(container, source, cwd) {
-  patchMarkdownEl(container, stripAgentInternalMarkup(source), assistantOptions(cwd), cwd);
+export function patchAssistantMarkdown(container, source, cwd, threadId) {
+  patchMarkdownEl(container, stripAgentInternalMarkup(source), assistantOptions(cwd, threadId), cwd);
 }
 
 export function renderFileMarkdown(source) {

@@ -78,6 +78,10 @@ Use **Attach files** or paste files into the composer to upload up to 25 MiB per
 
 Click a Markdown, text, log, or image link in a chat to preview it. Text previews show up to 512 KiB and include a link to download the complete file.
 
+Assistant replies preview local image links, paths and AI-generated images. Quote paths containing spaces or use inline code. Click a preview to expand or download the original. Local images are limited to 25 MiB. Large images use in-memory `ffmpeg` thumbnails when available and otherwise display the original. Regular external image links open on click.
+
+Access to images in `$CODEX_HOME/generated_images` follows the conversation. Team members can see images in their shared workspace's conversations. Private admin conversations stay out of the team interface. Browsing and general downloads still block `.codex`.
+
 Local video paths and links in assistant replies show up to six previews per reply. Click to play inline, expand, or download. MP4, MOV, M4V, WebM, and OGV use the same access rules and 512 MiB limit as file downloads. If your browser cannot decode a video, download it for local playback. When available, `ffmpeg` extracts a poster frame and caches it in memory.
 
 For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.
