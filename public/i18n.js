@@ -26,6 +26,21 @@ export function formatAge(timestamp, now = Date.now()) {
   return new Date(timestamp * 1000).toLocaleDateString("zh-CN", {month: "short", day: "numeric"});
 }
 
+// 与 Codex 的订阅档位名称一致，按账号返回的套餐标识显示。
+const planLabels = new Map([
+  ["free", "Free"], ["go", "Go"], ["plus", "Plus"],
+  ["prolite", "Pro 100"], ["pro", "Pro 200"], ["promax", "Pro 500"],
+  ["team", "Business"], ["self_serve_business_usage_based", "Business"],
+  ["self_serve_business_prolite", "Business Premium"],
+  ["business", "Enterprise"], ["enterprise", "Enterprise"], ["ent26", "Enterprise"],
+  ["edu", "Edu"], ["edu_plus", "Edu Plus"], ["edu_pro", "Edu Pro"],
+]);
+
+export function accountPlanLabel(planType) {
+  const label = planLabels.get(planType?.toLowerCase());
+  return label ? `ChatGPT ${label}` : "ChatGPT 账号";
+}
+
 export const themes = [
   {id: "system", label: "跟随系统", icon: "monitor"},
   {id: "light", label: "浅色", icon: "sun"},

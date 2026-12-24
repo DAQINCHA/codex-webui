@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { codexIconSvg } from "../public/codex-icons.js";
-import { formatAge, themeButtonState, uiError } from "../public/i18n.js";
+import { accountPlanLabel, formatAge, themeButtonState, uiError } from "../public/i18n.js";
 
 describe("简体中文界面", () => {
   test("主界面只有一个主题按钮，模板可直接打开", () => {
@@ -29,6 +29,15 @@ describe("简体中文界面", () => {
     assert.equal(uiError(new Error("Incorrect password")), "密码错误");
     assert.equal(uiError("Working"), "Working");
     assert.equal(uiError("/tmp/Settings.md"), "/tmp/Settings.md");
+  });
+
+  test("头像菜单按账号套餐区分 Pro 档位，未知套餐不猜测", () => {
+    assert.equal(accountPlanLabel("prolite"), "ChatGPT Pro 100");
+    assert.equal(accountPlanLabel("pro"), "ChatGPT Pro 200");
+    assert.equal(accountPlanLabel("promax"), "ChatGPT Pro 500");
+    assert.equal(accountPlanLabel("plus"), "ChatGPT Plus");
+    assert.equal(accountPlanLabel("unknown"), "ChatGPT 账号");
+    assert.equal(accountPlanLabel(null), "ChatGPT 账号");
   });
 
   test("以中文显示会话时间", () => {

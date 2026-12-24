@@ -1,6 +1,6 @@
 import { apiPath } from './access.js';
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
-import { themeButtonState, themes } from "../i18n.js";
+import { accountPlanLabel, themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
 import { $, state } from "./context.js";
@@ -129,7 +129,7 @@ function renderAccount(account) {
     const displayName = account.remote || account.displayName === 'Profile' ? '' : account.displayName?.trim();
     button.title = displayName || (account.remote ? '管理员' : 'Codex 账号');
     $('#accountMenuName').textContent = button.title;
-    $('#accountMenuSubtitle').textContent = account.planType || 'ChatGPT 账号';
+    $('#accountMenuSubtitle').textContent = accountPlanLabel(account.planType);
     $('#accountMenuAvatar').replaceChildren(image.cloneNode());
     $('#accountAvatar').replaceChildren(image);
     $('#accountLogout').hidden = !!account.remote;

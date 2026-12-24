@@ -36,7 +36,7 @@ describe("account profile security", () => {
     assert.ok(!(JSON.stringify(result)).includes("private@example.com"));
     assert.ok(!(JSON.stringify(result)).includes("cdn.auth0.com"));
     assert.deepEqual(toPublicAccountIdentity(identity, { remote: true }), {
-      type: "chatgpt", remote: true, avatarUrl: "/api/account/avatar",
+      type: "chatgpt", remote: true, avatarUrl: "/api/account/avatar", planType: "plus",
     });
     assert.equal(toPublicAccountIdentity({ ...identity, imageUrl: null }, { remote: true }).avatarUrl, null);
     assert.equal(toPublicAccountIdentity({

@@ -193,7 +193,7 @@ Codex WebUI can approve command execution and file changes on your machine. Trea
 - Filesystem browsing canonicalizes paths and rejects symlinks that escape the configured workspace roots.
 - Review Undo/Reapply uses server-owned app-server diffs, rejects client-supplied `cwd`/diff data, symbolic-link patches, and sensitive targets such as `.git`, `.env`, and `node_modules`.
 - Read approval prompts before allowing commands.
-- Admins can see the ChatGPT avatar on localhost and from any authorized network. Team clients cannot access the avatar. The display name and plan require direct localhost access. The server proxies avatars from approved hosts and keeps email, upstream image URLs and `auth.json` tokens private.
+- Admins can click the avatar on localhost or any authorized network to see the ChatGPT plan tier. Team clients cannot access the avatar or plan. The display name requires direct localhost access. The server proxies avatars from approved hosts and keeps email, upstream image URLs and `auth.json` tokens private.
 - Never paste credentials into issues, screenshots, or public logs.
 
 See [SECURITY.md](./SECURITY.md) for the reporting policy.
