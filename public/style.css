@@ -1350,6 +1350,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   }
   .mobile-device .sidebar { padding-bottom:var(--bottom-safe) }
   .mobile-device .sidebar { width:min(324px,100vw); padding-left:env(safe-area-inset-left) }
+  .mobile-device .sidebar-product { display:none }
   .mobile-device .sidebar-search-field input { font-size:16px }
   .mobile-device :is(.sidebar-search-close,#searchMore) { min-width:44px; min-height:44px }
   .mobile-device .thread-list { --thread-row-height:42px }
