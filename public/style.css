@@ -1294,7 +1294,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   #sideChatLog .message-text, #sideChatLog .user-message { font-size:16px }
   #sidePrompt { min-height:44px; font-size:16px; padding:11px 7px }
   #sideChatForm { padding:5px; border-radius:26px }
-  .mobile-device .sidebar-product, #effortLabel { display:none }
+  .mobile-device .sidebar-product { display:none }
   .mobile-device .sidebar, .mobile-device .sidebar-backdrop { top:var(--phone-header) }
   body.side-panel-open .side-panel {
     top:var(--phone-header); left:0; width:auto
@@ -1333,13 +1333,14 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
     width:18px; height:18px;
   }
   .composer #composerProjectLabel, .composer #modeButton .control-label { display:none }
-  /* 模型名用满权限和用量之间的空间，放不下时才换行。 */
+  /* 按钮占满可用空间，思考强度紧跟模型名，空间不足时只让模型名换行。 */
   .composer #modelPicker { flex:1 1 0; min-width:0 }
   .composer #modelButton { width:100%; max-width:none; min-height:44px; height:auto; padding-inline:1px 3px; justify-content:flex-start }
   .composer #modelLabel, .composer .model-submenu-value {
     max-width:none; white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip;
   }
-  .composer #modelLabel { flex:1; text-align:left }
+  .composer #modelLabel { flex:0 1 auto; text-align:left }
+  .composer #effortLabel { flex:none }
   .composer .workspace-menu {
     position:fixed; left:max(8px,env(safe-area-inset-left)); right:max(8px,env(safe-area-inset-right));
     bottom:calc(108px + var(--bottom-safe)); width:auto;
