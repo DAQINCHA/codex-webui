@@ -43,7 +43,7 @@ export function syncTaskNotifySettings() {
   const supported = (nativeNotifications || window.isSecureContext) && typeof window.Notification?.requestPermission === 'function';
   banner.checked = localStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
   sound.disabled = $('#previewSound').disabled = !AudioEngine;
-  sound.checked = !sound.disabled && localStorage.getItem(preferenceKeys.notifySound) === 'true';
+  sound.checked = !sound.disabled && localStorage.getItem(preferenceKeys.notifySound) !== 'false';
   if (!sound.checked && audio && $('#notificationOptions').hidden) {
     void audio.close().catch(() => {});
     audio = null;
