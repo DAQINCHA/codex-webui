@@ -6,6 +6,7 @@ export const codexIconNodes = {
   pencil: '<path d="m15 5 4 4M3 21l4.5-1L21 6.5a2.83 2.83 0 0 0-4-4L4 16z"/>',
   archive: '<rect x="2" y="3" width="20" height="5" rx="1.5"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
   star: '<path d="m12 2.5 3 6.1 6.7 1-4.85 4.72 1.15 6.68-6-3.16L6 21l1.15-6.68L2.3 9.6l6.7-1z"/>',
+  sparkles: '<path d="M10 3.5c1.2 6.5 2 7.3 8.5 8.5-6.5 1.2-7.3 2-8.5 8.5C8.8 14 8 13.2 1.5 12 8 10.8 8.8 10 10 3.5Z"/><path d="M19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   copy: '<rect width="13" height="13" x="8" y="8" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',

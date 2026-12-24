@@ -44,7 +44,7 @@ export function syncTaskNotifySettings() {
   banner.checked = localStorage.getItem(preferenceKeys.notifyBanner) !== 'false';
   sound.disabled = $('#previewSound').disabled = !AudioEngine;
   sound.checked = !sound.disabled && localStorage.getItem(preferenceKeys.notifySound) === 'true';
-  if (!sound.checked && audio && !$('#notificationDialog').open) {
+  if (!sound.checked && audio && $('#notificationOptions').hidden) {
     void audio.close().catch(() => {});
     audio = null;
   }
@@ -57,19 +57,19 @@ export function syncTaskNotifySettings() {
     : system.disabled ? '请在浏览器的网站设置中允许通知'
     : nativeNotifications ? '切换到其他窗口时在 Mac 上提醒'
     : '切换到其他窗口或标签页时提醒';
-  $('#taskNotifications').dataset.enabled = String(banner.checked || sound.checked || system.checked);
+  const enabled = banner.checked || sound.checked || system.checked;
+  $('#taskNotifications').dataset.enabled = String(enabled);
+  $('#notifyState').textContent = enabled ? '已开启' : '已关闭';
   if (!banner.checked) $('#taskBanners').replaceChildren();
 }
 
 export function initTaskNotifications() {
   if (nativeNotifications) window.addEventListener('codex-shell-permission', syncTaskNotifySettings);
   const status = $('#notifyStatus');
-  $('#taskNotifications').onclick = () => {
-    status.textContent = '';
+  $('#notificationOptions').addEventListener('toggle', event => {
+    if (!event.currentTarget.hidden) status.textContent = '';
     syncTaskNotifySettings();
-    $('#notificationDialog').showModal();
-  };
-  $('#notificationDialog').onclose = syncTaskNotifySettings;
+  });
   const audioError = () => { status.textContent = '无法播放提示音，请检查浏览器的声音权限。' };
   $('#previewSound').onclick = async () => {
     status.textContent = '';

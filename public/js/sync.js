@@ -7,7 +7,7 @@ import { scheduleDraftSave } from "./drafts.js";
 import { $, hasComposerInput, scrollBottom, state } from "./context.js";
 import { finishConversationRead, nearConversationBottom, subscribeToLoadedThread } from "./history.js";
 import { updateContextUsage } from "./models.js";
-import { currentSidebarProjectKey, renderThreads, sidebarProjectKey, titleOf } from "./threads.js";
+import { currentSidebarProjectKey, renderThreads, renderThreadTitle, sidebarProjectKey, titleOf } from "./threads.js";
 import { restoreQuestions } from "./questions.js";
 import { ensureTurnTimeline, renderTurn } from "./timeline.js";
 
@@ -18,6 +18,12 @@ let activeThreadSyncTimer = null, activeThreadSyncGeneration = 0, activeThreadSy
 
 function threadSummarySignature(threads) {
   return JSON.stringify(threads.map(thread => [thread.id, thread.updatedAt, titleOf(thread), thread.status, thread.cwd, thread.sidebarProject]))
+}
+
+// A list page fetched before a rename must not restore the old name.
+export function invalidateThreadSummaries() {
+  threadListRequests.next();
+  olderFolderThreads = null;
 }
 
 async function loadThreadSummaries({reuseOlder = false} = {}) {
@@ -66,10 +72,8 @@ function applyThreadSummaries(listed, listedIds) {
   const summary = state.active && listed.find(thread => thread.id === state.active.id);
   if (summary) {
     const {turns, status:previousStatus} = state.active;
-    const previousTitle = titleOf(state.active);
     state.active = {...state.active, ...summary, sidebarProject: summary.sidebarProject, turns};
-    const title = titleOf(state.active);
-    if (title !== previousTitle) $('#threadTitle').textContent = title;
+    renderThreadTitle();
     if (previousStatus?.type === 'notLoaded') void subscribeToLoadedThread(summary);
     if (summary.status?.type === 'active' && !activeTurnId()) scheduleActiveThreadSync(0);
   }
@@ -179,6 +183,7 @@ function setActiveTurnId(turnId = '') {
   const button = $('#sendButton');
   if (!button) return;
   button.dataset.turnId = turnId || '';
+  if (turnId && state.active) renderThreadTitle();
   syncComposerSubmitState();
   syncTurnWorkingIndicator()
 }
@@ -194,6 +199,7 @@ function syncTurnSnapshot(turn, threadId = state.active?.id) {
   const root = $('#conversation'), nearBottom = nearConversationBottom(root), turns = state.active.turns || [], index = turns.at(-1)?.id === turn.id ? turns.length-1 : turns.findIndex(existing => existing.id === turn.id);
   if (index < 0) turns.push(turn); else turns[index] = turn;
   state.active.turns = turns;
+  if (turns.length === 1) renderThreadTitle();
   root.querySelectorAll('.conversation-loading').forEach(node => node.remove());
   renderTurn(turn, root);
   syncTurnRuntime(turn);

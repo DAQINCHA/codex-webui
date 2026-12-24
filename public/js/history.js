@@ -311,6 +311,7 @@ export function openBranch(thread) {
 async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow} = {}) {
   setMobileSidebarOpen(false);
   const listedSummary = state.threads.find(x => x.id === id), summary = listedSummary || fallbackSummary;
+  const openingName = summary?.name;
   const deferred = Boolean(fallbackSummary && !listedSummary), provisional = Boolean(!deferred && summary);
   const root = $('#conversation');
   if (deferred) finishConversationRead();
@@ -350,6 +351,7 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     if (signal.aborted) return false;
     const latest = state.threads.find(item => item.id === id);
     const thread = withSidebarProject({...(latest ?? summary), ...result.thread});
+    if (summary && latest && latest.name !== openingName) thread.name = latest.name;
     if (deferred && !summary.sideTask) thread.openedFromHistory = true;
     if (latest && latest !== listedSummary) {
       thread.sidebarProject = latest.sidebarProject;

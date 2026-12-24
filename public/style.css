@@ -182,6 +182,12 @@ body{background:var(--app-main);color:var(--app-text)}
 .window-brand{border-right:1px solid var(--app-border)}
 .top-actions{gap:2px;padding:0 8px;border-left:0}
 .top-actions .icon-button[aria-pressed=true]{background:var(--app-hover);color:var(--app-text)}
+.topbar .thread-heading{gap:2px}
+#threadTitle{min-width:0}
+#regenerateTitle{flex:none}
+#regenerateTitle[hidden]{display:none}
+#regenerateTitle:disabled{cursor:wait;color:var(--app-text-secondary);background:none}
+#threadReadHint{margin-inline-start:6px}
 .sidebar{position:relative;grid-column:1;grid-row:2;border-right:1px solid var(--app-border);background:var(--app-sidebar)}
 .conversation-shell{grid-column:2;grid-row:2;background:var(--app-main)}
 .conversation-viewport {
@@ -860,9 +866,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   --tool-size:34px;
   min-height:46px; display:flex; align-items:center; justify-content:space-between;
 }
-/* 以全部六个入口可见时的宽度为上限，隐藏按钮只改变间距，不改变两端的中心位置。 */
 .sidebar-footer-row :is(.sidebar-tool,.account-button) {
-  flex:0 1 min(var(--tool-size),100% / 6); min-width:0; height:var(--tool-size); display:grid; place-items:center;
+  flex:0 0 var(--tool-size); height:var(--tool-size); display:grid; place-items:center;
   padding:0; border-radius:10px; color:var(--app-text-secondary);
 }
 .sidebar-footer-row :is(.sidebar-tool,.account-button)[hidden] { display:none }
@@ -890,6 +895,65 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .account-menu-row:hover{background:var(--app-hover);color:var(--app-text)}
 .account-menu-row .icon-slot,.account-menu-row .icon-slot svg{width:15px;height:15px;min-width:15px}
 .account-menu-status{height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--app-text-tertiary);font-size:10px}
+.tools-menu {
+  z-index:46; bottom:48px; max-width:300px;
+  --row-height:36px;
+}
+.tools-menu .tool-row {
+  display:flex; align-items:center; gap:9px; width:100%; min-height:var(--row-height);
+  padding:0 9px; border-radius:7px; color:var(--app-text); text-align:left;
+}
+.tools-menu .tool-row .icon-slot { color:var(--app-text-secondary) }
+.tool-value { margin-left:auto; color:var(--app-text-secondary); font-size:12px; font-variant-numeric:tabular-nums }
+.tool-value + .icon-slot { margin-left:-6px }
+.tool-value + .icon-slot svg { width:13px; height:13px }
+.tool-picker { position:relative }
+.tool-options {
+  position:absolute; top:-7px; left:calc(100% + 10px); width:var(--options-width,156px);
+  padding:6px; border:1px solid var(--app-border-default); border-radius:11px;
+  background:var(--app-panel); box-shadow:var(--app-elevation-shadow);
+}
+.tool-options::before {
+  content:""; position:absolute; right:100%; top:0; width:11px; height:100%;
+}
+#themeOptions .icon-slot:last-child { margin-left:auto; color:var(--app-text) }
+#themeOptions [aria-pressed=false] .icon-slot:last-child { visibility:hidden }
+#sidebarUsageDetails {
+  display:grid; align-content:start; gap:9px; padding:3px 11px 7px;
+  font-size:12px; color:var(--app-text-secondary); font-variant-numeric:tabular-nums;
+}
+#sidebarUsageDetails .usage-loading { min-height:105px }
+#sidebarUsageDetails small { font-size:11px }
+#sidebarUsageDetails > small { order:1 }
+#sidebarUsageDetails .usage-detail {
+  display:grid; grid-template-columns:4em minmax(0,1fr) 4em; gap:1px 6px;
+  padding:0; border:0; color:var(--app-text);
+}
+#sidebarUsageDetails strong { text-align:right; font-weight:550 }
+#sidebarUsageDetails .usage-detail small { grid-column:1/-1; color:var(--app-text-secondary) }
+#sidebarUsageDetails progress {
+  appearance:none; width:100%; height:5px; overflow:hidden; border:none;
+  border-radius:5px; background:var(--app-border-default);
+}
+#sidebarUsageDetails progress::-webkit-progress-bar { background:transparent }
+#sidebarUsageDetails progress::-webkit-progress-value { background:var(--app-text-secondary); border-radius:5px }
+#sidebarUsageDetails progress::-moz-progress-bar { background:var(--app-text-secondary); border-radius:5px }
+@media (pointer:coarse) {
+  .tools-menu { --row-height:44px }
+  .sidebar-footer-row { --tool-size:44px }
+}
+@media (max-width:720px), (hover:none), (max-height:520px) {
+  .tools-menu {
+    max-height:calc(100dvh - var(--phone-header,46px) - var(--bottom-safe,0px) - 58px);
+    overflow-y:auto; overscroll-behavior:contain;
+  }
+  .tool-options {
+    position:static; width:auto; padding:0 0 0 18px; border:0; box-shadow:none;
+  }
+  .tool-options::before { display:none }
+  .tool-picker > button .icon-slot:last-child { transform:rotate(90deg) }
+  .tool-picker > button[aria-expanded=true] .icon-slot:last-child { transform:rotate(-90deg) }
+}
 #usageDetails small { color:var(--app-text-tertiary); font-size:12px }
 #usageDialog { font-variant-numeric:tabular-nums }
 #usageThread dt { margin:14px 0 4px; color:var(--app-text-secondary); font-size:12px }
@@ -962,7 +1026,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .conversation-skeleton i{animation:skeleton-breathe 1.5s ease-in-out infinite}
   .conversation-skeleton i:nth-child(2){animation-delay:.13s}
   .conversation-skeleton i:nth-child(3){animation-delay:.26s}
-  .read-hint,.bridge-status[data-pending-visible]::before,
+  #regenerateTitle:disabled .icon-slot,.read-hint,.bridge-status[data-pending-visible]::before,
   [data-pending-visible]>.inline-pending::before,#filePreviewStatus[data-pending-visible]::before,
   [data-composer-control="add"][data-pending-visible]::after,
   #modelButton[data-pending-visible]::after,#passwordLoginButton:disabled::after{animation:browser-spin .9s linear infinite}
@@ -1007,6 +1071,16 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 
+@media screen and (display-mode:standalone) {
+  :root.mobile-device { overscroll-behavior-x:none }
+}
+.mobile-device .sidebar-dragging .sidebar {
+  visibility:visible; transition:none; pointer-events:none;
+}
+.mobile-device .sidebar-dragging .sidebar-backdrop {
+  display:block; visibility:visible; transition:none; pointer-events:auto;
+}
+
 .table-wrap{max-width:100%;overflow-x:auto}
 .task-box{display:inline-grid;place-items:center;vertical-align:middle;width:1em;height:1em;border:1px solid currentColor;border-radius:.2em;margin-right:.4em}
 .task-box.done::after{content:"✓";font-size:.85em}
@@ -1015,7 +1089,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 /* Conversation actions share the same palette as the transcript. */
 #mobileNew, [hidden]:is(#queuePanel,#taskState,#exitPlan,#insertNow,#templateForm,#removeTemplate) { display:none }
 #folderFavorites button:hover, #taskState button:hover { background:var(--app-hover) }
-#taskState, .tool-row, #queuePanel>div { display:flex; align-items:center; gap:8px }
+#taskState, .tool-dialog .tool-row, #queuePanel>div { display:flex; align-items:center; gap:8px }
 #folderFavorites:not([hidden]) {
   display:flex; flex:none; gap:8px; padding:0 12px 8px; overflow-x:auto; scrollbar-width:thin;
 }
@@ -1097,7 +1171,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   background:var(--app-input); color:var(--app-text); padding:10px; font:15px/1.5 var(--ui)
 }
 .tool-dialog textarea { resize:vertical }
-.tool-row { justify-content:space-between; flex-wrap:wrap; row-gap:4px }
+.tool-dialog .tool-row { justify-content:space-between; flex-wrap:wrap; row-gap:4px }
 #renameForm input, #templateList .tool-row>button:first-child { flex:1 }
 #templateList .tool-row, #sessionVersions, #skillList { border-top:1px solid var(--app-border-default); padding-block:5px }
 #templateList .tool-row>button:first-child, #skillList button { color:var(--app-text) }
@@ -1201,7 +1275,6 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   }
   .mobile-device .sidebar { padding-bottom:var(--bottom-safe) }
   .mobile-device .sidebar { width:min(324px,100vw); padding-left:env(safe-area-inset-left) }
-  .mobile-device .sidebar-footer { padding-inline:clamp(0px,(100vw - 264px) / 2,8px) }
   .mobile-device .sidebar-search-field input { font-size:16px }
   .mobile-device :is(.sidebar-search-close,#searchMore) { min-width:44px; min-height:44px }
   .mobile-device .thread-list { --thread-row-height:42px }
@@ -1252,20 +1325,24 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .mobile-device .topbar .icon-button { min-width:34px; width:auto }
 }
 
-#notificationDialog { width:min(400px,calc(100vw - 28px)) }
-#notificationDialog header { margin-bottom:4px }
-.notification-setting { display:flex; align-items:center; gap:10px; border-top:1px solid var(--app-border-default) }
-.notification-setting label { flex:1; padding:12px 0; font-size:14px; cursor:pointer }
+#notificationOptions { --options-width:276px; top:-64px }
+.notification-setting { display:flex; align-items:center; gap:8px; padding:0 9px }
+.notification-setting + .notification-setting { border-top:1px solid var(--app-border-default) }
+.notification-setting label { flex:1; padding:8px 0; cursor:pointer }
 .notification-setting small, .task-banner small { display:block; margin-top:2px; color:var(--app-text-secondary); font-size:12px }
-#notificationDialog input {
+.notification-setting small { font-size:11px }
+#previewSound { padding:5px 7px; font-size:12px; color:var(--app-link); border-radius:7px }
+#previewSound:disabled { opacity:.55; cursor:not-allowed }
+.notification-setting input {
   appearance:none; flex:none; width:36px; height:22px; border:0; border-radius:12px; padding:3px;
   background:color-mix(in srgb,var(--app-text) 26%,var(--app-panel)); cursor:pointer;
 }
-#notificationDialog input::before { content:""; display:block; width:16px; height:16px; background:white; border-radius:50% }
-#notificationDialog input:checked { background:var(--app-link) }
-#notificationDialog input:checked::before { transform:translateX(14px); background:var(--app-main) }
-#notificationDialog input:disabled { opacity:.55; cursor:not-allowed }
-#notifyStatus { color:var(--app-danger) }
+.notification-setting input::before { content:""; display:block; width:16px; height:16px; background:white; border-radius:50% }
+.notification-setting input:checked { background:var(--app-link) }
+.notification-setting input:checked::before { transform:translateX(14px); background:var(--app-main) }
+.notification-setting input:disabled { opacity:.55; cursor:not-allowed }
+.notification-setting input:focus-visible { outline:2px solid var(--app-link); outline-offset:2px }
+#notifyStatus:not(:empty) { padding:4px 9px; font-size:12px; color:var(--app-danger) }
 #taskBanners {
   position:fixed; z-index:52; top:58px; right:14px; width:min(336px,calc(100vw - 28px));
   display:grid; gap:8px; pointer-events:none;
@@ -1290,5 +1367,5 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
     top:calc(var(--phone-header) + 8px); right:max(10px,env(safe-area-inset-right));
     left:max(10px,env(safe-area-inset-left)); width:auto;
   }
-  .task-banner .icon-button, #notificationDialog button { min-width:44px; min-height:44px }
+  .task-banner .icon-button, #previewSound { min-width:44px; min-height:44px }
 }

@@ -1,6 +1,6 @@
 import { renderQueue } from "./queue.js";
 import { sessionOptions } from "./versions.js";
-import { refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
+import { invalidateThreadSummaries, refreshThreadList, resetActiveThreadSync, setActiveTurnId } from "./sync.js";
 import { codexInterfaceMark } from "../codex-brand.js";
 import { codexIcon } from "../codex-icons.js";
 import { sidebarThreadView } from "../ui-core.js";
@@ -24,6 +24,7 @@ const SIDEBAR_PROJECT_EXPANSION_KEY = 'codex-webui-sidebar-project-expansion';
 const REMOVED_WORKSPACES_KEY = 'codex-webui-removed-workspaces';
 let removedWorkspaces = readRemovedWorkspaces();
 const sidebarActiveTurns = new Map();
+const titleRequests = new Map();
 // 切换会话时保留已自动展开的分组，只有手动折叠或展开才写入本地设置。
 const expandedByDefault = new Set(['__pinned__']);
 // “展开全部”只在当前页面生效，列表刷新和切换会话不重置。
@@ -72,7 +73,7 @@ function startNewTask({cwd} = {}) {
   state.changes.clear();
   resetReviewState();
   closeComposerAutocomplete();
-  $('#threadTitle').textContent = '新任务';
+  renderThreadTitle();
   refreshComposerPlaceholder();
   renderContextUsage();
   if (cwd !== undefined) {
@@ -91,14 +92,55 @@ function titleOf(t) {
   return (t.name || t.preview || '未命名任务').replace(/\s+/g, ' ').trim().slice(0, 110)
 }
 
+export function renderThreadTitle() {
+  const thread = state.active;
+  const pending = titleRequests.has(thread?.id);
+  const title = thread ? titleOf(thread) : '新任务';
+  const label = $('#threadTitle'), button = $('#regenerateTitle');
+  const display = pending ? '正在生成标题…' : title;
+  if (label.textContent !== display) label.textContent = display;
+  const tab = thread ? title + ' · Codex WebUI' : 'Codex WebUI';
+  if (document.title !== tab) document.title = tab;
+  const hasMessages = thread?.preview?.trim() || state.items.size || thread?.turns?.some(turn =>
+    turn.items?.some(item => item.type === 'userMessage' || item.type === 'agentMessage'));
+  button.hidden = !state.config.regenerateTitle || !thread?.id || thread.ephemeral || !(pending || hasMessages);
+  button.disabled = pending;
+}
+
+export async function regenerateTitle() {
+  const threadId = state.active?.id;
+  if (!threadId || titleRequests.has(threadId) || $('#regenerateTitle').hidden) return;
+  const request = new AbortController();
+  titleRequests.set(threadId, request);
+  renderThreadTitle();
+  const timer = setTimeout(() => request.abort(), 100000);
+  try {
+    const {name} = await rpc('host/thread/regenerateTitle', {threadId, model:state.selectedModel}, request.signal);
+    // A rename notification may have arrived before the HTTP response.
+    if (name && titleRequests.get(threadId) === request) updateThreadName(threadId, name);
+  } catch (error) {
+    if (titleRequests.get(threadId) === request) {
+      toast(request.signal.aborted ? '生成标题超时，请稍后重试' : '生成标题失败，' + error.message, 4500);
+    }
+  } finally {
+    clearTimeout(timer);
+    if (titleRequests.get(threadId) === request) {
+      titleRequests.delete(threadId);
+      if (state.active?.id === threadId) renderThreadTitle();
+    }
+  }
+}
+
 export function updateThreadName(id, name) {
+  const pending = titleRequests.delete(id);
   const listed = state.threads.find(thread => thread.id === id);
   const active = state.active?.id === id ? state.active : null;
-  if ((!listed || listed.name === name) && (!active || active.name === name)) return;
+  if (!pending && (!listed || listed.name === name) && (!active || active.name === name)) return;
+  invalidateThreadSummaries();
   if (listed) listed.name = name;
   if (active) {
     active.name = name;
-    $('#threadTitle').textContent = titleOf(active);
+    renderThreadTitle();
   }
   renderThreads();
 }
@@ -494,7 +536,7 @@ function renderThreads() {
 function renderHeader() {
   const t = state.active;
   if (!t) return;
-  $('#threadTitle').textContent = titleOf(t);
+  renderThreadTitle();
   setWorkspace(t.projectless ? null : t.cwd || state.config.home, {remember: !t.projectless});
   refreshComposerPlaceholder();
 }

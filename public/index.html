@@ -58,7 +58,11 @@ __STARTUP__
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
       <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
     </div>
-    <div class="thread-heading"><span id="threadTitle">新任务</span><span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span></div>
+    <div class="thread-heading">
+      <span id="threadTitle" aria-live="polite">新任务</span>
+      <button class="icon-button" id="regenerateTitle" type="button" title="重新生成标题" aria-label="重新生成标题" hidden><span class="icon-slot" data-icon="sparkles"></span></button>
+      <span id="threadReadHint" class="read-hint" role="status" hidden><span class="sr-only">正在加载对话…</span></span>
+    </div>
     <div class="top-actions">
       <button class="icon-button" id="mobileNew" type="button" aria-label="新会话"><span class="icon-slot" data-icon="plus"></span></button>
       <span id="bridgeStatus" class="bridge-status" role="status"></span>
@@ -92,16 +96,57 @@ __STARTUP__
         <button type="button" class="account-menu-row" id="accountLogout"><span class="icon-slot" data-icon="logOut"></span><span>退出登录</span></button>
       </div>
       <div class="sidebar-footer-row">
+        <button type="button" class="sidebar-tool" id="toolsButton" aria-label="工具与设置" title="工具与设置" aria-expanded="false" aria-controls="toolsMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+        </button>
+        <div class="account-menu tools-menu" id="toolsMenu" role="group" aria-label="工具与设置" hidden>
+          <button type="button" class="tool-row" id="showArchives" aria-haspopup="dialog" aria-controls="archiveDialog">
+            <span class="icon-slot" data-icon="archive"></span>已归档
+            <span class="tool-value" id="archiveCount">—</span>
+          </button>
+          <button type="button" class="tool-row" id="manageTasks" aria-haspopup="dialog" aria-controls="taskDialog">
+            <span class="icon-slot" data-icon="list"></span>任务模板
+            <span class="tool-value" id="templateCount">—</span>
+          </button>
+          <div class="tool-picker">
+            <button type="button" class="tool-row" id="taskNotifications" aria-expanded="false" aria-controls="notificationOptions">
+              <span class="icon-slot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.6 2.6 0 0 0 4 0"/><path class="bell-off" d="m3 3 18 18"/></svg></span>任务通知
+              <span class="tool-value" id="notifyState"></span><span class="icon-slot" data-icon="chevronRight"></span>
+            </button>
+            <div class="tool-options" id="notificationOptions" role="group" aria-label="任务通知" hidden>
+              <div class="notification-setting">
+                <label for="notifyBanner">页内横幅<small>任务完成或失败时显示，点击查看会话</small></label>
+                <input id="notifyBanner" type="checkbox" role="switch">
+              </div>
+              <div class="notification-setting">
+                <label for="notifySound">提示音<small id="notifySoundHint">完成和失败的声音不同</small></label>
+                <button type="button" id="previewSound">试听</button>
+                <input id="notifySound" type="checkbox" role="switch">
+              </div>
+              <div class="notification-setting">
+                <label for="notifySystem">系统通知<small id="notifySystemHint"></small></label>
+                <input id="notifySystem" type="checkbox" role="switch">
+              </div>
+              <p id="notifyStatus" role="status"></p>
+            </div>
+          </div>
+          <div class="tool-picker">
+            <button type="button" class="tool-row" id="cycleTheme" aria-expanded="false" aria-controls="themeOptions">
+              <span class="icon-slot" id="themeIcon"></span>外观
+              <span class="tool-value" id="themeLabel"></span><span class="icon-slot" data-icon="chevronRight"></span>
+            </button>
+            <div class="tool-options" id="themeOptions" role="group" aria-label="外观" hidden></div>
+          </div>
+          <div class="account-menu-separator"></div>
+          <button type="button" class="tool-row" id="sidebarUsage" aria-haspopup="dialog" aria-controls="usageDialog">
+            <span class="icon-slot" data-icon="info"></span>剩余额度
+            <span class="tool-value">详情</span><span class="icon-slot" data-icon="chevronRight"></span>
+          </button>
+          <div id="sidebarUsageDetails" aria-live="polite"></div>
+        </div>
         <button class="account-button" id="accountButton" type="button" aria-expanded="false" aria-controls="accountMenu" aria-label="账号信息" title="账号信息" hidden>
           <span class="account-avatar account-initials" id="accountAvatar"></span>
         </button>
-        <button type="button" class="sidebar-tool" id="cycleTheme" aria-label="切换主题" title="切换主题"></button>
-        <button type="button" class="sidebar-tool" id="showArchives" data-icon="archive" title="已归档" aria-label="已归档" aria-haspopup="dialog" aria-controls="archiveDialog"></button>
-        <button type="button" class="sidebar-tool" id="manageTasks" data-icon="list" title="任务模板" aria-label="任务模板" aria-haspopup="dialog" aria-controls="taskDialog"></button>
-        <button type="button" class="sidebar-tool" id="taskNotifications" title="任务通知" aria-label="任务通知" aria-haspopup="dialog" aria-controls="notificationDialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.6 2.6 0 0 0 4 0"/><path class="bell-off" d="m3 3 18 18"/></svg>
-        </button>
-        <button type="button" class="sidebar-tool" id="sidebarUsage" data-icon="info" title="状态与额度" aria-label="状态与额度" aria-haspopup="dialog" aria-controls="usageDialog"></button>
       </div>
     </div>
   </aside>
@@ -245,23 +290,6 @@ __STARTUP__
   <div class="panel-resizer" data-resize-panel="right" role="separator" aria-orientation="vertical" aria-label="右侧栏宽度" aria-controls="sidePanel" tabindex="0" title="拖动调整右侧栏宽度，双击恢复默认"></div>
 </div>
 <div id="taskBanners" aria-live="polite" aria-relevant="additions"></div>
-<dialog class="tool-dialog" id="notificationDialog" aria-labelledby="notificationTitle" closedby="any">
-  <header><strong id="notificationTitle">任务通知</strong><button type="button" data-dismiss>关闭</button></header>
-  <div class="notification-setting">
-    <label for="notifyBanner">页内横幅<small>主会话完成或失败时显示，点击可查看会话</small></label>
-    <input id="notifyBanner" type="checkbox" role="switch">
-  </div>
-  <div class="notification-setting">
-    <label for="notifySound">提示音<small id="notifySoundHint">完成和失败使用不同的提示音</small></label>
-    <button type="button" id="previewSound">试听</button>
-    <input id="notifySound" type="checkbox" role="switch">
-  </div>
-  <div class="notification-setting">
-    <label for="notifySystem">系统通知<small id="notifySystemHint"></small></label>
-    <input id="notifySystem" type="checkbox" role="switch">
-  </div>
-  <p id="notifyStatus" role="status"></p>
-</dialog>
 <dialog class="tool-dialog" id="usageDialog" aria-labelledby="usageTitle">
   <header><strong id="usageTitle">状态与额度</strong><button type="button" data-dismiss>关闭</button></header>
   <div id="usageDetails" aria-live="polite"></div>

@@ -331,6 +331,7 @@ async function browserRpc(method, params, req) {
   if (sideChats.owns(params.threadId)) throw new Error("临时旁聊只能在旁聊面板中操作");
   if (method === "host/library") return library.update(params);
   if (method === "host/thread/fork") return library.fork(params);
+  if (method === "host/thread/regenerateTitle") return threadTitles.regenerate(params);
   if (method === "thread/name/set") {
     const name = params.name?.trim();
     if (!name || name.length > 120) throw new Error("会话名需在 1 至 120 字之间");
@@ -497,7 +498,7 @@ const mime = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless };
+const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless, regenerateTitle:true };
 const installIconPath = /^\/assets\/icons\/[a-z0-9-]+\.png$/;
 const loginAssets = new Set(["/style.css", "/favicon.svg", "/manifest.webmanifest", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
 const versionedAssets = new Set(["/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg", "/manifest.webmanifest"]);

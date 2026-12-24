@@ -31,6 +31,7 @@ function editTemplate(item = {}) {
 }
 
 function renderTemplates() {
+  $('#templateCount').textContent = state.library.templates.length;
   const list = $('#templateList');
   list.replaceChildren();
   for (const item of state.library.templates) {

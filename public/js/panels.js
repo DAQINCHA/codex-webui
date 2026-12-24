@@ -4,7 +4,7 @@ import { localDownloadUrl, renderFileMarkdown } from "../rendering.js";
 import { beginPending, endPending } from "../ui-motion.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { renderChanges } from "./review.js";
-import { toggleAccountMenu } from "./settings.js";
+import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
 import { disposeSideChat, openSideChat } from "./side-chat.js";
 import { shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
@@ -480,6 +480,7 @@ $('#filePreview').addEventListener('close', () => {
 });
 
 function syncSidebar() {
+  cancelSidebarSwipe?.();
   syncPanelWidths();
   const root = document.documentElement;
   const mobile = root.classList.contains('mobile-device');
@@ -493,6 +494,7 @@ function syncSidebar() {
     if ($('#sidebar').contains(document.activeElement)) toggle.focus();
     setSidebarSearchOpen(false);
     toggleAccountMenu(false);
+    closeToolsMenu();
   }
   const panelOpen = document.body.matches('.side-panel-open');
   setOverlayBackgroundInert(overlayPanelsEnabled() && panelOpen);
@@ -517,6 +519,89 @@ function setSidebarOpen(open) {
 function setMobileSidebarOpen(open) {
   if (document.documentElement.classList.contains('mobile-device')) setSidebarOpen(open);
 }
+
+function bindSidebarSwipe() {
+  if (!matchMedia('(display-mode: standalone)').matches && !navigator.standalone) return;
+  const app = $('#app'), sidebar = $('#sidebar'), backdrop = $('#sidebarBackdrop');
+  const edge = 48;
+  let swipe = null;
+
+  // 拖动只改变外观，松手后交回原有开关和过渡动画。
+  function cancel() {
+    if (swipe?.dragging) {
+      app.classList.remove('sidebar-dragging');
+      sidebar.style.transform = '';
+      backdrop.style.opacity = '';
+    }
+    swipe = null;
+  }
+
+  app.addEventListener('touchstart', event => {
+    cancel();
+    if (event.touches.length !== 1 || !document.documentElement.classList.contains('mobile-device')) return;
+    const {clientX: x, clientY: y} = event.touches[0];
+    const open = document.body.classList.contains('mobile-sidebar-open');
+    if (open ? !event.target.closest('#sidebar, #sidebarBackdrop') : x > edge) return;
+    if (window.visualViewport?.scale > 1.05 || window.getSelection()?.isCollapsed === false) return;
+    if (event.target.closest('input, textarea, select, [contenteditable], .panel-resizer')) return;
+    if ($('dialog[open], #sidePanel:not([hidden])')) return;
+    if ($('.account-menu:not([hidden]), [role=menu]:not([hidden]), #composerAutocomplete:not([hidden])')) return;
+    // 代码块、表格等有横向滚动时，保留它们自己的滑动操作。
+    for (let node = event.target; node && node !== app; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 2 && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX)) return;
+    }
+    swipe = {open, x, y, viewportWidth: innerWidth, dragging: false, samples: [{x, time: event.timeStamp}]};
+  }, {passive: true});
+
+  app.addEventListener('touchmove', event => {
+    if (!swipe) return;
+    if (event.touches.length !== 1 || !event.cancelable) return cancel();
+    const {clientX: x, clientY: y} = event.touches[0];
+    const dx = x - swipe.x, dy = y - swipe.y;
+    if (!swipe.dragging) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
+      if ((swipe.open ? -dx : dx) <= Math.abs(dy) * 1.15) return cancel();
+      // 上一次开合动画可能尚未结束，从侧栏当前露出的宽度接手。
+      const {width, right} = sidebar.getBoundingClientRect();
+      if (!width) return cancel();
+      swipe.width = width;
+      swipe.start = right;
+      swipe.dragging = true;
+      app.classList.add('sidebar-dragging');
+    }
+    event.preventDefault();
+    const visible = Math.max(0, Math.min(swipe.width, swipe.start + dx));
+    sidebar.style.transform = `translateX(${visible - swipe.width}px)`;
+    backdrop.style.opacity = String(visible / swipe.width);
+    const {samples} = swipe;
+    samples.push({x, time: event.timeStamp});
+    while (samples.length > 2 && event.timeStamp - samples[0].time > 80) samples.shift();
+  }, {passive: false});
+
+  app.addEventListener('touchend', event => {
+    if (!swipe?.dragging || event.touches.length) return cancel();
+    if (event.cancelable) event.preventDefault();
+    const {open, start, width, samples} = swipe;
+    const dx = event.changedTouches[0].clientX - swipe.x;
+    if (Math.abs(dx) < 12) return cancel();
+    const first = samples[0], last = samples.at(-1);
+    // 快甩看方向，停住后松手只看距离。
+    const velocity = event.timeStamp - last.time > 90 ? 0 : (last.x - first.x) / Math.max(8, last.time - first.time);
+    const threshold = width * (open ? .6 : .32);
+    const next = Math.abs(velocity) > .32 ? velocity > 0 : start + dx + velocity * 120 >= threshold;
+    if (next === open) return cancel();
+    if (next && document.activeElement === $('#prompt')) $('#prompt').blur();
+    setMobileSidebarOpen(next);
+  }, {passive: false});
+  app.addEventListener('touchcancel', cancel, {passive: true});
+  document.addEventListener('visibilitychange', cancel);
+  window.addEventListener('resize', () => {
+    if (swipe && swipe.viewportWidth !== innerWidth) cancel();
+  });
+  return cancel;
+}
+
+const cancelSidebarSwipe = bindSidebarSwipe();
 $('#toggleSidebar').onclick = () => setSidebarOpen($('#toggleSidebar').getAttribute('aria-expanded') === 'false');
 $('#sidebarBackdrop').onclick = () => setMobileSidebarOpen(false);
 window.addEventListener('codex-webui:layout-change', syncSidebar);

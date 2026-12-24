@@ -50,13 +50,13 @@ import {
 } from "./js/review.js";
 import {
   accountUsageRefreshTimer,
-  initAppearance,
+  initToolsMenu,
   loadAccount,
   loadAccountUsage,
   scheduleAccountUsageRefresh,
   toggleAccountMenu
 } from "./js/settings.js";
-import { startNewTask } from "./js/threads.js";
+import { regenerateTitle, startNewTask } from "./js/threads.js";
 import {
   folderBrowse,
   loadFolders,
@@ -89,8 +89,16 @@ initThreadSearch(openArchives);
 $('#showArchives').onclick = () => openArchives();
 initSideChat();
 initMessageRail();
-initAppearance();
+initToolsMenu();
 $('#mobileNew').onclick = () => startNewTask();
+$('#regenerateTitle').onclick = regenerateTitle;
+// The installed Mac shell measures all topbar buttons on resize and sidebar
+// transitions, but doesn't observe changes to the title text itself.
+const titleLayout = new ResizeObserver(() => {
+  if (window.__codexShell) window.dispatchEvent(new Event('resize'));
+});
+titleLayout.observe($('#threadTitle'));
+titleLayout.observe($('#regenerateTitle'));
 hydrateCodexIcons();
 $('#emptyCodexMark').innerHTML = codexInterfaceMark('empty-codex-mark');
 

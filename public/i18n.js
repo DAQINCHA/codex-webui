@@ -26,7 +26,7 @@ export function formatAge(timestamp, now = Date.now()) {
   return new Date(timestamp * 1000).toLocaleDateString("zh-CN", {month: "short", day: "numeric"});
 }
 
-const themes = [
+export const themes = [
   {id: "system", label: "跟随系统", icon: "monitor"},
   {id: "light", label: "浅色", icon: "sun"},
   {id: "dark", label: "深色", icon: "moon"},
@@ -37,7 +37,7 @@ export function themeButtonState(saved) {
   const current = themes[index];
   const next = themes[(index + 1) % themes.length];
   return {
-    icon: current.icon,
+    ...current,
     title: `当前${current.label}，切换到${next.label}`,
     next: next.id,
   };

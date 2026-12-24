@@ -11,7 +11,7 @@ import { openReviewPanel } from "./panels.js";
 import { syncCompactHint } from "./queue.js";
 import { questionForm, receiveQuestionItem, restoreQuestions } from "./questions.js";
 import { diffForTurn, recordTurnReview } from "./review.js";
-import { loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
+import { invalidateArchiveCount, loadAccount, scheduleAccountUsageRefresh } from "./settings.js";
 import { activeTurnId, refreshThreadsSoon, scheduleActiveThreadSync, setActiveTurnId } from "./sync.js";
 import {
   addStartedThread,
@@ -23,6 +23,7 @@ import {
 import { imageCwd, syncWorkedForDivider, turnDurationMs, upsertItem } from "./timeline.js";
 
 function onNotification(method, p) {
+  if (method === 'thread/archived' || method === 'thread/unarchived' || method === 'thread/deleted') invalidateArchiveCount();
   if (method === 'thread/archived' || method === 'thread/deleted') {
     const thread = state.threads.find(item => item.id === p.threadId);
     if (thread) delete thread.pendingListUntil;

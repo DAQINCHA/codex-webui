@@ -1,5 +1,5 @@
-import { codexIconSvg } from "../codex-icons.js";
-import { themeButtonState } from "../i18n.js";
+import { codexIcon, codexIconSvg } from "../codex-icons.js";
+import { themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
 import { $, state } from "./context.js";
@@ -9,11 +9,18 @@ const accountRequestGate = createLatestRequestGate();
 const accountUsageRequestGate = createLatestRequestGate();
 let accountUsageRefreshTimer;
 
+function visibleUsageDetails() {
+  if ($('#usageDialog').open) return $('#usageDetails');
+  return $('#toolsMenu').hidden ? null : $('#sidebarUsageDetails');
+}
+
 async function loadAccount(refresh = false) {
+  invalidateArchiveCount();
   const requestId = accountRequestGate.next();
   accountUsageRequestGate.next();
   clearTimeout(accountUsageRefreshTimer);
-  if ($('#usageDialog').open) $('#usageDetails').textContent = '正在读取额度…';
+  const detail = visibleUsageDetails();
+  if (detail) detail.textContent = '正在读取额度…';
   try {
     const response = await fetch(`/api/account${refresh ? '?refresh=1' : ''}`, {cache: 'no-store'}), account = await response.json();
     if (!response.ok) throw new Error(account.error || '无法加载账号');
@@ -29,11 +36,10 @@ async function loadAccount(refresh = false) {
 }
 
 export async function loadAccountUsage() {
-  const dialog = $('#usageDialog');
-  if (!dialog.open || document.hidden) return;
+  const detail = visibleUsageDetails();
+  if (!detail || document.hidden) return;
   clearTimeout(accountUsageRefreshTimer);
   const requestId = accountUsageRequestGate.next();
-  const detail = $('#usageDetails');
   if (!state.connected) {
     detail.textContent = '等待连接 Codex…';
     return;
@@ -42,24 +48,31 @@ export async function loadAccountUsage() {
     detail.textContent = 'API 密钥模式不提供订阅额度';
     return;
   }
-  if (!detail.hasChildNodes()) detail.textContent = '正在读取额度…';
-  const current = () => dialog.open && accountUsageRequestGate.isCurrent(requestId);
+  if (!detail.hasChildNodes()) {
+    const pending = document.createElement('span');
+    pending.className = 'usage-loading';
+    pending.textContent = '正在读取额度…';
+    detail.append(pending);
+  }
+  const current = () => detail === visibleUsageDetails() && accountUsageRequestGate.isCurrent(requestId);
   try {
     const usage = await rpc('account/rateLimits/read');
-    if (current()) renderAccountUsage(usage);
+    if (current()) renderAccountUsage(usage, detail);
   } catch {
     if (current()) detail.textContent = '暂时无法读取额度，请稍后重试';
   }
 }
 
 function scheduleAccountUsageRefresh() {
-  if (!$('#usageDialog').open || document.hidden) return;
+  if (!visibleUsageDetails() || document.hidden) return;
   clearTimeout(accountUsageRefreshTimer);
   accountUsageRefreshTimer = setTimeout(loadAccountUsage, 500);
 }
 
-function renderAccountUsage(usage) {
-  const detail = $('#usageDetails');
+function renderAccountUsage(usage, detail) {
+  const compact = detail.id === 'sidebarUsageDetails';
+  const formatTime = date => date.toLocaleString('zh-CN', compact
+    ? {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit'} : undefined);
   detail.replaceChildren();
   const limits = usage?.rateLimits;
   const windows = [limits?.primary, limits?.secondary].filter(item => Number.isFinite(item?.usedPercent));
@@ -69,7 +82,7 @@ function renderAccountUsage(usage) {
   }
   if (usage.recordedAt) {
     const source = document.createElement('small');
-    source.textContent = 'Codex 最近记录 · ' + new Date(usage.recordedAt).toLocaleString('zh-CN');
+    source.textContent = (compact ? '最近记录 · ' : 'Codex 最近记录 · ') + formatTime(new Date(usage.recordedAt));
     detail.append(source);
   }
   const percent = new Intl.NumberFormat('zh-CN', {style:'percent', maximumFractionDigits:1});
@@ -80,11 +93,18 @@ function renderAccountUsage(usage) {
     const line = document.createElement('div');
     line.className = 'usage-detail';
     const label = document.createElement('strong');
-    label.textContent = name + '剩余 ' + percent.format(remaining / 100);
+    if (compact) {
+      const bar = document.createElement('progress');
+      bar.max = 100;
+      bar.value = remaining;
+      bar.setAttribute('aria-hidden', 'true');
+      line.append(name, bar);
+    }
+    label.textContent = (compact ? '' : name + '剩余 ') + percent.format(remaining / 100);
     line.append(label);
     if (limit.resetsAt) {
       const time = document.createElement('small');
-      time.textContent = new Date(limit.resetsAt * 1000).toLocaleString('zh-CN') + ' 重置';
+      time.textContent = formatTime(new Date(limit.resetsAt * 1000)) + ' 重置';
       line.append(time);
     }
     detail.append(line);
@@ -130,21 +150,155 @@ function toggleAccountMenu(force) {
   $('#accountButton').setAttribute('aria-expanded', String(open));
 }
 
-export function initAppearance() {
-  const button = $('#cycleTheme');
+const archiveRequests = createLatestRequestGate();
+let archiveCountExpires = 0;
+
+export function invalidateArchiveCount() {
+  archiveRequests.next();
+  archiveCountExpires = 0;
+  $('#archiveCount').textContent = '—';
+  if (!$('#toolsMenu').hidden) loadArchiveCount();
+}
+
+async function loadArchiveCount() {
+  if (!state.connected || Date.now() < archiveCountExpires) return;
+  const request = archiveRequests.next();
+  const ids = new Set(), cursors = new Set();
+  let cursor = null;
+  try {
+    do {
+      const page = await rpc('thread/list', {archived:true, cursor, limit:100, sortKey:'updated_at', sortDirection:'desc'});
+      if (!archiveRequests.isCurrent(request) || $('#toolsMenu').hidden) return;
+      for (const thread of page.data) ids.add(thread.id);
+      cursor = page.nextCursor;
+      if (cursor && cursors.has(cursor)) throw new Error('归档页无效');
+      cursors.add(cursor);
+    } while (cursor);
+    $('#archiveCount').textContent = ids.size;
+    archiveCountExpires = Date.now() + 30000;
+  } catch {
+    if (archiveRequests.isCurrent(request)) $('#archiveCount').textContent = '—';
+  }
+}
+
+let openPicker, pickerTimer;
+
+function setOpenPicker(next) {
+  clearTimeout(pickerTimer);
+  if (openPicker === next) return;
+  const previous = openPicker;
+  openPicker = next;
+  for (const picker of [previous, next]) {
+    if (!picker) continue;
+    const options = picker.querySelector('.tool-options');
+    options.hidden = picker !== next;
+    picker.querySelector('button').setAttribute('aria-expanded', String(!options.hidden));
+    options.dispatchEvent(new Event('toggle'));
+  }
+}
+
+function initToolPicker(picker) {
+  const trigger = picker.querySelector('button'), options = picker.querySelector('.tool-options');
+  const inline = () => getComputedStyle(options).position !== 'absolute';
+  picker.onpointerenter = event => {
+    if (event.pointerType !== 'mouse' || inline()) return;
+    clearTimeout(pickerTimer);
+    // 斜着移向子菜单时，短暂经过相邻一行也能继续操作。
+    if (openPicker && openPicker !== picker) pickerTimer = setTimeout(() => setOpenPicker(picker), 150);
+    else setOpenPicker(picker);
+  };
+  picker.onpointerleave = event => {
+    if (event.pointerType !== 'mouse' || inline()) return;
+    clearTimeout(pickerTimer);
+    if (!options.querySelector(':focus-visible')) pickerTimer = setTimeout(() => setOpenPicker(null), 180);
+  };
+  picker.onfocusout = event => {
+    if (openPicker === picker && event.relatedTarget && !picker.contains(event.relatedTarget) && !inline()) {
+      setOpenPicker(null);
+    }
+  };
+  trigger.onclick = event => {
+    setOpenPicker(event.detail && inline() && openPicker === picker ? null : picker);
+    if (!event.detail) {
+      const selected = options.querySelector('[aria-pressed=true]');
+      (selected || options.querySelector('input:enabled, button:enabled'))?.focus();
+    }
+  };
+}
+
+export function closeToolsMenu() {
+  if ($('#toolsMenu').hidden) return;
+  setOpenPicker(null);
+  $('#toolsMenu').hidden = true;
+  $('#toolsButton').setAttribute('aria-expanded', 'false');
+}
+
+export function initToolsMenu() {
+  const button = $('#toolsButton'), menu = $('#toolsMenu');
+  for (const picker of menu.querySelectorAll('.tool-picker')) initToolPicker(picker);
+  button.onclick = () => {
+    if (!menu.hidden) return closeToolsMenu();
+    toggleAccountMenu(false);
+    menu.hidden = false;
+    menu.scrollTop = 0;
+    button.setAttribute('aria-expanded', 'true');
+    $('#sidebarUsageDetails').replaceChildren();
+    loadAccountUsage();
+    loadArchiveCount();
+  };
+  function dismissOutside(event) {
+    if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) closeToolsMenu();
+  }
+  document.addEventListener('click', dismissOutside, true);
+  document.addEventListener('focusin', dismissOutside);
+  // 先把焦点交回三横线，弹窗关闭后就能回到可见的入口。
+  menu.addEventListener('click', event => {
+    if (event.target.closest('[aria-haspopup="dialog"]')) {
+      closeToolsMenu();
+      button.focus();
+    }
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (menu.hidden || event.defaultPrevented) return;
+    if (event.key === 'Escape' || (event.key === 'ArrowLeft' && openPicker)) {
+      event.preventDefault();
+      if (openPicker) {
+        const trigger = openPicker.querySelector('button');
+        setOpenPicker(null);
+        trigger.focus();
+      } else {
+        closeToolsMenu();
+        button.focus();
+      }
+    } else if (event.key === 'ArrowRight' && event.target.matches('.tool-picker > button')) {
+      event.preventDefault();
+      event.target.click();
+    }
+  });
+
+  const theme = $('#cycleTheme'), options = $('#themeOptions');
   const storageKey = 'webui-theme';
+  for (const {id, label, icon} of themes) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'tool-row';
+    option.value = id;
+    option.innerHTML = codexIcon(icon) + label + codexIcon('check');
+    option.onclick = () => {
+      localStorage.setItem(storageKey, id);
+      render();
+      setOpenPicker(null);
+      theme.focus();
+    };
+    options.append(option);
+  }
   function render() {
-    const {icon, title} = themeButtonState(localStorage.getItem(storageKey));
-    button.innerHTML = codexIconSvg(icon);
-    button.title = title;
-    button.setAttribute('aria-label', title);
+    const {id, label, icon} = themeButtonState(localStorage.getItem(storageKey));
+    $('#themeIcon').innerHTML = codexIconSvg(icon);
+    $('#themeLabel').textContent = label;
+    for (const option of options.children) option.setAttribute('aria-pressed', String(option.value === id));
     window.applyAppearance();
   }
-  button.onclick = () => {
-    const {next} = themeButtonState(localStorage.getItem(storageKey));
-    localStorage.setItem(storageKey, next);
-    render();
-  };
   window.addEventListener('storage', event => {
     if (event.key === storageKey || event.key === null) render();
   });
