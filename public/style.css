@@ -1314,20 +1314,28 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .conversation .turn { scroll-margin-top:12px }
   .mobile-device .composer-dock { padding:4px max(8px,env(safe-area-inset-right)) max(8px,var(--bottom-safe)) max(8px,env(safe-area-inset-left)) }
   .composer .composer-footer { overflow:visible; gap:1px; padding:0 5px 5px }
-  .composer .composer-left, .composer .composer-right { gap:0 }
+  .composer .composer-left { flex:1; gap:0 }
+  /* 用量按钮右侧已有 6px 内边距，再留 6px 到发送按钮。 */
+  .composer .composer-right { gap:6px }
   .composer .context-usage { height:44px; padding-inline:6px; gap:4px }
-  .composer .composer-circle-button { width:36px; height:40px; flex-basis:36px }
-  .composer .composer-left { flex:1 }
+  .composer .send-button { margin-left:0 }
+  .composer .composer-circle-button { position:relative; width:36px; height:36px; flex-basis:36px }
+  .composer .composer-circle-button::before { content:""; position:absolute; inset:-5px 0 }
   .composer :is(.workspace-picker,.permission-picker) { flex:0 0 44px }
   .composer :is(#composerProjectButton,#modeButton) {
     display:flex; width:44px; height:44px; padding:0; justify-content:center;
   }
+  /* 两个图形实际宽约 16px 和 13px。在各自的点击区内右移 6px、左移 3px，三段留白均约 20px。 */
+  .composer #composerProjectButton { padding-inline-start:12px }
+  .composer #modeButton { padding-inline-end:6px }
   .composer .composer-text-button > .chevron { display:none }
-  .composer :is(#composerProjectButton,#modeButton) .icon-slot:first-child svg { width:16px; height:16px }
+  .composer :is(#composerProjectButton,#modeButton) :is(.icon-slot:first-child, .icon-slot:first-child svg) {
+    width:18px; height:18px;
+  }
   .composer #composerProjectLabel, .composer #modeButton .control-label { display:none }
   /* 模型名用满权限和用量之间的空间，放不下时才换行。 */
   .composer #modelPicker { flex:1 1 0; min-width:0 }
-  .composer #modelButton { width:100%; max-width:none; min-height:44px; height:auto; padding-inline:3px; justify-content:flex-start }
+  .composer #modelButton { width:100%; max-width:none; min-height:44px; height:auto; padding-inline:1px 3px; justify-content:flex-start }
   .composer #modelLabel, .composer .model-submenu-value {
     max-width:none; white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip;
   }
