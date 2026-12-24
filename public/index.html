@@ -338,7 +338,11 @@ __STARTUP__
 </dialog>
 <dialog class="folder-dialog" id="folderDialog" aria-labelledby="folderTitle">
   <form method="dialog" class="folder-card">
-    <div class="folder-head"><strong id="folderTitle">选择项目文件夹</strong><button class="icon-button" value="cancel" aria-label="关闭"><span class="icon-slot" data-icon="x"></span></button></div>
+    <div class="folder-head">
+      <strong id="folderTitle">选择项目文件夹</strong>
+      <label class="folder-hidden"><input type="checkbox" id="folderShowHidden">显示隐藏目录<span id="folderHiddenCount"></span></label>
+      <button class="icon-button" value="cancel" aria-label="关闭"><span class="icon-slot" data-icon="x"></span></button>
+    </div>
     <div class="folder-path-row">
       <input id="folderPathInput" aria-label="文件夹路径" placeholder="可浏览的位置" spellcheck="false" autocomplete="off">
       <button type="button" class="folder-go" id="folderGo">前往</button>

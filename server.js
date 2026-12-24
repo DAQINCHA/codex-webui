@@ -801,7 +801,10 @@ async function handleHttp(req, res) {
       const roots = workspaceRoot ? [resolveBrowsePath(workspaceRoot, [...browseRoots, defaultCwd], homeDir)] : browseRoots;
       const path = resolveBrowsePath(url.searchParams.get("path") || workspaceRoot || "~", roots, homeDir);
       if (!isDirectory(path)) throw new Error("Directory not found");
-      const listing = listFolders(path, roots, { includeFiles: Boolean(workspaceRoot) });
+      const listing = listFolders(path, roots, {
+        includeFiles: Boolean(workspaceRoot),
+        includeHidden: !workspaceRoot && url.searchParams.get("hidden") === "1",
+      });
       sendJson(res, 200, listing);
     } catch (error) {
       sendError(res, 400, error);

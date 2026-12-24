@@ -589,7 +589,10 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
 .folder-navigation #projectlessOption{display:flex;align-items:center;gap:5px;margin-left:auto}
 #projectlessOption:not(:hover,.selected){background:transparent}
 .folder-list{border-top:1px solid var(--app-border)}
-.folder-note{padding:4px 9px 6px;color:var(--app-text-secondary);font-size:12px}
+.folder-head{flex-wrap:wrap}
+.folder-hidden{display:flex;align-items:center;gap:4px;margin-left:auto;min-height:32px;font-size:12px;color:var(--app-text-secondary);cursor:pointer}
+.folder-hidden input{margin:0;accent-color:var(--app-link)}
+.folder-head .folder-hidden + .icon-button{margin-left:6px}
 .folder-confirm{background:var(--app-text);color:var(--app-main);font-weight:500}
 .image-viewer{width:calc(100vw - 32px);height:calc(100dvh - 32px);max-width:none;max-height:none;margin:auto;overflow:hidden;border:1px solid color-mix(in srgb,#fff 16%,transparent);border-radius:12px;background:#101010;color:#f2f2f2;box-shadow:0 30px 100px rgba(0,0,0,.6)}
 .image-viewer::backdrop{background:rgba(0,0,0,.76);backdrop-filter:blur(5px)}

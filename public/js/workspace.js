@@ -17,7 +17,6 @@ function folderName(path) {
 }
 
 function selectFolder(path) {
-  if (folderBrowse.navigationOnly) path = null;
   folderBrowse.selected = path;
   $('#folderSelection').textContent = path || '尚未选择文件夹';
   $('#folderConfirm').disabled = !path;
@@ -97,27 +96,10 @@ window.addEventListener('storage', event => {
   }
 });
 
-// 工作区以外的上级目录仅用于导航。只从授权路径推算下一层，不读取系统目录。
-function workspaceAncestors(path) {
-  if (!path?.startsWith('/')) return null;
-  const current = path.replace(/\/+$/, '') || '/';
-  const prefix = current === '/' ? '/' : current + '/';
-  const names = new Set();
-  for (const root of state.config.browseRoots) {
-    if (root === current) return null;
-    if (root.startsWith(prefix)) names.add(root.slice(prefix.length).split('/')[0]);
-  }
-  if (!names.size) return null;
-  return {
-    path: current, navigationOnly: true,
-    folders: [...names].sort().map(name => ({name, path: prefix + name}))
-  };
-}
-
 async function folderListing(path) {
-  const ancestors = workspaceAncestors(path);
-  if (ancestors) return ancestors;
-  const response = await fetch(`/api/folders?path=${encodeURIComponent(path)}`);
+  const params = new URLSearchParams({path});
+  if ($('#folderShowHidden').checked) params.set('hidden', '1');
+  const response = await fetch(`/api/folders?${params}`);
   const data = await response.json();
   if (!response.ok) {
     const message = data.error === 'outside allowed roots' ? '此目录不在允许访问的范围内'
@@ -132,6 +114,9 @@ async function loadFolders(path = folderBrowse.path) {
   const up = $('#folderUp');
   selectFolder(null);
   up.disabled = true;
+  const hidden = $('#folderShowHidden');
+  hidden.disabled = true;
+  $('#folderHiddenCount').textContent = '';
   $('#folderHome').removeAttribute('aria-current');
   const mounts = $('#folderMounts');
   mounts.removeAttribute('aria-current');
@@ -139,22 +124,23 @@ async function loadFolders(path = folderBrowse.path) {
   try {
     const data = await folderListing(path);
     if (request !== folderListRequest) return;
-    const parent = data.parent || data.path.slice(0, data.path.lastIndexOf('/')) || '/';
-    folderBrowse = {path: data.path, parent, selected: null, navigationOnly: data.navigationOnly};
+    folderBrowse = {path: data.path, parent: data.parent, selected: null};
+    hidden.disabled = false;
+    if (data.hiddenCount) $('#folderHiddenCount').textContent = `(${data.hiddenCount})`;
     $('#folderPathInput').value = data.path;
     selectFolder(data.path);
-    up.disabled = data.path === '/';
-    up.title = up.disabled ? '已到系统根目录' : '上一级文件夹';
+    up.disabled = !data.parent;
+    up.title = up.disabled ? '已到允许访问的最上层' : '上一级文件夹';
     if (data.path === state.config.home) $('#folderHome').setAttribute('aria-current', 'location');
     if (data.path === mounts.value) mounts.setAttribute('aria-current', 'location');
-    list.innerHTML = data.navigationOnly ? '<div class="folder-note">仅显示可访问的路径，请继续选择子目录。</div>' : '';
+    list.replaceChildren();
     for (const folder of data.folders) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'folder-item';
       b.innerHTML = `${codexIcon('folderOpen')}<span>${escapeHtml(folder.name)}</span>`;
       b.onclick = () => {
-        if (data.navigationOnly || folderBrowse.selected === folder.path) return loadFolders(folder.path);
+        if (folderBrowse.selected === folder.path) return loadFolders(folder.path);
         $('#folderPathInput').value = data.path;
         selectFolder(folder.path);
         list.querySelectorAll('.folder-item').forEach(x => x.classList.remove('selected'));
@@ -162,13 +148,12 @@ async function loadFolders(path = folderBrowse.path) {
       };
       list.append(b)
     }
-    if (!data.folders.length) list.innerHTML = '<div class="list-state">没有子文件夹</div>'
+    if (!data.folders.length) list.innerHTML = '<div class="list-state">没有可见的子文件夹</div>'
   } catch (e) {
     if (request !== folderListRequest) return;
-    folderBrowse = {path: null, parent: '/', selected: null};
+    folderBrowse = {path: null, parent: null, selected: null};
     $('#folderPathInput').value = path ?? '';
-    up.disabled = false;
-    up.title = '返回根目录';
+    up.title = '请从主目录或挂载点重新浏览';
     list.innerHTML = `<div class="list-state">${escapeHtml(e.message)}</div>`
   } finally {
     finish()
@@ -180,6 +165,8 @@ function openFolderPicker() {
   $('#removedWorkspaces').open = false;
   renderRemovedWorkspaces();
   $('#folderHome').title = state.config.home;
+  $('#folderShowHidden').checked = false;
+  $('#folderShowHidden').onchange = () => loadFolders(folderBrowse.path);
   $('#folderPathInput').oninput = event => {
     const current = $('#folderList').getAttribute('aria-busy') !== 'true' && event.target.value === folderBrowse.path;
     selectFolder(current ? folderBrowse.path : null);
