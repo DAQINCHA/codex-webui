@@ -71,6 +71,19 @@ import {
 for (const button of document.querySelectorAll('[data-dismiss]')) {
   button.onclick = () => button.closest('dialog').close();
 }
+$('.sidebar-footer-row').addEventListener('click', event => {
+  if (!event.detail) return;
+  const trigger = event.target.closest('[aria-haspopup="dialog"]');
+  if (!trigger) return;
+  const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
+  const close = dialog.querySelector('[data-dismiss]');
+  if (document.activeElement === close) close.classList.add('pointer-opened');
+});
+for (const close of document.querySelectorAll('.tool-dialog [data-dismiss]')) {
+  const restoreOutline = () => close.classList.remove('pointer-opened');
+  close.addEventListener('blur', restoreOutline);
+  close.addEventListener('keydown', restoreOutline);
+}
 initShortcuts();
 initThreadSearch(openArchives);
 $('#showArchives').onclick = () => openArchives();

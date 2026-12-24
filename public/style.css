@@ -1045,6 +1045,7 @@ details[open]>summary .files-tree-chevron{transform:rotate(90deg)}
   text-align:start; overflow-wrap:anywhere; color:var(--app-link)
 }
 .tool-dialog button:hover { background:var(--app-hover) }
+.tool-dialog button[data-dismiss].pointer-opened:focus { outline:none !important }
 .tool-dialog button:disabled { color:var(--app-text-tertiary) }
 .tool-dialog button.primary { color:var(--app-main); background:var(--app-text) }
 .tool-dialog button.destructive, .tool-dialog #taskError { color:var(--app-danger) }
