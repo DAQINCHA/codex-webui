@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildUserInput, mergeWithdrawnDraft } from "../public/js/attachments.js";
 import { mediaPathsInText } from "../public/js/reply-media.js";
+import { sharedMedia } from "../public/js/shared-media.js";
 import { agentMessageText, isImageReference, itemImageReferences, localDownloadUrl, localImageUrl, parseFileReference, questionAnswerText, questionReplies, renderAssistantMarkdown, renderItemImages, renderQuestionSummary } from "../public/rendering.js";
 
 describe("提问卡片", () => {
@@ -202,6 +203,29 @@ describe("assistant Markdown rendering", () => {
     assert.deepEqual(mediaPathsInText('renders/Final 3.png', 'image', true), ['renders/Final 3.png']);
     assert.deepEqual(mediaPathsInText('https://example.com/a.jpg //example.com/a.jpg /api/test.jpg clip.mov', 'image'), []);
     assert.deepEqual(mediaPathsInText('still.jpg sandbox:/tmp/video.mov', 'video'), ['/tmp/video.mov']);
+  });
+
+  test("recognizes shared previews in old replies, links and inline code without loading remote URLs", () => {
+    const windows = "\\\\192.0.2.7\\blender\\projects\\喵趣\\preview\\still\\v07\\喵趣_shot2_右俯45度_0001.png";
+    const mac = "smb://100.64.0.7/blender/projects/喵趣/片段%2001.mp4";
+    const finder = "/Volumes/blender/projects/喵趣/片段 01.mp4";
+    const linux = "/mnt/ssd/blender/projects/喵趣/预览.png";
+    assert.deepEqual(mediaPathsInText(windows, "image", true), [windows]);
+    assert.deepEqual(mediaPathsInText("预览：" + windows + "、" + linux, "image"), [windows, linux]);
+    assert.deepEqual(mediaPathsInText(mac + " “" + finder + "”", "video"), [mac, finder]);
+    assert.equal(sharedMedia(mac).relative, sharedMedia(finder).relative);
+    assert.equal(sharedMedia("file:///Volumes/blender/projects/喵趣/片段%2001.mp4").relative, "喵趣/片段 01.mp4");
+    const html = renderAssistantMarkdown("![图](" + windows + ") [成片](" + mac + ")");
+    assert.ok(html.includes('data-image-path="' + windows + '"'));
+    assert.ok(html.includes('src="/api/images/local?path=' + encodeURIComponent(windows) + '&amp;thumbnail=1"'));
+    assert.ok(html.includes('data-video-src="/api/videos/local?path=' + encodeURIComponent(mac) + '"'));
+    assert.ok(html.includes('href="/api/files/download?path=' + encodeURIComponent(mac) + '"'));
+    assert.ok(html.includes('download="片段 01.mp4"'));
+    assert.doesNotMatch(html, /(?:src|href)="(?:smb:|file:|\\\\)/);
+    for (const path of ["smb://user@host/blender/projects/x.png", "//host/other/projects/x.png", "/Volumes/blender/projects/../x.png",
+      "smb://host/blender/projects/../x.png", "\\\\host\\blender\\projects\\%2e%2e\\x.png"]) {
+      assert.deepEqual(mediaPathsInText(path, "image", true), []);
+    }
   });
 
   test("binds saved images to the current conversation and keeps embedded generation data as backup", () => {

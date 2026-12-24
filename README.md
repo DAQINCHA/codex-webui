@@ -82,6 +82,12 @@ Assistant replies preview local image links, paths and AI-generated images. Quot
 
 Access to images in `$CODEX_HOME/generated_images` follows the conversation. Team members can see images in their shared workspace's conversations. Private admin conversations stay out of the team interface. Browsing and general downloads still block `.codex`.
 
+When WebUI runs under `services` alongside `blender/projects`, both old and new replies recognize the following forms for images and videos. The message keeps its original spelling. Previews and downloads resolve to the same local file and keep the workspace's access limits. Use the server's hostname, its `.local` name or an address WebUI listens on. No network share is contacted and no drive letter is assumed.
+
+- Windows UNC paths such as `\\host\blender\projects\project\preview.png`
+- Mac SMB URLs such as `smb://host/blender/projects/project/preview.png` or mounted paths such as `/Volumes/blender/projects/project/preview.png`
+- Native Linux paths such as `/mnt/ssd/blender/projects/project/preview.png`
+
 Local video paths and links in assistant replies show up to six previews per reply. Click to play inline, expand, or download. MP4, MOV, M4V, WebM, and OGV use the same access rules and 512 MiB limit as file downloads. If your browser cannot decode a video, download it for local playback. When available, `ffmpeg` extracts a poster frame and caches it in memory.
 
 For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.

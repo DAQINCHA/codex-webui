@@ -1,4 +1,5 @@
 import { apiPath, workspaceUploadPath } from './js/access.js';
+import { isShareAddress, sharedMedia } from './js/shared-media.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
 import { codexIcon } from "./codex-icons.js";
 
@@ -104,7 +105,10 @@ export const isVideoPath = path => /\.(?:mp4|m4v|mov|webm|ogv)$/i.test(path);
 export function parseFileReference(href = "") {
   const value = decodeAttribute(href);
   if (!value || /^(?:https?:|mailto:|#)/i.test(value)) return null;
-  const path = value.replace(/^file:\/\//i, "").replace(/^sandbox:/i, "");
+  // Keep the authority and the original spelling for the local media API.
+  if (sharedMedia(value)) return {path:value, lineStart:null, lineEnd:null};
+  if (isShareAddress(value)) return null;
+  const path = value.replace(/^file:\/\/(?:localhost(?=\/))?/i, "").replace(/^sandbox:/i, "");
   const match = path.match(/^([^?#]+?)(?::(\d+)(?:-(\d+))?)?$/);
   if (!match) return null;
   const absoluteOrExplicit = /^(?:\/|~\/|\.{1,2}\/|[A-Za-z]:[\\/])/.test(match[1]);
@@ -250,7 +254,7 @@ function externalLink(href, label, withImages) {
 }
 
 function markdownImagePath(path) {
-  if (!IMAGE_EXTENSION.test(path)) return path;
+  if (!IMAGE_EXTENSION.test(path) || isShareAddress(path)) return path;
   try { return decodeURIComponent(path); } catch { return path; }
 }
 

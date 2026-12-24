@@ -13,7 +13,7 @@ import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve, extname, basename, sep } from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { inside, privatePath, defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./lib/folder-service.js";
 import { applyReviewPatch } from "./lib/review-service.js";
 import { ReviewDiffStore, parseReviewPatchRequest } from "./lib/review-state.js";
@@ -22,6 +22,7 @@ import { rpcErrorPayload } from "./public/bridge-errors.js";
 import { readWorkspaceContext } from "./lib/workspace-context.js";
 import { searchWorkspaceFiles } from "./lib/file-search.js";
 import { resolveLocalFile } from "./lib/file-service.js";
+import { sharePrefixes } from "./public/js/shared-media.js";
 import { createGeneratedImages, resolveLocalImage } from "./lib/image-service.js";
 import { mediaThumbnail, mediaVersion } from "./lib/media-thumbnail.js";
 import { resolveLocalVideo, videoRange } from "./lib/video-service.js";
@@ -81,6 +82,14 @@ if (projectless && !configuredReviewRoot) {
 }
 const defaultCwd = resolve(process.env.CODEX_WEBUI_CWD || (projectless ? homeDir : appRoot));
 const servicesDir = resolve(appRoot, "..");
+// Shares and services use the same parent. Keep the browser's existing roots.
+const machine = hostname().toLowerCase();
+const mediaShares = {
+  hosts: new Set(["localhost", machine, machine + ".local", ...listeners.map(({address}) => address.toLowerCase())]),
+  roots: new Map(basename(servicesDir) === "services"
+    ? sharePrefixes.map(prefix => [prefix, resolve(servicesDir, "..", prefix)]).filter(([, root]) => isDirectory(root))
+    : []),
+};
 const suggested = basename(servicesDir) === "services"
   ? [servicesDir, resolve(servicesDir, "../blender"), resolve(servicesDir, "../comfyui")]
   : [];
@@ -900,6 +909,7 @@ async function handleHttp(req, res) {
         cwd: url.searchParams.get("cwd") || cwd,
         home: space?.path || homeDir,
         allowedRoots: space ? [space.path, uploads] : image ? imageRoots : fileRoots,
+        mediaShares,
         checkPath: candidate => allowDownload(candidate, uploads),
       });
       if ((video && url.searchParams.has("poster")) || (image && url.searchParams.has("thumbnail"))) {

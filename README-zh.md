@@ -80,6 +80,12 @@ http://127.0.0.1:8899
 
 保存在 `$CODEX_HOME/generated_images` 的生成图按对话授权。团队成员在对应工作区打开团队对话即可查看，管理员的私人对话不在团队入口展示。文件浏览和普通下载仍不能访问 `.codex`。
 
+在 `services` 下运行且同级存在 `blender/projects` 时，新旧对话里的图片和视频都能用以下写法。原文保留，预览和下载使用服务器上的同一份文件。带服务器名的路径只认本机名、本机的 `.local` 名称或 WebUI 监听的地址。不会连接其他共享服务器，也不会猜测 Windows 盘符。团队仍受当前工作区限制。
+
+- Windows 共享路径 `\\主机名\blender\projects\项目\预览.png`
+- Mac 共享地址 `smb://主机名/blender/projects/项目/预览.png` 或 Finder 挂载路径 `/Volumes/blender/projects/项目/预览.png`
+- Linux 上对应的本机路径，例如 `/mnt/ssd/blender/projects/项目/预览.png`
+
 助手回复里的本地视频链接和路径会在正文下方显示预览，单条回复最多显示 6 个。点击封面播放，也可以放大或下载。支持 MP4、MOV、M4V、WebM 和 OGV，沿用文件下载的访问范围和 512 MiB 上限。浏览器解码不了的视频可下载后播放。服务器能找到 `ffmpeg` 时会截取一帧做封面，只缓存在内存中。
 
 ### macOS 桌面版

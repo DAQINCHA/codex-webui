@@ -1,4 +1,5 @@
 import { isImageReference, isVideoPath, parseFileReference, renderImagePreview } from '../rendering.js';
+import { sharedMedia } from './shared-media.js';
 
 const MAX_CANDIDATES = 16;
 
@@ -10,7 +11,7 @@ export function mediaPathsInText(text, kind, literal = false) {
     if (!value || value.length > 8192 || !accepts(value)) return;
     const ref = parseFileReference(value);
     if (!ref || ref.lineStart != null || !accepts(ref.path)) return;
-    if (/^(?:[\\/]{2}|\/?api\/)/i.test(ref.path)) return;
+    if (/^\/?api\//i.test(ref.path)) return;
     paths.add(ref.path);
   }
   if (literal) {
@@ -19,7 +20,7 @@ export function mediaPathsInText(text, kind, literal = false) {
     const words = /"([^"\n]+)"|'([^'\n]+)'|“([^”\n]+)”|[^\s"'<>()[\]{}，。；：、！？（）【】「」“”‘’,;!]+/g;
     for (const [word, quoted, single, chinese] of text.matchAll(words)) {
       const path = quoted || single || chinese || word.replace(/\.+$/, '');
-      add(path.replace(/^[\u3400-\u9fff]+:(?=\/)/, ''));
+      add(path.replace(/^[\u3400-\u9fff]+:(?=[\\/]|smb:|file:)/i, ''));
       if (paths.size >= MAX_CANDIDATES) break;
     }
   }
@@ -53,6 +54,8 @@ export function replyPaths(body, kind) {
 
 function imageKey(path, cwd) {
   if (!path || /^(?:data:|blob:|https?:)/i.test(path)) return path;
+  const share = sharedMedia(path);
+  if (share) return JSON.stringify([share.host, share.prefix, share.relative]);
   try { return new URL(path, 'file://' + cwd + '/').href; }
   catch { return path; }
 }
