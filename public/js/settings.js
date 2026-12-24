@@ -1,3 +1,4 @@
+import { apiPath } from './access.js';
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
@@ -22,7 +23,7 @@ async function loadAccount(refresh = false) {
   const detail = visibleUsageDetails();
   if (detail) detail.textContent = '正在读取额度…';
   try {
-    const response = await fetch(`/api/account${refresh ? '?refresh=1' : ''}`, {cache: 'no-store'}), account = await response.json();
+    const response = await fetch(apiPath(`/api/account${refresh ? '?refresh=1' : ''}`), {cache: 'no-store'}), account = await response.json();
     if (!response.ok) throw new Error(account.error || '无法加载账号');
     if (!accountRequestGate.isCurrent(requestId)) return;
     renderAccount(account);

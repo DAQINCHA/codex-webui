@@ -122,6 +122,14 @@ Direct `localhost` access remains available without the password screen. LAN req
 
 `CODEX_WEBUI_ACCESS_TOKEN` remains available for compatibility with Basic/Bearer clients. `CODEX_WEBUI_PASSWORD` takes precedence over both the managed password and access token for browser login. Set `CODEX_WEBUI_AUTH_STORE` to move the managed credential file.
 
+### Guest sharing
+
+Guest access starts disabled. In **工具与设置 → 访客管理**, add a workspace, choose a separate guest password and enable access. Copy the guest LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the guest password invalidates existing guest sessions.
+
+The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Guests in the same workspace share conversations, folders, pins, archives, templates and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its guest tasks and clears pending turns. Adding the same path again restores the organization.
+
+**Only share with trusted people.** Both ports share the Codex account, quota, app-server and `CODEX_HOME`. Keep `data/guest/workspaces/` intact, as it records which threads belong to guests. Other Codex clients may still display these threads. The WebUI filters history and file browsing. Guests can select full access and run commands outside the shared directory with the service account's privileges, including access to local services and the network.
+
 ## Configuration
 
 Existing credentials under `$CODEX_HOME/codex-webui-auth.json` continue to work in place. An explicit credential path takes precedence.
@@ -147,6 +155,7 @@ node server.js
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | HTTP bind address |
 | `PORT` | `8899` | HTTP port |
+| `CODEX_WEBUI_GUEST_PORT` | `PORT + 1` | Separate guest port, normally `8900`. Only listens while guest access is enabled. |
 | `CODEX_WEBUI_PASSWORD` | unset | Optional browser login password for LAN access; bypasses first-run setup |
 | `CODEX_WEBUI_DATA_DIR` | `data/` | Directory for new credentials and uploads |
 | `CODEX_WEBUI_AUTH_STORE` | `data/codex-webui-auth.json` | Salted managed password credential created by first-run setup |

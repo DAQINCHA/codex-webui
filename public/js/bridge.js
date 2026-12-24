@@ -1,3 +1,5 @@
+import { apiPath } from './access.js';
+import { updateGuestWorkspaces } from './guest-groups.js';
 import { discardSentDrafts, renderQueue, syncCompactHint } from "./queue.js";
 import { createBridgeError } from "../bridge-errors.js";
 import { filterAppModels } from "../ui-core.js";
@@ -16,7 +18,7 @@ import {
 import { rememberedThreadId, renderThreads } from "./threads.js";
 
 async function postBridge(path, payload, signal) {
-  const response = await fetch(path, {
+  const response = await fetch(apiPath(path), {
     method: 'POST',
     headers: {'content-type': 'application/json'},
     body: JSON.stringify(payload),
@@ -29,7 +31,7 @@ async function postBridge(path, payload, signal) {
 }
 
 function connect() {
-  const events = new EventSource('/api/events');
+  const events = new EventSource(apiPath('/api/events'));
   state.events = events;
   events.onmessage = event => handle(JSON.parse(event.data));
   events.onerror = () => {
@@ -72,6 +74,17 @@ function reconcileApprovals(requests) {
 }
 
 function handle(message) {
+  if (message.type === 'host/workspaces') return updateGuestWorkspaces(message);
+  if (message.type === 'host/signedOut') {
+    state.events.close();
+    state.connected = false;
+    if (!message.disabled) return location.reload();
+    for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+    $('#app').inert = true;
+    $('#guestNotice').textContent = '主人已关闭访客访问。重新开放后请刷新页面。';
+    $('#guestNotice').hidden = false;
+    return;
+  }
   if (message.type === 'host/queues') {
     state.queues = new Map(message.queues.map(row => [row.threadId, row]));
     discardSentDrafts();

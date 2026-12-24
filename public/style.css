@@ -1435,3 +1435,58 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   }
   .task-banner .icon-button, #previewSound { min-width:44px; min-height:44px }
 }
+
+/* Sharing uses the same sidebar, menus and dialog surfaces in both themes. */
+#manageGuests[hidden], #newGroup[hidden], #projectlessOption[hidden],
+#guestWorkspaceSelect[hidden] + .icon-slot { display:none }
+#guestNotice:not([hidden]) {
+  position:fixed; inset:0; z-index:1001; display:grid; place-items:center; padding:24px;
+  color:var(--app-text-secondary); background:var(--app-main); text-align:center; line-height:1.65
+}
+#guestWorkspace:not([hidden]) {
+  position:relative; display:flex; align-items:center; gap:6px; min-height:36px;
+  padding:0 8px; border-radius:10px; font-size:15px; font-weight:600
+}
+#guestWorkspaceName { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#guestWorkspace .icon-slot, #guestWorkspace .icon-slot svg { width:14px; height:14px; min-width:14px }
+#guestWorkspaceSelect {
+  position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font:16px var(--ui)
+}
+#guestWorkspace:has(select:not([hidden])):hover { background:var(--app-hover) }
+#guestWorkspace:focus-within, #newGroup:focus-visible { outline:2px solid var(--app-link); outline-offset:-2px }
+.guest-caption { margin-left:auto; flex:none; font-size:11px; font-weight:400; color:var(--app-text-tertiary) }
+.sidebar-top:has(#guestWorkspace:not([hidden])) { gap:2px }
+.group-star, .group-star svg { width:13px; height:13px; min-width:13px; color:var(--app-text-tertiary) }
+#groupDown svg { transform:rotate(180deg) }
+#threadList [draggable=true] { -webkit-touch-callout:none; user-select:none; -webkit-user-select:none }
+#threadList .moving { opacity:.45 }
+#threadList .drop-inside { border-radius:10px; background:color-mix(in srgb,var(--app-link) 10%,transparent); outline:1px solid var(--app-link) }
+#threadList .drop-before { box-shadow:inset 0 2px var(--app-link) }
+#threadList .drop-after { box-shadow:inset 0 -2px var(--app-link) }
+#guestDialog { width:min(510px,calc(100vw - 28px)) }
+#guestDialog .guest-divider { border-top:1px solid var(--app-border-default); padding-top:8px; margin-top:8px }
+#guestDialog strong { font-weight:550 }
+#guestAddresses, #guestWorkspaceList { color:var(--app-text-secondary); font-size:13px; line-height:1.5 }
+.guest-address { display:grid; grid-template-columns:60px minmax(0,1fr) auto; gap:8px; align-items:center }
+#guestAddresses input { padding-block:7px; font:13px/1.5 var(--mono); user-select:all }
+.guest-root { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 8px; padding:9px 0 }
+.guest-root + .guest-root { border-top:1px solid var(--app-border-default) }
+.guest-root strong { color:var(--app-text); font-size:14px; overflow-wrap:anywhere }
+.guest-root strong span { color:var(--app-text-secondary); margin-left:8px; font-size:12px; font-weight:400 }
+.guest-root small { grid-column:1; font-size:12px; overflow-wrap:anywhere }
+.guest-root>div { grid-area:1/2/3; white-space:nowrap }
+#guestDialog .guest-root button { padding-inline:7px; font-size:13px }
+#guestDialog #guestError, #labelError { color:var(--app-danger) }
+#labelForm input { flex:1 }
+#moveTargets button { display:flex; align-items:center; gap:8px; width:100%; color:var(--app-text) }
+#moveTargets button .icon-slot { flex:none; color:var(--app-text-secondary) }
+#moveTargets button .icon-slot:last-child { margin-left:auto }
+#moveToNew { margin-top:6px }
+@media (max-width:720px), (pointer:coarse) {
+  #guestWorkspace:not([hidden]), #newGroup, :is(#guestDialog,#labelDialog,#moveDialog) button { min-height:44px }
+  #guestAddresses input { font-size:16px }
+  .guest-address { grid-template-columns:minmax(0,1fr) auto; gap:0 4px }
+  .guest-address>span { grid-column:1/-1 }
+  .guest-root { grid-template-columns:minmax(0,1fr); padding-bottom:0 }
+  .guest-root>div { grid-area:auto; justify-self:end }
+}

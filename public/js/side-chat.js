@@ -1,3 +1,4 @@
+import { apiPath } from './access.js';
 import { codexIcon } from "../codex-icons.js";
 import { patchAssistantMarkdown } from "../rendering.js";
 import { $, state, toast } from "./context.js";
@@ -7,7 +8,7 @@ import { createUserMessage } from "./user-message.js";
 let current = null;
 
 async function request(chat, action, extra = {}) {
-  const response = await fetch('/api/side-chat', {
+  const response = await fetch(apiPath('/api/side-chat'), {
     method: 'POST', headers: {'content-type':'application/json'},
     body: JSON.stringify({action, threadId:chat.threadId, sessionId:chat.key, ...extra}),
     keepalive: action === 'close'

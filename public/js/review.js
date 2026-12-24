@@ -1,3 +1,4 @@
+import { apiPath } from './access.js';
 import { codexIcon } from "../codex-icons.js";
 import {
   createReviewPreferences,
@@ -138,7 +139,7 @@ async function applyActiveReviewPatch() {
   button.disabled = true;
   button.innerHTML = codexIcon('loaderCircle', 'review-loading');
   try {
-    const response = await fetch('/api/review/patch', {
+    const response = await fetch(apiPath('/api/review/patch'), {
       method: 'POST',
       headers: {'content-type': 'application/json'},
       body: JSON.stringify({threadId: state.active.id, turnId: review.turnId, action})

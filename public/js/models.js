@@ -235,6 +235,9 @@ function permissionModeAvailable(mode = state.permissionMode) {
 }
 
 function normalizePermissionMode() {
+  // Account type is loaded asynchronously. Do not forget the saved
+  // auto-review choice while waiting for the first account response.
+  if (!state.account && state.permissionMode === 'guardian-approvals') return;
   if (permissionModeAvailable()) return;
   state.permissionMode = 'default';
   localStorage.setItem('codex-webui-permission-mode', 'default')
@@ -259,7 +262,7 @@ function setPermissionProfiles(profiles = []) {
 }
 
 async function loadPermissionProfiles({refresh = false} = {}) {
-  if (!state.connected) return;
+  if (!state.connected || state.config.guest) return;
   const cwd = permissionProfileCwd();
   if (!refresh && cwd === permissionProfilesCwd) return;
   // null is a projectless task. undefined means no successful or pending request.

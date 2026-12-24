@@ -1,3 +1,4 @@
+import { apiPath } from './js/access.js';
 import { escapeHtml, renderMarkdown, patchMarkdownEl } from "./markdown.js";
 import { codexIcon } from "./codex-icons.js";
 
@@ -133,13 +134,13 @@ export function isImageReference(value = "") {
 export function localImageUrl(path, cwd = "") {
   const query = new URLSearchParams({ path: String(path || "") });
   if (cwd) query.set("cwd", String(cwd));
-  return `/api/images/local?${query}`;
+  return apiPath(`/api/images/local?${query}`);
 }
 
 export function localDownloadUrl(path, cwd = "") {
   const query = new URLSearchParams({ path: String(path || "") });
   if (cwd) query.set("cwd", String(cwd));
-  return `/api/files/download?${query}`;
+  return apiPath(`/api/files/download?${query}`);
 }
 
 function imageSource(source, cwd = "", explicit = false) {

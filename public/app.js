@@ -1,3 +1,6 @@
+import { config } from "./js/access.js";
+import { initGuestSettings } from "./js/guest-settings.js";
+import { initGuestGroups } from "./js/guest-groups.js";
 import { initShortcuts } from "./js/shortcuts.js";
 import { openArchives } from "./js/archives.js";
 import { initThreadSearch } from "./js/thread-search.js";
@@ -286,10 +289,20 @@ addEventListener('resize', syncOverlayPanelMode);
 function boot() {
   syncOverlayPanelMode();
   setStatus('connecting', '正在连接 Codex');
-  const savedProject = localStorage.getItem('codex-webui-project');
-  syncPermissionControl();
-  const config = JSON.parse(decodeURIComponent(document.querySelector('meta[name="webui-config"]').content));
   state.config = config;
+  if (config.guestManagement) initGuestSettings();
+  if (config.guest) {
+    initGuestGroups();
+    if (!config.workspaceId) {
+      $('#app').inert = true;
+      $('#guestNotice').textContent = '暂无可用的工作区。主人添加后，这里会自动打开。';
+      $('#guestNotice').hidden = false;
+      connect();
+      return;
+    }
+  }
+  const savedProject = config.guest ? null : localStorage.getItem('codex-webui-project');
+  syncPermissionControl();
   setWorkspace(config.projectless || savedProject === '~' ? null : savedProject || config.defaultCwd || '.');
   refreshComposerPlaceholder();
   syncModelLabel();

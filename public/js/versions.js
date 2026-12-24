@@ -6,6 +6,7 @@ import { archiveThread, deleteThread, titleOf, updateThreadName } from "./thread
 import { activeTurnId, resizePrompt } from "./sync.js";
 import { renderContextTray, sendDraft } from "./composer.js";
 import { showMessageAttachments } from "./attachments.js";
+import { moveToFolder } from "./guest-groups.js";
 
 const versionLabels = {branch:"分支", retry:"重新生成", edit:"编辑"};
 function family(threadId) {
@@ -83,6 +84,7 @@ export function sessionOptions(thread, trigger) {
         } catch (error) { toast(error.message) }
         break;
       case 'renameSession': renameSession(thread); break;
+      case 'moveSession': moveToFolder(thread); break;
       case 'showVersions': showVersions(id, versions); break;
       case 'archiveSession': archiveThread(thread); break;
       case 'deleteSession': deleteThread(thread); break;
@@ -90,7 +92,7 @@ export function sessionOptions(thread, trigger) {
   });
 }
 
-function showSidebarMenu(trigger, onAction) {
+export function showSidebarMenu(trigger, onAction) {
   const dialog = document.getElementById(trigger.getAttribute('aria-controls'));
   dialog.setAttribute('aria-label', trigger.getAttribute('aria-label'));
   dialog.onclick = event => {

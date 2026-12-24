@@ -39,6 +39,7 @@ __STARTUP__
 <script src="__ENTRY__" type="module"></script>
 </head>
 <body>
+<div id="guestNotice" role="status" hidden></div>
 <section class="password-gate" id="passwordGate" aria-label="Codex WebUI 登录" hidden>
   <form class="password-login" id="passwordLoginForm">
     <span id="passwordCodexMark"></span>
@@ -82,7 +83,14 @@ __STARTUP__
       <button type="button" id="searchMore" hidden>加载更多</button>
     </section>
     <div class="sidebar-top">
+      <div id="guestWorkspace" hidden>
+        <span id="guestWorkspaceName"></span>
+        <select id="guestWorkspaceSelect" aria-label="切换访客工作区"></select>
+        <span class="icon-slot" data-icon="chevronDown"></span>
+        <span class="guest-caption" title="同一工作区的访客可查看和编辑全部对话">访客共享</span>
+      </div>
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
+      <button class="sidebar-row new-task" id="newGroup" hidden><span class="icon-slot" data-icon="folderOpen"></span><span>新建文件夹</span></button>
     </div>
     <div class="sidebar-scroll">
       <span id="projectName" hidden>codex-webui</span><span id="projectPath" hidden>~/projects/codex-webui</span>
@@ -107,6 +115,9 @@ __STARTUP__
           <button type="button" class="tool-row" id="manageTasks" aria-haspopup="dialog" aria-controls="taskDialog">
             <span class="icon-slot" data-icon="list"></span>任务模板
             <span class="tool-value" id="templateCount">—</span>
+          </button>
+          <button type="button" class="tool-row" id="manageGuests" aria-haspopup="dialog" aria-controls="guestDialog" hidden>
+            <span class="icon-slot" data-icon="globe"></span>访客管理
           </button>
           <div class="tool-picker">
             <button type="button" class="tool-row" id="taskNotifications" aria-expanded="false" aria-controls="notificationOptions">
@@ -328,10 +339,58 @@ __STARTUP__
   <div id="templateList"></div>
   <p id="taskError" role="alert"></p>
 </dialog>
+<dialog class="tool-dialog" id="guestDialog" aria-labelledby="guestTitle">
+  <header><strong id="guestTitle">访客管理</strong><button type="button" data-dismiss>关闭</button></header>
+  <div id="guestSettings" hidden>
+    <div class="tool-row">
+      <strong id="guestStatus" role="status"></strong>
+      <button type="button" id="toggleGuests"></button>
+    </div>
+    <p>访客共用你的 Codex 登录和额度。完全访问权限可操作工作区以外的文件，请只分享给信任的同事。</p>
+    <div id="guestAddresses"></div>
+    <div class="tool-row guest-divider">
+      <strong>访客密码</strong><button type="button" id="editGuestPassword" aria-expanded="false" aria-controls="guestPasswordForm">设置密码</button>
+    </div>
+    <form id="guestPasswordForm" hidden>
+      <input id="guestPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="新密码，至少 12 个字符" aria-label="访客新密码">
+      <input id="guestPasswordAgain" type="password" autocomplete="new-password" required minlength="12" maxlength="256" placeholder="再输入一次" aria-label="确认访客密码">
+      <div class="tool-row"><button type="button" id="cancelGuestPassword">取消</button><button type="submit" class="primary">保存密码</button></div>
+    </form>
+    <div class="tool-row guest-divider">
+      <strong>共享工作区</strong><button type="button" id="addGuestWorkspace">＋ 添加工作区</button>
+    </div>
+    <div id="guestWorkspaceList"></div>
+  </div>
+  <p id="guestError" role="alert"></p>
+</dialog>
+<dialog class="tool-dialog" id="labelDialog" aria-labelledby="labelTitle">
+  <header><strong id="labelTitle"></strong><button type="button" data-dismiss>取消</button></header>
+  <form id="labelForm" class="tool-row">
+    <input id="labelInput" required aria-label="名称" autocomplete="off" autofocus>
+    <button type="submit" class="primary">保存</button>
+  </form>
+  <p id="labelError" role="alert"></p>
+</dialog>
+<dialog class="session-actions" id="groupDialog" aria-label="文件夹选项" closedby="any">
+  <div>
+    <button id="defaultGroup"><span class="icon-slot" data-icon="star"></span><span id="defaultGroupLabel"></span></button>
+    <button id="renameGroup"><span class="icon-slot" data-icon="pencil"></span>重命名</button>
+    <button id="groupUp"><span class="icon-slot" data-icon="arrowUp"></span>上移</button>
+    <button id="groupDown"><span class="icon-slot" data-icon="arrowUp"></span>下移</button>
+    <hr>
+    <button id="removeGroup" class="destructive"><span class="icon-slot" data-icon="trash"></span>删除文件夹</button>
+  </div>
+</dialog>
+<dialog class="tool-dialog" id="moveDialog" aria-labelledby="moveTitle">
+  <header><strong id="moveTitle">移至文件夹</strong><button type="button" data-dismiss>取消</button></header>
+  <div id="moveTargets"></div>
+  <button id="moveToNew" type="button">＋ 新建文件夹并移入</button>
+</dialog>
 <dialog class="session-actions" id="sessionDialog" aria-label="会话选项" closedby="any">
   <div>
     <button type="button" id="pinSession"><span class="icon-slot" data-icon="pin"></span>置顶</button>
     <button type="button" id="renameSession"><span class="icon-slot" data-icon="pencil"></span>修改会话名</button>
+    <button type="button" id="moveSession" hidden><span class="icon-slot" data-icon="folderOpen"></span>移至文件夹</button>
     <button type="button" id="showVersions" hidden><span class="icon-slot" data-icon="gitBranch"></span>历史版本和分支</button>
     <button type="button" id="archiveSession"><span class="icon-slot" data-icon="archive"></span>归档</button>
     <hr>

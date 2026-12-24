@@ -20,9 +20,10 @@ function start(){
   }
   const configure=()=>{
     const setup=mode==='setup';
-    title.textContent=setup?'设置局域网密码':'登录';
+    const guest=Boolean(document.querySelector('meta[name="webui-guest"]'));
+    title.textContent=setup?'设置局域网密码':guest?'访客登录':'登录';
     gate.setAttribute('aria-label',setup?'Codex WebUI 密码设置':'Codex WebUI 登录');
-    input.placeholder=setup?'新密码':'密码';
+    input.placeholder=setup?'新密码':guest?'访客密码':'密码';
     input.autocomplete=setup?'new-password':'current-password';
     input.minLength=setup?12:0;
     input.maxLength=256;

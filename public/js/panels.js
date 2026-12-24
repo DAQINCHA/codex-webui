@@ -1,3 +1,4 @@
+import { apiPath } from './access.js';
 import { browserSandboxFor, normalizeBrowserUrl } from "../browser-panel.js";
 import { codexIcon } from "../codex-icons.js";
 import { localDownloadUrl, renderFileMarkdown } from "../rendering.js";
@@ -270,7 +271,7 @@ async function loadFileTreeLevel(container, root, path, signal) {
   showFileTreeStatus(container, '正在加载文件…', true);
   try {
     const query = new URLSearchParams({workspaceRoot: root, path});
-    const response = await fetch(`/api/folders?${query}`, {signal, cache: 'no-store'});
+    const response = await fetch(apiPath(`/api/folders?${query}`), {signal, cache: 'no-store'});
     if (!response.ok) throw new Error('无法加载文件');
     const {folders, files = []} = await response.json();
     if (signal.aborted) return false;

@@ -1,3 +1,5 @@
+import { apiPath } from './access.js';
+import { currentFolder } from './guest-groups.js';
 import { compactBlockReason, currentQueue, enqueueDraft, renderQueue, syncCompactHint } from "./queue.js";
 import { customCommands, openSkills, workspaceSkills } from "./shortcuts.js";
 import { openSideChat } from "./side-chat.js";
@@ -145,7 +147,7 @@ async function searchMentionSuggestions(match) {
   autocompleteState.message = '正在搜索文件…';
   renderComposerAutocomplete();
   try {
-    const response = await fetch(`/api/files/search?cwd=${encodeURIComponent(cwd)}&query=${encodeURIComponent(query)}`, {cache: 'no-store'}), data = await response.json();
+    const response = await fetch(apiPath(`/api/files/search?cwd=${encodeURIComponent(cwd)}&query=${encodeURIComponent(query)}`), {cache: 'no-store'}), data = await response.json();
     if (!response.ok) throw new Error(data.error || '文件搜索暂不可用');
     if (requestId !== autocompleteState.requestId || autocompleteState.match?.type !== 'mention' || autocompleteState.match.query !== match.query) return;
     const files = (data.items || []).map(item => {
@@ -459,7 +461,7 @@ async function uploadAttachment(file, item, draftId) {
   if (!current()) return;
   item.controller = new AbortController();
   try {
-    const response = await fetch(`/api/files/upload?name=${encodeURIComponent(item.title)}`, {
+    const response = await fetch(apiPath(`/api/files/upload?name=${encodeURIComponent(item.title)}`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: file,
@@ -539,7 +541,8 @@ async function startConversation(cwd) {
   const projectless = state.projectless;
   const draft = composerDraftId;
   const result = await rpc('thread/start', {
-  cwd, model: state.selectedModel, ...permissionThreadPolicy(), sessionStartSource: 'startup'
+    cwd, model: state.selectedModel, ...permissionThreadPolicy(), sessionStartSource: 'startup',
+    groupId:state.config.guest ? currentFolder().id : undefined
   });
   if (state.active || draft !== composerDraftId) throw new Error('会话已切换，消息未发送');
   state.active = addStartedThread({...result.thread, projectless, canAcceptDirectInput: true});

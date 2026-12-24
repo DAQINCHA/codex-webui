@@ -5,6 +5,8 @@ import { createSideChats } from "./lib/side-chat.js";
 import { createThreadTitles } from "./lib/thread-titles.js";
 import { parseThreadSearch, searchThreads } from "./lib/thread-search.js";
 import { createLibrary } from "./lib/library.js";
+import { createGuestAccess } from "./lib/guest-access.js";
+import { createGuestRuntime } from "./lib/guest-runtime.js";
 import { createHash } from "node:crypto";
 import { statSync, createReadStream, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -91,9 +93,9 @@ function workspace(cwd) {
   return path;
 }
 
-function allowDownload(path) {
+function allowDownload(path, uploads = uploadsDir) {
   if (path === resolve(managedPasswordPath) ||
-      (!path.startsWith(uploadsDir + sep) && (privatePath(path) || path.startsWith(dataDir + sep)))) {
+      (!path.startsWith(uploads + sep) && (privatePath(path) || path.startsWith(dataDir + sep)))) {
     throw new Error("File unavailable");
   }
 }
@@ -115,6 +117,38 @@ const tasks = createTaskQueue({request, broadcast, workspace, approvals});
 const sideChats = createSideChats({request, sendRaw, workspace});
 const threadTitles = createThreadTitles({request, sendRaw});
 const library = createLibrary({dataDir, request, workspace, broadcast});
+const guestAccess = createGuestAccess({
+  dataDir, port, listeners, workspace, listen:guestPort => listen(guestPort, true),
+  matchesOwnerPassword:password => password === environmentPassword || password === accessToken ||
+    verifyStoredPassword(password, managedPassword),
+  onChange(next, previous) {
+    guests.configure(next);
+    const listing = guests.listing();
+    for (const client of sseClients) {
+      if (!client.guest || client.writableEnded) continue;
+      if (!next.enabled || previous.session !== next.session) {
+        client.end(`data: ${JSON.stringify({type:"host/signedOut", disabled:!next.enabled})}\n\n`);
+      } else {
+        client.write(`data: ${JSON.stringify(listing)}\n\n`);
+        if (!guests.get(client.spaceId)) client.end();
+      }
+    }
+  }
+});
+const guests = createGuestRuntime({
+  dataDir, request, broadcast, settings:guestAccess.initial,
+  revoke({owns, snapshot}) {
+    tasks.revoke(owns);
+    sideChats.revoke(owns);
+    for (const id of Object.keys(snapshot().byThread)) threadTitles.cancel(id);
+    for (const [id, message] of approvals) {
+      if (!owns(message.params?.threadId)) continue;
+      approvals.delete(id);
+      if (connected) sendRaw({id, error:{code:-32600, message:"访客访问已撤销"}});
+    }
+  }
+});
+const guestStarts = new Set();
 const liveSessions = new LiveSessionStore();
 let codexSessionsRoot = resolve(process.env.CODEX_HOME || join(homeDir, ".codex"), "sessions");
 let seq = 1;
@@ -286,14 +320,15 @@ function recordReviewDiffsFromRpc(method, params, result) {
   }
 }
 
-async function applyStoredReviewPatch({ threadId, turnId, action }) {
+async function applyStoredReviewPatch({ threadId, turnId, action }, space) {
   const { diff } = reviewDiffs.begin(threadId, turnId, action);
   let success = false;
   try {
     const result = await request("thread/read", { threadId, includeTurns: false });
     const cwd = result?.thread?.cwd;
     if (typeof cwd !== "string" || !cwd) throw new Error("Thread working directory is unavailable");
-    const patch = await applyReviewPatch({ cwd, diff, action }, reviewRoots);
+    if (space && (!guests.active(space) || cwd !== space.path)) throw new Error("工作区已变更");
+    const patch = await applyReviewPatch({ cwd, diff, action }, space ? [space.path] : reviewRoots);
     success = true;
     return patch;
   } finally {
@@ -316,17 +351,32 @@ async function readLiveThread(threadId) {
   return liveSessions.read(safePath);
 }
 
-function broadcast(data) {
+function broadcast(data, spaceId) {
+  const params = data.payload?.params;
+  if (spaceId === undefined) {
+    const threadId = data.queue?.threadId || params?.threadId || params?.thread?.id;
+    spaceId = guests.byThread(threadId);
+    // Codex can announce a new thread before returning its ID to the caller.
+    // Its creator will publish it after recording workspace membership.
+    if (!spaceId && data.payload?.method === "thread/started" && guestStarts.size) return;
+  }
+  const shared = data.type === "bridge/status" || data.payload?.method === "account/rateLimits/updated" ||
+    data.payload?.method === "account/updated";
   const text = JSON.stringify(data);
-  for (const client of sseClients) if (!client.writableEnded) client.write(`data: ${text}\n\n`);
+  for (const client of sseClients) {
+    if (client.writableEnded || (!shared && client.spaceId !== spaceId)) continue;
+    const value = client.guest && data.info ? JSON.stringify({type:data.type, status:data.status}) : text;
+    client.write(`data: ${value}\n\n`);
+  }
 }
 
 function localAccount(req) {
-  return !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["x-real-ip"] &&
+  return !req.guest && !req.headers["x-forwarded-for"] && !req.headers.forwarded && !req.headers["x-real-ip"] &&
     isLocalAccountRequest(req.socket.remoteAddress, req.headers.host, req.headers["sec-fetch-site"]);
 }
 
 async function browserRpc(method, params, req) {
+  const library = req.library;
   if (threadTitles.owns(params.threadId)) throw new Error("自动命名会话不可访问");
   if (sideChats.owns(params.threadId)) throw new Error("临时旁聊只能在旁聊面板中操作");
   if (method === "host/library") return library.update(params);
@@ -368,17 +418,32 @@ async function browserRpc(method, params, req) {
 
 async function dispatchBrowserMessage(message, req) {
   const id = message?.id;
+  const {space, library} = req;
   if (message?.type === "rpc") {
+    let starting;
     try {
       if (!isAllowedBrowserRpcMethod(message.method)) throw new Error("RPC method is not available to browser clients");
-      const params = message.params || {};
+      const input = message.params || {};
+      if (!space && input.threadId) guests.assertThread(null, input.threadId);
+      const params = space ? guests.rpc(space, message.method, input) : input;
+      const creating = space && ["thread/start","host/thread/fork"].includes(message.method);
+      if (creating) {
+        starting = Promise.withResolvers();
+        guestStarts.add(starting.promise);
+      }
       const result = await browserRpc(message.method, params, req);
+      if (creating && result.thread?.id) {
+        if (message.method === "thread/start") library.register(result.thread.id, input.groupId);
+        broadcast({type:"codex/notification", payload:{method:"thread/started", params:{thread:result.thread}}}, space.id);
+      }
+      if (space && !guests.active(space)) throw new Error("工作区已移除");
       if (message.method === "thread/list" && Array.isArray(result.data)) {
-        result.data = result.data.filter(thread => !thread.ephemeral);
+        if (guestStarts.size) await Promise.all([...guestStarts]);
         if (!params.archived && !params.cursor) await library.addPinned(result.data);
-        result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
+        result.data = result.data.filter(thread => guests.visible(space, thread));
+        if (!space) result.data = await sidebarProjects.group(result.data, resolve(codexSessionsRoot, ".."));
         if (!params.archived) for (const thread of result.data) liveSessions.rememberThread(thread);
-      } else if (["thread/start", "thread/read", "thread/unarchive"].includes(message.method) && result.thread) {
+      } else if (!space && ["thread/start", "thread/read", "thread/unarchive"].includes(message.method) && result.thread) {
         [result.thread] = await sidebarProjects.group([result.thread], resolve(codexSessionsRoot, ".."));
       }
       if (message.method === "thread/delete") library.forget(params.threadId);
@@ -388,11 +453,14 @@ async function dispatchBrowserMessage(message, req) {
       return { type: "rpc/result", id, result };
     } catch (error) {
       return rpcErrorPayload(id, error);
+    } finally {
+      if (starting) { guestStarts.delete(starting.promise); starting.resolve(); }
     }
   }
   if (message?.type === "codex/response" || message?.type === "codex/error") {
     const requestId = message.requestId;
     if (!approvals.has(requestId)) throw new Error("Approval is no longer pending");
+    guests.assertThread(space, approvals.get(requestId).params?.threadId);
     const reply = message.type === "codex/error" ? { error: message.error } : { result: message.result };
     sendRaw({ id: requestId, ...reply });
     approvals.delete(requestId);
@@ -481,10 +549,11 @@ function methodNotAllowed(res, allow) {
 }
 
 function issueBrowserSession(req, res) {
-  if (!authSecret) throw new Error("Authentication is not configured");
-  const session = createPasswordSession(authSecret);
+  const secret = req.guest ? guestAccess.secret() : authSecret;
+  if (!secret) throw new Error("Authentication is not configured");
+  const session = createPasswordSession(secret);
   sendJson(res, 200, { ok: true }, {
-    "set-cookie": passwordSessionCookie(session.token, { secure: Boolean((req.socket).encrypted) }),
+    "set-cookie": passwordSessionCookie(session.token, { secure: Boolean(req.socket.encrypted), guest:req.guest }),
   });
 }
 
@@ -498,7 +567,7 @@ const mime = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless, regenerateTitle:true };
+const clientConfig = { browseRoots, home: homeDir, defaultCwd, projectless, regenerateTitle:true, guestManagement:true };
 const installIconPath = /^\/assets\/icons\/[a-z0-9-]+\.png$/;
 const loginAssets = new Set(["/style.css", "/favicon.svg", "/manifest.webmanifest", "/auth-bootstrap.js", "/i18n.js", "/codex-brand.js"]);
 const versionedAssets = new Set(["/style.css", "/app.js", "/auth-bootstrap.js", "/favicon.svg", "/manifest.webmanifest"]);
@@ -520,7 +589,7 @@ function assetVersion(path) {
   return version;
 }
 
-function sendShell(req, res, authenticated) {
+function sendShell(req, res, authenticated, spaceId) {
   const file = resolvePublicAsset("/", publicDir);
   if (!file) {
     res.writeHead(404);
@@ -529,7 +598,10 @@ function sendShell(req, res, authenticated) {
   }
   let startup = "";
   if (authenticated) {
-    startup = `<meta name="webui-config" content="${encodeURIComponent(JSON.stringify(clientConfig))}">`;
+    const config = req.guest ? guests.clientConfig(spaceId) : clientConfig;
+    startup = `<meta name="webui-config" content="${encodeURIComponent(JSON.stringify(config))}">`;
+  } else if (req.guest) {
+    startup = '<meta name="webui-guest">';
   } else if (passwordSetupRequired()) {
     startup = canSetPassword(req) ? '<meta name="webui-setup">' : '<meta name="webui-waiting">';
   }
@@ -550,20 +622,23 @@ async function handleHttp(req, res) {
   catch { return sendError(res, 400, "Invalid request URL"); }
   let decodedPathname = url.pathname;
   try { decodedPathname = decodeURIComponent(url.pathname); } catch {}
-  const authenticated = isAuthorizedHttpRequest(req, authSecret);
+  const secret = req.guest ? guestAccess.secret() : authSecret;
+  const authenticated = isAuthorizedHttpRequest(req, secret, !req.guest, req.guest);
+  const spaceId = url.searchParams.get("workspace");
   if (decodedPathname === "/" || decodedPathname === "/index.html") {
-    sendShell(req, res, authenticated);
+    sendShell(req, res, authenticated, spaceId);
     return;
   }
   if (url.pathname === "/api/auth/status") {
     return sendJson(res, 200, {
-      setupRequired: passwordSetupRequired() && !authenticated && canSetPassword(req),
-      setupPending: passwordSetupRequired() && !authenticated && !canSetPassword(req),
-      passwordRequired: browserPasswordConfigured(),
+      setupRequired: !req.guest && passwordSetupRequired() && !authenticated && canSetPassword(req),
+      setupPending: !req.guest && passwordSetupRequired() && !authenticated && !canSetPassword(req),
+      passwordRequired: req.guest || browserPasswordConfigured(),
       authenticated,
     });
   }
   if (url.pathname === "/api/auth/setup") {
+    if (req.guest) return sendError(res, 403, "只有主人可以设置访客密码");
     if (!canSetPassword(req)) return sendError(res, 403, "Password setup is unavailable on this network");
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     let payload;
@@ -579,6 +654,7 @@ async function handleHttp(req, res) {
     if (!passwordSetupRequired() || passwordSetupInProgress) {
       return sendError(res, 409, "Password setup is no longer available");
     }
+    if (guestAccess.matchesPassword(submittedPassword)) return sendError(res, 400, "请使用不同于访客的密码");
     passwordSetupInProgress = true;
     try {
       const credential = createStoredPassword(submittedPassword);
@@ -608,14 +684,40 @@ async function handleHttp(req, res) {
     try { payload = await readJsonBody(req, 4096); }
     catch { return sendError(res, 401, "Incorrect password"); }
     const submittedPassword = typeof payload?.password === "string" ? payload.password : "";
-    if (!validBrowserPassword(req, submittedPassword)) return sendError(res, 401, "Incorrect password");
+    const valid = req.guest
+      ? secret && requestMatchesSecret(req, submittedPassword, submittedPassword) && guestAccess.matchesPassword(submittedPassword)
+      : validBrowserPassword(req, submittedPassword);
+    if (!valid) return sendError(res, 401, "Incorrect password");
     issueBrowserSession(req, res);
     return;
   }
   if (!authenticated && !loginAssets.has(url.pathname) && !installIconPath.test(url.pathname)) {
-    unauthorizedResponse(res);
+    if (req.guest) sendError(res, 401, "请重新登录访客端");
+    else unauthorizedResponse(res);
     return;
   }
+  if (url.pathname === "/api/guest-settings") {
+    if (req.guest) return sendError(res, 403, "仅主人可管理访客");
+    try {
+      if (req.method === "GET") return sendJson(res, 200, guestAccess.status());
+      if (req.method !== "POST") return methodNotAllowed(res, "GET, POST");
+      if (req.headers["content-type"] !== "application/json") return sendError(res, 415, "请使用 JSON");
+      return sendJson(res, 200, await guestAccess.update(await readJsonBody(req, 16384)));
+    } catch (error) { return sendError(res, 400, error); }
+  }
+  const space = req.guest ? guests.get(spaceId) : null;
+  if (req.guest && url.pathname.startsWith("/api/") && !space && url.pathname !== "/api/health") {
+    if (url.pathname === "/api/events") {
+      res.writeHead(200, {"content-type":"text/event-stream", "cache-control":"no-store"});
+      return res.end(`retry: 3000\n\ndata: ${JSON.stringify(guests.listing())}\n\n`);
+    }
+    return sendError(res, 403, "该工作区已不可用，请重新选择");
+  }
+  req.space = space;
+  req.library = space?.library || library;
+  const roots = space ? [space.path] : browseRoots;
+  const cwd = space?.path || defaultCwd;
+  const uploads = space?.uploads || uploadsDir;
   if (url.pathname === "/api/events") {
     if (req.method !== "GET") return methodNotAllowed(res, "GET");
     res.writeHead(200, {
@@ -627,12 +729,17 @@ async function handleHttp(req, res) {
     });
     res.flushHeaders?.();
     res.write("retry: 1000\n\n");
+    res.guest = req.guest;
+    res.spaceId = space?.id || "";
+    res.authenticated = () => isAuthorizedHttpRequest(req, guestAccess.secret(), false, true);
     sseClients.add(res);
-    res.write(`data: ${JSON.stringify({type:"host/queues", queues:tasks.snapshot()})}\n\n`);
-    res.write(`data: ${JSON.stringify(library.snapshot())}\n\n`);
+    const allowed = id => guests.byThread(id) === res.spaceId;
+    if (space) res.write(`data: ${JSON.stringify(guests.listing())}\n\n`);
+    res.write(`data: ${JSON.stringify({type:"host/queues", queues:tasks.snapshot().filter(row => allowed(row.threadId))})}\n\n`);
+    res.write(`data: ${JSON.stringify(req.library.snapshot())}\n\n`);
     res.write(`data: ${JSON.stringify({ type: "bridge/status", status: connected ? "connected" : "connecting" })}\n\n`);
     // Reconcile approval cards after EventSource reconnects, even if a reply was lost.
-    res.write(`data: ${JSON.stringify({ type: "bridge/approvals", requests: [...approvals.values()] })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: "bridge/approvals", requests: [...approvals.values()].filter(msg => allowed(msg.params?.threadId)) })}\n\n`);
     res.once("close", () => sseClients.delete(res));
     return;
   }
@@ -640,7 +747,9 @@ async function handleHttp(req, res) {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     try {
       const payload = await readJsonBody(req, 4 * 1024 * 1024);
+      if (space && (!guests.active(space) || secret !== guestAccess.secret())) return sendError(res, 403, "访客访问已变更");
       if (url.pathname === "/api/side-chat") {
+        guests.assertThread(space, payload.threadId);
         const result = await sideChats.handle(payload, res);
         if (result) sendJson(res, 200, result);
         return;
@@ -660,7 +769,7 @@ async function handleHttp(req, res) {
   }
   if (url.pathname === "/api/workspace/context") {
     try {
-      const context = readWorkspaceContext(url.searchParams.get("cwd") || defaultCwd, browseRoots);
+      const context = readWorkspaceContext(url.searchParams.get("cwd") || cwd, roots);
       sendJson(res, 200, context);
     } catch (error) {
       sendError(res, 400, error);
@@ -679,8 +788,13 @@ async function handleHttp(req, res) {
     }
     try {
       const result = await searchThreads({
-        request, signal:controller.signal,
-        group:threads => sidebarProjects.group(threads, resolve(codexSessionsRoot, ".."))
+        request:(method, params) => request(method, space && method === "thread/list" ? {...params, cwd:space.path} : params),
+        signal:controller.signal,
+        group:async threads => {
+          if (guestStarts.size) await Promise.all([...guestStarts]);
+          const visible = threads.filter(thread => guests.visible(space, thread));
+          return space ? visible : sidebarProjects.group(visible, resolve(codexSessionsRoot, ".."));
+        }
       }, search);
       if (!res.destroyed) sendJson(res, 200, result);
     } catch {
@@ -690,10 +804,10 @@ async function handleHttp(req, res) {
   }
   if (url.pathname === "/api/files/search") {
     try {
-      const cwd = url.searchParams.get("cwd") || defaultCwd;
+      const searchCwd = url.searchParams.get("cwd") || cwd;
       const query = url.searchParams.get("query") || "";
-      const items = await searchWorkspaceFiles(cwd, query, { allowedRoots: browseRoots, limit: 30 });
-      sendJson(res, 200, { cwd, query, items });
+      const items = await searchWorkspaceFiles(searchCwd, query, { allowedRoots: roots, limit: 30 });
+      sendJson(res, 200, { cwd:searchCwd, query, items });
     } catch (error) {
       sendError(res, 400, error);
     }
@@ -727,7 +841,8 @@ async function handleHttp(req, res) {
         }
         chunks.push(chunk);
       }
-      const root = uploadsDir;
+      if (space && (!guests.active(space) || secret !== guestAccess.secret())) return reply(403, {error:"访客访问已变更"});
+      const root = uploads;
       await mkdir(root, { recursive: true, mode: 0o700 });
       if (!(await lstat(root)).isDirectory()) throw new Error("Upload directory is unavailable");
       directory = await mkdtemp(join(root, "attachment-"));
@@ -746,11 +861,11 @@ async function handleHttp(req, res) {
     const resolveFile = image ? resolveLocalImage : resolveLocalFile;
     try {
       const file = resolveFile(url.searchParams.get("path"), {
-        cwd: url.searchParams.get("cwd") || defaultCwd,
-        home: homeDir,
-        allowedRoots: image ? imageRoots : fileRoots,
+        cwd: url.searchParams.get("cwd") || cwd,
+        home: space?.path || homeDir,
+        allowedRoots: space ? [space.path, uploads] : image ? imageRoots : fileRoots,
       });
-      allowDownload(file.path);
+      allowDownload(file.path, uploads);
       const disposition = image ? "inline" : 'attachment; filename="download"';
       res.writeHead(200, {
         "content-type": file.contentType || "application/octet-stream",
@@ -799,10 +914,10 @@ async function handleHttp(req, res) {
   if (url.pathname === "/api/folders") {
     try {
       const workspaceRoot = url.searchParams.get("workspaceRoot");
-      const roots = workspaceRoot ? [resolveBrowsePath(workspaceRoot, [...browseRoots, defaultCwd], homeDir)] : browseRoots;
-      const path = resolveBrowsePath(url.searchParams.get("path") || workspaceRoot || "~", roots, homeDir);
+      const folderRoots = workspaceRoot ? [resolveBrowsePath(workspaceRoot, roots, homeDir)] : roots;
+      const path = resolveBrowsePath(url.searchParams.get("path") || workspaceRoot || space?.path || "~", folderRoots, homeDir);
       if (!isDirectory(path)) throw new Error("Directory not found");
-      const listing = listFolders(path, roots, {
+      const listing = listFolders(path, folderRoots, {
         includeFiles: Boolean(workspaceRoot),
         includeHidden: !workspaceRoot && url.searchParams.get("hidden") === "1",
       });
@@ -816,7 +931,8 @@ async function handleHttp(req, res) {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     try {
       const payload = parseReviewPatchRequest(await readJsonBody(req, 2_000_000));
-      sendJson(res, 200, await applyStoredReviewPatch(payload));
+      guests.assertThread(space, payload.threadId);
+      sendJson(res, 200, await applyStoredReviewPatch(payload, space));
     } catch (error) {
       sendError(res, 400, error);
     }
@@ -854,12 +970,18 @@ async function handleHttp(req, res) {
 }
 
 const sseKeepalive = setInterval(() => {
-  for (const client of sseClients) if (!client.writableEnded) client.write(": keepalive\n\n");
+  for (const client of sseClients) {
+    if (client.writableEnded) continue;
+    if (client.guest && !client.authenticated()) client.end('data: {"type":"host/signedOut"}\n\n');
+    else if (client.guest && !guests.get(client.spaceId)) client.end(`data: ${JSON.stringify(guests.listing())}\n\n`);
+    else client.write(": keepalive\n\n");
+  }
 }, 25_000);
 sseKeepalive.unref();
 
-const servers = listeners.map(({address, sources}) => {
+function listener({address, sources}, guest) {
   const server = createServer((req, res) => {
+    req.guest = guest;
     if (sources && !sources.check(req.socket.remoteAddress)) {
       sendError(res, 403, "Network not allowed");
       return;
@@ -876,19 +998,30 @@ const servers = listeners.map(({address, sources}) => {
       else sendError(res, 500, "WebUI request failed");
     });
   });
-  server.listen(port, address, () => {
-    console.log(`Codex WebUI listening on http://${address}:${server.address().port}`);
-  });
   return server;
-});
-// All listeners share the same credentials, session state and app-server.
-await Promise.all(servers.map(server => new Promise((resolve, reject) => {
-  server.once("error", reject);
-  server.once("listening", () => {
-    server.off("error", reject);
-    resolve();
-  });
-})));
+}
+
+async function listen(port, guest) {
+  const servers = listeners.map(endpoint => listener(endpoint, guest));
+  const results = await Promise.allSettled(servers.map((server, i) => new Promise((resolve, reject) => {
+    const {address} = listeners[i];
+    server.once("error", reject);
+    server.listen(port, address, () => {
+      server.off("error", reject);
+      console.log(`Codex WebUI${guest ? " guest" : ""} listening on http://${address}:${server.address().port}`);
+      resolve();
+    });
+  })));
+  const failed = results.find(row => row.status === "rejected");
+  if (failed) {
+    for (const server of servers) if (server.listening) { server.close(); server.closeAllConnections?.(); }
+    throw failed.reason;
+  }
+  return servers;
+}
+
+const servers = await listen(port, false);
+guestAccess.resume();
 startCodex();
 
 function shutdown() {
@@ -898,6 +1031,7 @@ function shutdown() {
   if (restartTimer) clearTimeout(restartTimer);
   restartTimer = null;
   clearInterval(sseKeepalive);
+  guestAccess.close();
   for (const item of pending.values()) item.reject(new Error("Codex WebUI is shutting down"));
   pending.clear();
   for (const client of sseClients) client.end();
