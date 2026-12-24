@@ -1489,13 +1489,14 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   color:var(--app-text-secondary); background:var(--app-main); text-align:center; line-height:1.65
 }
 #teamWorkspace:not([hidden]) {
-  display:flex; align-items:center; gap:4px; height:var(--tool-size); margin-right:auto;
+  display:flex; align-items:center; gap:4px; height:var(--tool-size); margin-left:auto;
   padding:0 8px; border-radius:10px; font-size:13px; font-weight:500; white-space:nowrap
 }
 #teamWorkspace .icon-slot { flex:none; width:14px; min-width:14px; color:var(--app-text-secondary) }
 #teamWorkspace .icon-slot svg { width:14px; height:14px }
 #teamWorkspace[aria-expanded=false] .icon-slot { transform:rotate(180deg) }
 #teamWorkspaceMenu {
+  left:auto; width:calc(100% - 16px);
   max-height:min(420px,calc(100dvh - var(--phone-header,46px) - var(--bottom-safe,0px) - 58px));
   overflow-y:auto; overscroll-behavior:contain
 }
