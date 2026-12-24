@@ -55,7 +55,6 @@ __STARTUP__
 <div id="app" class="app-shell">
   <header class="topbar">
     <div class="window-brand">
-      <span class="sidebar-product"><strong>Codex</strong></span>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
       <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
     </div>
@@ -73,6 +72,11 @@ __STARTUP__
 
   <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
   <aside class="sidebar" id="sidebar">
+    <div class="sidebar-product">
+      <span id="sidebarCodexMark" aria-hidden="true"></span>
+      <strong>Codex</strong>
+      <span id="cliVersion"></span>
+    </div>
     <div class="sidebar-search-panel" id="sidebarSearchPanel" hidden>
       <label class="sidebar-search-field"><span class="icon-slot" data-icon="search"></span><input id="threadSearch" type="search" maxlength="256" autocomplete="off" placeholder="搜标题、正文和归档" aria-label="搜索历史对话和归档" aria-controls="threadSearchResults"></label>
       <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="关闭搜索" aria-label="关闭搜索"><span class="icon-slot" data-icon="x"></span></button>

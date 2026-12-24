@@ -106,6 +106,9 @@ function handle(message) {
     return;
   }
   if (message.type === 'bridge/status') {
+    const version = $('#cliVersion');
+    version.textContent = message.cliVersion ? `CLI ${message.cliVersion}` : '';
+    version.title = version.textContent;
     if (message.status === 'disconnected') reconcileApprovals([]);
     if (message.status === 'connected') {
       const shouldLoad = !state.connected;

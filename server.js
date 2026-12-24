@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { statSync, createReadStream, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve, extname, basename, sep } from "node:path";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { inside, privatePath, defaultBrowseRoots, isDirectory, listFolders, resolveBrowsePath } from "./lib/folder-service.js";
@@ -158,6 +158,7 @@ const liveSessions = new LiveSessionStore();
 let codexSessionsRoot = resolve(process.env.CODEX_HOME || join(homeDir, ".codex"), "sessions");
 let seq = 1;
 let codex = null;
+let cliVersion = "";
 let stdoutBuffer = "";
 let connected = false;
 let shuttingDown = false;
@@ -168,6 +169,10 @@ const accountLoader = createAccountIdentityLoader(async (refresh) => {
   const account = await request("account/read", { refreshToken: refresh });
   return resolveAccountIdentity(account);
 });
+
+function bridgeStatus() {
+  return { type: "bridge/status", status: connected ? "connected" : "connecting", cliVersion };
+}
 
 function startCodex() {
   if (shuttingDown) return;
@@ -182,6 +187,13 @@ function startCodex() {
   });
   codex = child;
   connected = false;
+  // Query the same CLI once per launch without delaying the connection.
+  cliVersion = "";
+  execFile("codex", ["--version"], { cwd: defaultCwd, timeout: 5000, windowsHide: true }, (error, stdout) => {
+    if (error || codex !== child) return;
+    cliVersion = stdout.trim().match(/^codex(?:-cli)?\s+v?(\d+\.\d+\.\d+(?:[-+][\w.+-]+)?)$/)?.[1] || "";
+    if (connected && cliVersion) broadcast(bridgeStatus());
+  });
   stdoutBuffer = "";
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
@@ -202,6 +214,7 @@ function startCodex() {
   child.stdin.on("error", error => { if (!shuttingDown) console.error("[codex-webui] Codex input:", error.message); });
   child.on("close", (code, signal) => {
     connected = false;
+    cliVersion = "";
     accountLoader.invalidate();
     reviewDiffs.clear();
     liveSessions.clear();
@@ -266,7 +279,7 @@ async function initialize() {
   if (typeof result?.codexHome === "string") codexSessionsRoot = resolve(result.codexHome, "sessions");
   sidebarProjects.invalidate();
   connected = true;
-  broadcast({ type: "bridge/status", status: "connected", info: result });
+  broadcast({ ...bridgeStatus(), info: result });
 }
 
 function handleCodex(message) {
@@ -370,7 +383,7 @@ function broadcast(data, spaceId) {
   const text = JSON.stringify(data);
   for (const client of sseClients) {
     if (client.writableEnded || (!shared && client.spaceId !== spaceId)) continue;
-    const value = client.guest && data.info ? JSON.stringify({type:data.type, status:data.status}) : text;
+    const value = client.guest && data.info ? JSON.stringify({type:data.type, status:data.status, cliVersion:data.cliVersion}) : text;
     client.write(`data: ${value}\n\n`);
   }
 }
@@ -742,7 +755,7 @@ async function handleHttp(req, res) {
     if (space) res.write(`data: ${JSON.stringify(guests.listing())}\n\n`);
     res.write(`data: ${JSON.stringify({type:"host/queues", queues:tasks.snapshot().filter(row => allowed(row.threadId))})}\n\n`);
     res.write(`data: ${JSON.stringify(req.library.snapshot())}\n\n`);
-    res.write(`data: ${JSON.stringify({ type: "bridge/status", status: connected ? "connected" : "connecting" })}\n\n`);
+    res.write(`data: ${JSON.stringify(bridgeStatus())}\n\n`);
     // Reconcile approval cards after EventSource reconnects, even if a reply was lost.
     res.write(`data: ${JSON.stringify({ type: "bridge/approvals", requests: [...approvals.values()].filter(msg => allowed(msg.params?.threadId)) })}\n\n`);
     res.once("close", () => sseClients.delete(res));

@@ -106,6 +106,7 @@ const titleLayout = new ResizeObserver(() => {
 titleLayout.observe($('#threadTitle'));
 titleLayout.observe($('#regenerateTitle'));
 hydrateCodexIcons();
+$('#sidebarCodexMark').innerHTML = codexInterfaceMark();
 $('#emptyCodexMark').innerHTML = codexInterfaceMark('empty-codex-mark');
 
 $('#newTab').onclick = () => setSidePanelView('launcher', '新标签页');

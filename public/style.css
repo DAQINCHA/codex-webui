@@ -817,7 +817,6 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 #toggleSidebar:focus-visible{outline:2px solid var(--app-link);outline-offset:1px}
 .sidebar-collapsed:not(.mobile-device){--sidebar-column:0px}
 .sidebar-collapsed:not(.mobile-device) .topbar{grid-template-columns:84px minmax(0,1fr) auto;background:var(--app-main)}
-.sidebar-collapsed:not(.mobile-device) .sidebar-product{display:none}
 .sidebar-collapsed:not(.mobile-device) .sidebar{visibility:hidden;transform:translateX(-100%)}
 .mobile-device .topbar{grid-template-columns:156px minmax(0,1fr) auto;z-index:40}
 .sidebar-backdrop{display:none}
@@ -829,10 +828,11 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .mobile-device .mobile-sidebar-open .sidebar{visibility:visible;transform:translateX(0)}
 .sidebar>div{transition:opacity var(--sidebar-motion-duration) var(--sidebar-motion-easing)}
 .sidebar-top{position:relative;gap:8px;padding:8px 8px 0}
-.sidebar-product{min-width:0;height:32px;display:flex;align-items:center;gap:4px;padding:0 8px;border-radius:12px;color:var(--app-text);text-align:left}
-.sidebar-product strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:"OpenAI Sans",var(--ui);font-size:17px;line-height:24px;font-weight:600;letter-spacing:0}
-.mobile-device .sidebar-product{padding-inline:4px}
-.mobile-device .sidebar-product strong{font-size:15px}
+.sidebar-product{display:flex;flex:none;align-items:center;gap:8px;padding:2px 16px 4px 14px;color:var(--app-text)}
+#sidebarCodexMark{display:grid;flex:none;width:26px;height:26px}
+.sidebar-product strong{flex:none;font-family:"OpenAI Sans",var(--ui);font-size:17px;line-height:24px;font-weight:600;letter-spacing:0}
+#cliVersion{min-width:0;margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--app-text-secondary);font-size:10.5px;line-height:16px;font-variant-numeric:tabular-nums}
+.mobile-device .sidebar-product{padding-top:12px}
 .sidebar-toolbar-button{width:32px;height:32px;min-width:32px;display:grid;place-items:center;border-radius:10px;color:var(--app-text-secondary)}
 .sidebar-toolbar-button{margin-left:auto}
 .sidebar-toolbar-button:hover{background:var(--app-hover);color:var(--app-text)}
@@ -1344,7 +1344,6 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   #sideChatLog .message-text, #sideChatLog .user-message { font-size:16px }
   #sidePrompt { min-height:44px; font-size:16px; padding:11px 7px }
   #sideChatForm { padding:5px; border-radius:26px }
-  .mobile-device .sidebar-product { display:none }
   .mobile-device .sidebar, .mobile-device .sidebar-backdrop { top:var(--phone-header) }
   body.side-panel-open .side-panel {
     top:var(--phone-header); left:0; width:auto
