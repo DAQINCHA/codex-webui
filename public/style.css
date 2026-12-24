@@ -704,6 +704,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .permission-option-copy small{color:var(--app-text-tertiary);font-size:11px;line-height:15px}
 .permission-option-check{min-height:18px;color:var(--app-text)}
 .permission-option-check .icon-slot,.permission-option-check svg{width:15px;height:15px}
+.permission-picker [data-permission-mode="full-access"],
+.permission-option[data-permission-mode="full-access"] :is(.permission-option-icon,small){color:var(--app-danger)}
 .permission-confirm-dialog{position:fixed;inset:0;width:min(480px,calc(100vw - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:0;overflow:auto;border:0;border-radius:14px;background:transparent;color:var(--app-text)}
 .permission-confirm-dialog::backdrop{background:rgba(0,0,0,.52);backdrop-filter:blur(2px)}
 .permission-confirm-card{padding:20px;border:1px solid var(--app-border-default);border-radius:14px;background:var(--app-panel);box-shadow:var(--app-elevation-shadow)}

@@ -1,4 +1,4 @@
-import { codexIcon } from "../codex-icons.js";
+import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { createLatestRequestGate, createModelPreferences } from "../ui-core.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { rpc } from "./bridge.js";
@@ -172,7 +172,7 @@ const permissionModes = {
     kind: 'legacy',
     label: '请求审批',
     description: '编辑工作区外的文件或使用互联网前始终请求许可',
-    icon: 'shield',
+    icon: 'shieldCheck',
     approvalPolicy: 'on-request',
     approvalsReviewer: 'user',
     sandbox: 'workspace-write'
@@ -316,10 +316,13 @@ function renderPermissionMenu() {
 }
 
 function syncPermissionControl() {
-  normalizePermissionMode();
   const selected = selectedPermission();
-  $('#modeButton .control-label').textContent = state.planMode ? '计划模式' : selected.label;
-  $('#modeButton').classList.toggle('active', state.planMode || state.permissionMode !== 'default');
+  const current = state.planMode ? {mode: 'plan', icon: 'list', label: '计划模式'} : selected;
+  const button = $('#modeButton');
+  button.dataset.permissionMode = current.mode;
+  $('#modeIcon').innerHTML = codexIconSvg(current.icon);
+  button.querySelector('.control-label').textContent = current.label;
+  button.classList.toggle('active', current.mode !== 'default');
   renderPermissionMenu()
 }
 
