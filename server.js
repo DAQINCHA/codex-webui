@@ -23,6 +23,7 @@ import { readWorkspaceContext } from "./lib/workspace-context.js";
 import { searchWorkspaceFiles } from "./lib/file-search.js";
 import { resolveLocalFile } from "./lib/file-service.js";
 import { resolveLocalImage } from "./lib/image-service.js";
+import { resolveLocalVideo, videoPoster, videoRange } from "./lib/video-service.js";
 import { createSidebarProjects } from "./lib/sidebar-projects.js";
 import { LiveSessionStore } from "./lib/live-session-service.js";
 import {
@@ -859,10 +860,13 @@ async function handleHttp(req, res) {
     }
     return;
   }
-  if (url.pathname === "/api/files/download" || url.pathname === "/api/images/local") {
-    if (req.method !== "GET") return methodNotAllowed(res, "GET");
+  if (url.pathname === "/api/files/download" || url.pathname === "/api/images/local" || url.pathname === "/api/videos/local") {
     const image = url.pathname === "/api/images/local";
-    const resolveFile = image ? resolveLocalImage : resolveLocalFile;
+    const video = url.pathname === "/api/videos/local";
+    if (req.method !== "GET" && !(video && req.method === "HEAD")) {
+      return methodNotAllowed(res, video ? "GET, HEAD" : "GET");
+    }
+    const resolveFile = image ? resolveLocalImage : video ? resolveLocalVideo : resolveLocalFile;
     try {
       const file = resolveFile(url.searchParams.get("path"), {
         cwd: url.searchParams.get("cwd") || cwd,
@@ -870,16 +874,43 @@ async function handleHttp(req, res) {
         allowedRoots: space ? [space.path, uploads] : image ? imageRoots : fileRoots,
       });
       allowDownload(file.path, uploads);
-      const disposition = image ? "inline" : 'attachment; filename="download"';
-      res.writeHead(200, {
+      if (video && url.searchParams.has("poster")) {
+        const poster = await videoPoster(file);
+        if (!poster) return sendError(res, 404, "Poster unavailable");
+        if (space && (!guests.active(space) || secret !== guestAccess.secret())) return sendError(res, 403, "访客访问已变更");
+        res.writeHead(200, {
+          "content-type": "image/jpeg", "content-length": poster.length,
+          "cache-control": "private, no-cache",
+          "cross-origin-resource-policy": "same-origin", "x-content-type-options": "nosniff",
+        });
+        return res.end(poster);
+      }
+      const disposition = image || video ? "inline" : 'attachment; filename="download"';
+      const headers = {
         "content-type": file.contentType || "application/octet-stream",
         "content-length": String(file.size),
         "content-disposition": `${disposition}; filename*=UTF-8''${encodeContentDispositionFilename(file.filename)}`,
         "cache-control": image ? "private, max-age=60" : "no-store",
         "cross-origin-resource-policy": "same-origin",
         "x-content-type-options": "nosniff",
-      });
-      const stream = createReadStream(file.path);
+      };
+      let range;
+      if (video) {
+        headers["accept-ranges"] = "bytes";
+        headers.etag = `"${file.version}"`;
+        if (req.method === "HEAD") return res.writeHead(200, headers).end();
+        if (req.headers.range && (!req.headers["if-range"] || req.headers["if-range"] === headers.etag)) {
+          range = videoRange(req.headers.range, file.size);
+          if (!range) {
+            return res.writeHead(416, { "accept-ranges": "bytes", "content-range": `bytes */${file.size}`,
+              "content-length": 0, "cache-control": "no-store" }).end();
+          }
+          headers["content-range"] = `bytes ${range.start}-${range.end}/${file.size}`;
+          headers["content-length"] = String(range.end - range.start + 1);
+        }
+      }
+      res.writeHead(range ? 206 : 200, headers);
+      const stream = createReadStream(file.path, range);
       stream.once("error", () => res.destroy());
       res.once("close", () => stream.destroy());
       stream.pipe(res);

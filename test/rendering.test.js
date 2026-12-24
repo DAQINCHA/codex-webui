@@ -150,6 +150,17 @@ describe("assistant Markdown rendering", () => {
     assert.ok(html.includes('class="file-citation" href="#file-reference" data-file-reference="/tmp/source.ts" data-file-line-start="12"'));
   });
 
+  test("local movie links open the player and keep a download URL without embedding remote media", () => {
+    const html = renderAssistantMarkdown("[成片](renders/成片.MP4) ![预览](sandbox:/tmp/clip%201.mov) [外部](https://example.com/x.mp4) `[代码](clip.webm)`", {cwd:"/tmp"});
+    assert.equal(html.match(/data-video-src=/g)?.length, 2);
+    assert.ok(html.includes('data-video-src="/api/videos/local?path=renders%2F%E6%88%90%E7%89%87.MP4&amp;cwd=%2Ftmp"'));
+    assert.ok(html.includes('href="/api/files/download?path=%2Ftmp%2Fclip%25201.mov&amp;cwd=%2Ftmp"'));
+    assert.ok(html.includes('download="clip 1.mov"'));
+    assert.ok(html.includes('href="https://example.com/x.mp4" target="_blank"'));
+    assert.ok(!html.includes("<img"));
+    for (const path of ["clip.webm", "clip.ogv", "clip.m4v"]) assert.equal(parseFileReference(path)?.path, path);
+  });
+
   test("routes local Markdown images through the authenticated image endpoint", () => {
     const html = renderAssistantMarkdown("![Screenshot](/tmp/codex-preview.png)", { cwd: "/tmp/project" });
     assert.equal(isImageReference("/tmp/codex-preview.png"), true);

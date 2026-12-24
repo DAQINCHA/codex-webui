@@ -484,6 +484,16 @@ __STARTUP__
     </div>
   </div>
 </dialog>
+<dialog class="image-viewer" id="videoViewer" aria-labelledby="videoViewerTitle">
+  <div class="image-viewer-card">
+    <header class="image-viewer-toolbar">
+      <div class="image-viewer-heading"><strong id="videoViewerTitle"></strong><span id="videoViewerPath"></span></div>
+      <a class="image-viewer-original" id="videoViewerDownload" download>下载</a>
+      <button class="icon-button" type="button" data-dismiss aria-label="关闭视频" autofocus><span class="icon-slot" data-icon="x"></span></button>
+    </header>
+    <div class="video-stage"></div>
+  </div>
+</dialog>
 <dialog class="image-viewer file-preview" id="filePreview" aria-labelledby="filePreviewTitle">
   <div class="image-viewer-card">
     <header class="image-viewer-toolbar">

@@ -1,5 +1,5 @@
 import { codexIcon } from '../codex-icons.js';
-import { localDownloadUrl, localImageUrl } from '../rendering.js';
+import { isVideoPath, localDownloadUrl, localImageUrl, localVideoUrl } from '../rendering.js';
 
 const filePrefix = '附件路径：';
 
@@ -90,7 +90,7 @@ export function showMessageAttachments(field, {files, other}) {
   if (tray.childElementCount) field.before(tray);
 }
 
-function fileSize(bytes) {
+export function fileSize(bytes) {
   if (bytes < 1024) return bytes + ' B';
   const mb = bytes >= 1024 * 1024;
   return +(bytes / (mb ? 1024 * 1024 : 1024)).toFixed(1) + (mb ? ' MB' : ' KB');
@@ -106,11 +106,15 @@ export function attachmentCard(file, remove) {
     if (file.path) {
       label.href = localDownloadUrl(file.path);
       label.download = file.title;
+      if (isVideoPath(file.path)) {
+        label.dataset.videoSrc = localVideoUrl(file.path);
+        label.dataset.fileDownload = file.path;
+      }
     }
     label.innerHTML = codexIcon('file') + '<span><span class="attachment-name"></span><small></small></span>';
     label.querySelector('.attachment-name').textContent = file.title;
     label.querySelector('small').textContent = file.error ? '上传失败，请移除后重试' :
-      !file.path ? '上传中…' : Number.isFinite(file.size) ? fileSize(file.size) : '下载文件';
+      !file.path ? '上传中…' : label.dataset.videoSrc ? '播放视频' : Number.isFinite(file.size) ? fileSize(file.size) : '下载文件';
     if (file.error) label.classList.add('failed');
     return label;
   }

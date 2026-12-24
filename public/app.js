@@ -44,6 +44,7 @@ import {
 } from "./js/panels.js";
 import { syncCompactHint } from "./js/queue.js";
 import { initSideChat } from "./js/side-chat.js";
+import { openVideoLink } from "./js/videos.js";
 import { initMessageRail } from "./js/message-rail.js";
 import {
   applyActiveReviewPatch,
@@ -227,6 +228,12 @@ $('#toggleSidePanel').onclick = () => setSidePanelOpen($('#sidePanel').hidden);
 $('#closeSidePanel').onclick = () => setSidePanelOpen(false);
 document.addEventListener('click', event => {
   const target = event.target instanceof Element ? event.target : null;
+  const video = target?.closest('a[data-video-src]');
+  if (video && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    openVideoLink(video);
+    return;
+  }
   const image = target?.closest('[data-image-src]');
   if (image) {
     event.preventDefault();

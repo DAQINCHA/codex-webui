@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveLocalFile } from "../lib/file-service.js";
+import { resolveLocalVideo, videoRange } from "../lib/video-service.js";
 
 describe("local agent file download boundary", () => {
   test("resolves absolute, relative, file URL and sandbox file references inside an allowed root", () => {
@@ -18,6 +19,7 @@ describe("local agent file download boundary", () => {
       assert.equal(resolveLocalFile("./generated%20files/report.txt", { cwd: root, home: root, allowedRoots: [root] }).path, canonicalFile);
       assert.equal(resolveLocalFile(new URL(`file://${file}`).href, { cwd: root, home: root, allowedRoots: [root] }).path, canonicalFile);
       assert.equal(resolveLocalFile(`sandbox:${file.replaceAll(" ", "%20")}`, { cwd: root, home: root, allowedRoots: [root] }).path, canonicalFile);
+      assert.throws(() => resolveLocalVideo(file, { allowedRoots:[root] }), /Video unavailable/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -44,4 +46,15 @@ describe("local agent file download boundary", () => {
       rmSync(outside, { recursive: true, force: true });
     }
   });
+});
+
+test("video seeks use inclusive, bounded ranges and reject invalid requests", () => {
+  assert.deepEqual(videoRange("bytes=0-1", 100), {start:0, end:1});
+  assert.deepEqual(videoRange("bytes=64-", 100), {start:64, end:99});
+  assert.deepEqual(videoRange("bytes=-16", 100), {start:84, end:99});
+  assert.deepEqual(videoRange("bytes=50-200", 100), {start:50, end:99});
+  assert.deepEqual(videoRange("bytes=-200", 100), {start:0, end:99});
+  for (const value of ["bytes=-", "bytes=-0", "bytes=100-", "bytes=9-1", "bytes=0-2,5-7", "items=1-2"]) {
+    assert.equal(videoRange(value, 100), null);
+  }
 });

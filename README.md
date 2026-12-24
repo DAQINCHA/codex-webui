@@ -78,6 +78,8 @@ Use **Attach files** or paste files into the composer to upload up to 25 MiB per
 
 Click a Markdown, text, log, or image link in a chat to preview it. Text previews show up to 512 KiB and include a link to download the complete file.
 
+Local video paths and links in assistant replies show up to six previews per reply. Click to play inline, expand, or download. MP4, MOV, M4V, WebM, and OGV use the same access rules and 512 MiB limit as file downloads. If your browser cannot decode a video, download it for local playback. When available, `ffmpeg` extracts a poster frame and caches it in memory.
+
 For ChatGPT accounts that expose quota data, the sidebar shows the remaining five-hour and weekly allowance. A spinner marks sessions that are actively working. On touch devices, use the header toggle to open the sidebar.
 
 ### macOS desktop app

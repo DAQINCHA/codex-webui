@@ -1,5 +1,6 @@
 import { historyActions } from "./versions.js";
 import { createUserMessage } from "./user-message.js";
+import { showReplyVideos } from "./videos.js";
 import { readUserInput, showMessageAttachments, userInputSummary } from "./attachments.js";
 import { codexIcon } from "../codex-icons.js";
 import { summarizeActivity } from "../codex-surfaces.js";
@@ -377,7 +378,10 @@ function upsertItem(item, turnId, root = $('#conversation'), changed = null, ste
     body.dataset.raw = text;
     delete body.__mdState;
     if (item.questions?.length) showQuestionRecord(el, item.questions);
-    else body.innerHTML = renderAssistantMarkdown(text, {cwd})+renderItemImages(item, {cwd, className: 'message-image-grid structured-message-images', excludeText: text});
+    else {
+      body.innerHTML = renderAssistantMarkdown(text, {cwd})+renderItemImages(item, {cwd, className: 'message-image-grid structured-message-images', excludeText: text});
+      if (item.status !== 'inProgress') void showReplyVideos(body, text, cwd);
+    }
     if (live) syncWorkedForDivider(turnId)
   }
   if (item.type === 'imageGeneration') {

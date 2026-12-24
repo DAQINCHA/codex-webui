@@ -226,7 +226,7 @@ function prependHistory(turns, history, nextCursor) {
     for (const [index, turn] of turns.entries()) renderTurn(turn, staging, null, turns[index - 1]);
     // 上一页的最后一道题可能由下一页的首条消息回答。
     if (turns.length) showQuestionReplies(state.active.turns[0]?.items || [], turns.at(-1).items);
-    const restore = preserveHistoryAnchor(root, anchor, staging.querySelectorAll('img'));
+    const restore = preserveHistoryAnchor(root, anchor, staging.querySelectorAll('img, .reply-videos'));
     button.after(...staging.childNodes);
     state.active.turns.unshift(...turns);
     history.cursor = nextCursor;

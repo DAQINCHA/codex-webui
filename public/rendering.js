@@ -99,6 +99,7 @@ export function renderQuestionSummary(questions, values = []) {
 
 const TEXT_PREVIEW_EXTENSION = /(?:\.(?:md|markdown|txt|log(?:\.\d+)?|csv|tsv|jsonl?|ya?ml|toml|ini|xml|html?|css|scss|[cm]?js|tsx?|jsx|py|rb|go|rs|java|kt|c|cpp|h|hpp|sh|bash|zsh|sql|diff|patch)|(?:^|\/)(?:Dockerfile|Makefile))$/i;
 const MARKDOWN_EXTENSION = /\.(?:md|markdown)$/i;
+export const isVideoPath = path => /\.(?:mp4|m4v|mov|webm|ogv)$/i.test(path);
 
 export function parseFileReference(href = "") {
   const value = decodeAttribute(href);
@@ -108,7 +109,7 @@ export function parseFileReference(href = "") {
   if (!match) return null;
   const absoluteOrExplicit = /^(?:\/|~\/|\.{1,2}\/|[A-Za-z]:[\\/])/.test(match[1]);
   if (!absoluteOrExplicit && (/^[a-z][a-z0-9+.-]*:/i.test(match[1]) ||
-    (!IMAGE_EXTENSION.test(match[1]) && !TEXT_PREVIEW_EXTENSION.test(match[1])))) return null;
+    (!IMAGE_EXTENSION.test(match[1]) && !TEXT_PREVIEW_EXTENSION.test(match[1]) && !isVideoPath(match[1])))) return null;
   return {
     path: match[1],
     lineStart: match[2] ? Number(match[2]) : null,
@@ -131,17 +132,15 @@ export function isImageReference(value = "") {
   return IMAGE_EXTENSION.test(reference?.path || source);
 }
 
-export function localImageUrl(path, cwd = "") {
+function localFileUrl(endpoint, path, cwd) {
   const query = new URLSearchParams({ path: String(path || "") });
   if (cwd) query.set("cwd", String(cwd));
-  return apiPath(`/api/images/local?${query}`);
+  return apiPath(`${endpoint}?${query}`);
 }
 
-export function localDownloadUrl(path, cwd = "") {
-  const query = new URLSearchParams({ path: String(path || "") });
-  if (cwd) query.set("cwd", String(cwd));
-  return apiPath(`/api/files/download?${query}`);
-}
+export const localImageUrl = (path, cwd) => localFileUrl("/api/images/local", path, cwd);
+export const localDownloadUrl = (path, cwd) => localFileUrl("/api/files/download", path, cwd);
+export const localVideoUrl = (path, cwd) => localFileUrl("/api/videos/local", path, cwd);
 
 function imageSource(source, cwd = "", explicit = false) {
   const value = decodeAttribute(source).trim();
@@ -184,6 +183,10 @@ function renderFileReference(reference, label, cwd) {
   const previewAttributes = preview ? ` data-file-preview="${url}"${MARKDOWN_EXTENSION.test(reference.path) ? ' data-file-markdown' : ''}` : "";
   if (reference.lineStart == null) {
     const filename = imageTitle(reference.path);
+    if (isVideoPath(reference.path)) {
+      const source = escapeHtml(localVideoUrl(reference.path, cwd));
+      return `<a class="file-citation" href="${url}" data-video-src="${source}" data-file-download="${escapeHtml(reference.path)}" download="${escapeHtml(filename)}" title="播放 ${escapeHtml(reference.path)}">${label || escapeHtml(filename)}</a>`;
+    }
     return `<a class="file-citation file-download" href="${url}" data-file-download="${escapeHtml(reference.path)}" download="${escapeHtml(filename)}"${previewAttributes} title="${escapeHtml(`${preview ? '预览' : '下载'} ${reference.path}`)}">${label}</a>`;
   }
   const title = `打开 ${reference.path}${suffix}`;
@@ -237,7 +240,7 @@ function assistantOptions(cwd) {
       return reference && renderFileReference(reference, escapeHtml(imageTitle(reference.path)), cwd);
     },
     link(href, label, image, alt) {
-      if (image) return renderImagePreview(href, {cwd, title: alt || imageTitle(href)})
+      if (image && !isVideoPath(href.split(/[?#]/, 1)[0])) return renderImagePreview(href, {cwd, title: alt || imageTitle(href)})
         || '<span class="message-image-unavailable">' + (label || "图片不可用") + '</span>';
       const reference = parseFileReference(href);
       if (reference) return renderFileReference(reference, label, cwd);

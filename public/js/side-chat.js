@@ -4,6 +4,7 @@ import { patchAssistantMarkdown } from "../rendering.js";
 import { $, state, toast } from "./context.js";
 import { setSidePanelOpen, setSidePanelView } from "./panels.js";
 import { createUserMessage } from "./user-message.js";
+import { showReplyVideos } from './videos.js';
 
 let current = null;
 
@@ -100,6 +101,7 @@ async function streamAnswer(chat, text) {
       if (part.type === 'error') throw new Error(part.message);
       if (part.type === 'done') {
         if (!messages.size) throw new Error('未收到旁聊回答');
+        for (const message of messages.values()) void showReplyVideos(message.node, message.text, chat.cwd);
         return;
       }
       if (!part.text) continue;
