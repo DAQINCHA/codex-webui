@@ -20,60 +20,82 @@ export async function taskNotificationThread({threadId, turn}, request, cached) 
   }
 }
 
-const hasDecision = (available, name) => !Array.isArray(available) || available.some((decision) => {
-  if (typeof decision === "string") return decision === name;
-  return decision && typeof decision === "object" && name in decision;
-});
+// 只有旧版请求没列出可选操作时，才根据请求类型和附带的规则补全。
+function commandDecisions(params) {
+  const prefix = params.proposedExecpolicyAmendment;
+  const commandRule = {acceptWithExecpolicyAmendment: {execpolicy_amendment: prefix}};
+  const networkRules = (params.proposedNetworkPolicyAmendments ?? []).map(rule =>
+    ({applyNetworkPolicyAmendment: {network_policy_amendment: rule}}));
+  if (Array.isArray(params.availableDecisions)) {
+    return params.availableDecisions.flatMap(decision => {
+      if (decision === "acceptWithExecpolicyAmendment") return commandRule;
+      if (decision === "applyNetworkPolicyAmendment") return networkRules;
+      return decision;
+    });
+  }
+  const decisions = ["accept"];
+  if (params.networkApprovalContext || networkRules.length) {
+    decisions.push("acceptForSession", ...networkRules);
+  } else if (!params.additionalPermissions && prefix) {
+    decisions.push(commandRule);
+  }
+  decisions.push("cancel");
+  return decisions;
+}
+
+function approvalActions(decisions, sessionLabel) {
+  const actions = {primary: null, deny: null, leading: null, options: []};
+  const multiplePrefixes = decisions.filter(d => d?.acceptWithExecpolicyAmendment).length > 1;
+  for (const decision of decisions) {
+    if (decision === "accept") {
+      actions.primary = {label: "仅允许一次", decision};
+    } else if (decision === "decline") {
+      actions.deny = {label: "拒绝", decision};
+    } else if (decision === "cancel") {
+      if (decisions.includes("decline")) actions.options.push({label: "停止本轮任务", decision, destructive: true});
+      else actions.deny = {label: "拒绝并停止本轮", decision};
+    } else if (decision === "acceptForSession") {
+      actions.options.push({label: sessionLabel, decision});
+    } else if (decision?.acceptWithExecpolicyAmendment) {
+      const prefix = decision.acceptWithExecpolicyAmendment.execpolicy_amendment;
+      if (!Array.isArray(prefix) || !prefix[0] || prefix.some(part => typeof part !== "string" || /[\r\n]/.test(part))) continue;
+      const label = multiplePrefixes ? `允许以「${prefix.join(" ")}」开头的命令` : "允许类似命令";
+      actions.options.push({label, decision});
+    } else if (decision?.applyNetworkPolicyAmendment) {
+      const rule = decision.applyNetworkPolicyAmendment.network_policy_amendment;
+      if (!rule?.host) continue;
+      if (rule.action === "allow") {
+        const option = {label: `始终允许 ${rule.host}`, decision};
+        if (!actions.leading) actions.leading = option;
+        else actions.options.push(option);
+      } else if (rule.action === "deny") {
+        actions.options.push({label: `始终拒绝 ${rule.host}`, decision, destructive: true});
+      }
+    }
+  }
+  return actions;
+}
 
 export function buildApprovalModel(request) {
   const method = request.method;
   const params = request.params || {};
-  const available = params.availableDecisions;
   const base = {
     reason: params.reason || null,
     cwd: params.cwd || null,
     command: params.command || null,
-    primary: { label: "仅允许一次", decision: "accept" },
-    deny: { label: "拒绝", decision: "decline" },
-    cancel: null,
-    leading: null,
-    scoped: null,
   };
 
   if (method === "item/commandExecution/requestApproval") {
-    let scoped = hasDecision(available, "acceptForSession")
-      ? { label: "本次对话中允许", decision: "acceptForSession" }
-      : null;
-    if (params.proposedExecpolicyAmendment?.length && params.proposedExecpolicyAmendment.every((line) => !/[\r\n]/.test(line))) {
-      scoped = {
-        label: "允许类似命令",
-        decision: { acceptWithExecpolicyAmendment: { execpolicy_amendment: params.proposedExecpolicyAmendment } },
-      };
-    }
-    const network = params.networkApprovalContext;
-    if (params.proposedNetworkPolicyAmendments?.length && hasDecision(available, "applyNetworkPolicyAmendment")) {
-      const amendment = params.proposedNetworkPolicyAmendments.find((entry) => entry.action === "allow") || params.proposedNetworkPolicyAmendments[0];
-      const leading = {
-        label: amendment?.host ? `始终允许 ${amendment.host}` : "始终允许",
-        decision: { applyNetworkPolicyAmendment: { network_policy_amendment: amendment } },
-      };
-      return {
-        ...base,
-        kind: "network",
-        identity: "网络访问",
-        title: `允许 Codex 连接 ${network?.host || amendment?.host || "互联网"} 吗？`,
-        subtitle: `${network?.host || amendment?.host} 不在当前网络允许列表中`,
-        scoped: hasDecision(available, "acceptForSession") ? { label: "本次对话中允许", decision: "acceptForSession" } : null,
-        leading,
-      };
-    }
+    const decisions = commandDecisions(params);
+    const policy = decisions.find(d => d?.applyNetworkPolicyAmendment)?.applyNetworkPolicyAmendment;
+    const network = params.networkApprovalContext || policy?.network_policy_amendment;
     return {
       ...base,
       kind: network ? "network" : "exec",
       identity: network ? "网络访问" : "终端",
       title: network ? `允许 Codex 连接 ${network.host || "互联网"} 吗？` : "允许 Codex 运行这条命令吗？",
       subtitle: network?.host ? `${network.host} 不在当前网络允许列表中` : params.cwd || null,
-      scoped,
+      ...approvalActions(decisions, "本次对话中允许"),
     };
   }
 
@@ -84,9 +106,7 @@ export function buildApprovalModel(request) {
       identity: "编辑文件",
       title: "允许 Codex 编辑以下文件吗？",
       subtitle: params.grantRoot || null,
-      scoped: hasDecision(available, "acceptForSession")
-        ? { label: "允许所有编辑", decision: "acceptForSession" }
-        : null,
+      ...approvalActions(params.availableDecisions ?? ["accept", "acceptForSession", "decline"], "允许所有编辑"),
     };
   }
 
@@ -109,9 +129,8 @@ export function buildApprovalModel(request) {
       subtitle: params.reason || null,
       reason: null,
       primary: { label: "仅允许一次", decision: decision("turn") },
-      scoped: { label: "本次对话中允许", decision: decision("session") },
+      options: [{ label: "本次对话中允许", decision: decision("session") }],
       deny: { label: "拒绝", decision: { permissions: {}, scope: "turn" } },
-      cancel: null,
       permissions,
     };
   }

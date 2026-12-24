@@ -315,11 +315,24 @@ body{background:var(--app-main);color:var(--app-text)}
 .composer:focus-within{border-color:color-mix(in srgb,var(--app-text) 26%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--app-text) 7%,transparent),var(--app-elevation-shadow)}
 .composer textarea{color:var(--app-text)}
 .composer textarea::placeholder{color:var(--app-text-tertiary)}
-.approval-card{background:var(--app-input);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
+.approval-card{position:relative;background:var(--app-input);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
 .approval-actions .approval-deny:hover:not(:disabled),.approval-actions .approval-leading:hover:not(:disabled),.approval-actions .approval-menu-toggle:hover:not(:disabled){background:var(--app-hover);color:var(--app-text)}
 .approval-command code{display:block;max-height:8lh;overflow:auto;background:color-mix(in srgb,var(--app-text) 6%,var(--app-main));color:var(--app-text);-webkit-line-clamp:unset}
 .approval-menu,.model-menu{border-color:var(--app-border-default);background:var(--app-panel);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
-.approval-menu{top:calc(100% + 6px);right:0;bottom:auto}
+/* 以整张卡片限制菜单高度，给底部内边距、按钮和间隙留出空间。 */
+.approval-split { position:static }
+.approval-menu {
+  --menu-bottom:calc(16px + 28px + 6px);
+  right:16px; bottom:var(--menu-bottom);
+  width:max-content; min-width:min(190px,100% - 32px); max-width:calc(100% - 32px);
+  max-height:min(50dvh,100% - var(--menu-bottom) - 12px);
+  overflow-y:auto; overscroll-behavior:contain;
+}
+.approval-menu-toggle[aria-expanded=true] svg { transform:rotate(180deg) }
+.approval-menu .approval-scoped { display:block; height:auto; min-height:32px; padding-block:6px; border-radius:6px; overflow-wrap:anywhere }
+.approval-actions .approval-scoped:hover:not(:disabled) { background:var(--app-hover) }
+.approval-menu .approval-scoped.destructive { color:var(--app-danger) }
+.approval-actions .approval-leading { max-width:100%; height:auto; padding-block:4px; overflow-wrap:anywhere }
 .approval-menu button,.model-option{color:var(--app-text);background:transparent}
 .approval-menu button:hover,.model-option:hover,.model-option.selected{background:var(--app-hover);color:var(--app-text)}
 .folder-dialog{border-color:var(--app-border-default);background:var(--app-panel);color:var(--app-text);box-shadow:var(--app-elevation-shadow)}
@@ -1314,9 +1327,7 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   .session-actions button:not([hidden]) { min-height:44px }
   .mobile-device .conversation { padding:16px max(14px,env(safe-area-inset-right)) 14px max(14px,env(safe-area-inset-left)) }
   .conversation .turn { scroll-margin-top:12px }
-  /* 审批按钮紧贴卡片底部，菜单向上展开，避免被圆角边界裁掉。 */
-  .approval-menu { top:auto; bottom:calc(100% + 6px); min-width:min(190px,calc(100cqi - 32px)) }
-  .approval-menu .approval-scoped { height:auto; min-height:44px; padding-block:6px; overflow-wrap:anywhere }
+  .approval-menu .approval-scoped { min-height:44px }
   .mobile-device .composer-dock { padding:4px max(8px,env(safe-area-inset-right)) max(8px,var(--bottom-safe)) max(8px,env(safe-area-inset-left)) }
   .composer .composer-footer { overflow:visible; gap:1px; padding:0 5px 5px }
   .composer .composer-left { flex:1; gap:0 }

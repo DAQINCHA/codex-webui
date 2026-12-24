@@ -183,6 +183,55 @@ function approvalBody(model, p) {
   return permissionRows(p.permissions).map(row => `<div class="permission-row"><span>${escapeHtml(row.label)}</span><code>${escapeHtml(shortPath(row.value))}</code></div>`).join('')
 }
 
+function renderApprovalActions(card, model, answer) {
+  const actions = card.querySelector('.approval-actions');
+  const main = actions.querySelector('.approval-actions-main');
+  function actionButton(option, className) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = option.label;
+    if (option.destructive) button.classList.add('destructive');
+    button.onclick = () => answer(option.decision);
+    return button;
+  }
+  if (model.leading) actions.prepend(actionButton(model.leading, 'approval-leading'));
+  if (model.deny) main.append(actionButton(model.deny, 'approval-deny'));
+  const split = document.createElement('div');
+  split.className = 'approval-split';
+  if (model.primary) {
+    const primary = actionButton(model.primary, 'approval-primary');
+    primary.autofocus = true;
+    (model.options.length ? split : main).append(primary);
+  }
+  if (!model.options.length) return;
+
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'approval-menu-toggle';
+  toggle.setAttribute('aria-label', '审批选项');
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.innerHTML = codexIcon('chevronDown');
+  const menu = document.createElement('div');
+  menu.className = 'approval-menu';
+  menu.hidden = true;
+  for (const option of model.options) menu.append(actionButton(option, 'approval-scoped'));
+  split.append(toggle, menu);
+  main.append(split);
+  function setOpen(open) {
+    menu.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    if (open) menu.scrollIntoView({block: 'nearest'});
+  }
+  toggle.onclick = () => setOpen(menu.hidden);
+  split.onkeydown = event => {
+    if (menu.hidden || event.key !== 'Escape') return;
+    event.preventDefault();
+    setOpen(false);
+    toggle.focus();
+  };
+}
+
 async function onServerRequest(req) {
   if (![
     'item/tool/requestUserInput',
@@ -215,10 +264,7 @@ async function onServerRequest(req) {
   const model = buildApprovalModel(req), card = document.createElement('section');
   card.className = 'approval-card';
   card.dataset.codexApprovalSurface = '';
-  card.innerHTML = `<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle ? `<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`: ''}${model.reason ? `<div class="approval-reason"><span>原因</span><p>${escapeHtml(model.reason)}</p></div>`: ''}</div><div class="approval-body">${approvalBody(model, p)}</div><form class="approval-actions">${model.leading ? `<button type="button" class="approval-leading">${escapeHtml(model.leading.label)}</button>`: ''}<div class="approval-actions-main"><button type="button" class="approval-deny">${escapeHtml(model.deny.label)}</button>${model.scoped ? `<div class="approval-split"><button type="submit" class="approval-primary" autofocus>${escapeHtml(model.primary.label)}</button><button type="button" class="approval-menu-toggle" aria-label="审批选项" aria-expanded="false">${codexIcon('chevronDown')}</button><div class="approval-menu" hidden><button type="button" class="approval-scoped">${escapeHtml(model.scoped.label)}</button></div></div>`: `<button type="submit" class="approval-primary" autofocus>${escapeHtml(model.primary.label)}</button>`}</div></form>`;
-  group.after(card);
-  state.requestCards.set(req.id, {card, group, itemId: p.itemId});
-  setApprovalWaiting(group, p.itemId, true);
+  card.innerHTML = `<div class="approval-content"><div class="approval-identity">${approvalIcon(model.kind)}<span>${escapeHtml(model.identity)}</span></div><div class="approval-title">${escapeHtml(model.title)}</div>${model.subtitle ? `<div class="approval-subtitle">${escapeHtml(shortPath(model.subtitle))}</div>`: ''}${model.reason ? `<div class="approval-reason"><span>原因</span><p>${escapeHtml(model.reason)}</p></div>`: ''}</div><div class="approval-body">${approvalBody(model, p)}</div><div class="approval-actions"><div class="approval-actions-main"></div></div>`;
   const answer = async decision => {
     const buttons = card.querySelectorAll('button');
     buttons.forEach(button => button.disabled = true);
@@ -233,20 +279,11 @@ async function onServerRequest(req) {
       toast(error.message);
     }
   };
-  card.querySelector('form').onsubmit = e => {
-    e.preventDefault();
-    answer(model.primary.decision)
-  };
-  card.querySelector('.approval-deny').onclick = () => answer(model.deny.decision);
-  card.querySelector('.approval-scoped')?.addEventListener('click', () => answer(model.scoped.decision));
-  card.querySelector('.approval-leading')?.addEventListener('click', () => answer(model.leading.decision));
+  renderApprovalActions(card, model, answer);
   card.querySelector('.approval-review-link')?.addEventListener('click', () => openReviewPanel(diffForTurn(p.turnId)));
-  const menuToggle = card.querySelector('.approval-menu-toggle'), menu = card.querySelector('.approval-menu');
-  menuToggle?.addEventListener('click', () => {
-    const open = menu.hidden;
-    menu.hidden = !open;
-    menuToggle.setAttribute('aria-expanded', String(open))
-  });
+  group.after(card);
+  state.requestCards.set(req.id, {card, group, itemId: p.itemId});
+  setApprovalWaiting(group, p.itemId, true);
   scrollBottom()
 }
 

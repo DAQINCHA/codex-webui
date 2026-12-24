@@ -11,6 +11,7 @@ import {
 
 describe("Codex approval surfaces", () => {
   test("models command approval with ordered Codex decisions", () => {
+    const similar = { acceptWithExecpolicyAmendment: { execpolicy_amendment: ["node", "--test"] } };
     const model = buildApprovalModel({
       method: "item/commandExecution/requestApproval",
       params: {
@@ -18,19 +19,33 @@ describe("Codex approval surfaces", () => {
         cwd: "/home/test-user/projects/codex-webui",
         reason: "Run the focused test suite",
         proposedExecpolicyAmendment: ["node", "--test"],
-        availableDecisions: ["accept", "acceptForSession", "decline", "cancel"],
+        availableDecisions: ["accept", "acceptForSession", similar, "decline", "cancel"],
       },
     });
     assert.equal(model.kind, "exec");
     assert.equal(model.identity, "终端");
     assert.equal(model.title, "允许 Codex 运行这条命令吗？");
     assert.equal(model.primary.label, "仅允许一次");
-    assert.equal(model.scoped?.label, "允许类似命令");
-    assert.deepEqual(model.scoped?.decision, {
-      acceptWithExecpolicyAmendment: { execpolicy_amendment: ["node", "--test"] },
-    });
+    assert.equal(model.primary.decision, "accept");
+    assert.deepEqual(model.options, [
+      { label: "本次对话中允许", decision: "acceptForSession" },
+      { label: "允许类似命令", decision: similar },
+      { label: "停止本轮任务", decision: "cancel", destructive: true },
+    ]);
     assert.equal(model.deny.decision, "decline");
-    assert.equal(model.cancel, null);
+
+    const limited = buildApprovalModel({
+      method: "item/commandExecution/requestApproval",
+      params: { proposedExecpolicyAmendment: ["node", "--test"], availableDecisions: ["accept", "cancel"] },
+    });
+    assert.deepEqual(limited.options, []);
+    assert.equal(limited.deny.decision, "cancel");
+
+    const legacy = buildApprovalModel({
+      method: "item/commandExecution/requestApproval",
+      params: { proposedExecpolicyAmendment: ["node", "--test"] },
+    });
+    assert.deepEqual(legacy.options, [{ label: "允许类似命令", decision: similar }]);
   });
 
   test("models file approval with conversation scope", () => {
@@ -41,8 +56,7 @@ describe("Codex approval surfaces", () => {
     assert.equal(model.kind, "patch");
     assert.equal(model.identity, "编辑文件");
     assert.equal(model.title, "允许 Codex 编辑以下文件吗？");
-    assert.equal(model.scoped?.label, "允许所有编辑");
-    assert.equal(model.scoped?.decision, "acceptForSession");
+    assert.deepEqual(model.options, [{ label: "允许所有编辑", decision: "acceptForSession" }]);
   });
 
   test("returns the exact permissions object and selected scope", () => {
@@ -55,7 +69,7 @@ describe("Codex approval surfaces", () => {
     assert.equal(model.identity, "权限");
     assert.equal(model.title, "允许 Codex 访问互联网并查看 /tmp 的内容吗？");
     assert.deepEqual(model.primary.decision, { permissions, scope: "turn", strictAutoReview: false });
-    assert.deepEqual(model.scoped?.decision, { permissions, scope: "session", strictAutoReview: false });
+    assert.deepEqual(model.options[0].decision, { permissions, scope: "session", strictAutoReview: false });
     assert.deepEqual(model.deny.decision, { permissions: {}, scope: "turn" });
   });
 
@@ -71,7 +85,15 @@ describe("Codex approval surfaces", () => {
     assert.equal(model.title, "允许 Codex 连接 registry.npmjs.org 吗？");
     assert.equal(model.leading?.label, "始终允许 registry.npmjs.org");
     assert.deepEqual(model.leading?.decision, { applyNetworkPolicyAmendment: { network_policy_amendment: amendment } });
-    assert.equal(model.scoped?.decision, "acceptForSession");
+    assert.deepEqual(model.options, [{ label: "本次对话中允许", decision: "acceptForSession" }]);
+
+    const block = { applyNetworkPolicyAmendment: { network_policy_amendment: { ...amendment, action: "deny" } } };
+    const restricted = buildApprovalModel({
+      method: "item/commandExecution/requestApproval",
+      params: { networkApprovalContext: { host: amendment.host }, availableDecisions: ["accept", block, "cancel"] },
+    });
+    assert.equal(restricted.leading, null);
+    assert.deepEqual(restricted.options, [{ label: "始终拒绝 registry.npmjs.org", decision: block, destructive: true }]);
   });
 });
 
