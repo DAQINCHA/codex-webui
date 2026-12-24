@@ -3,8 +3,8 @@ import { codexIcon } from "../codex-icons.js";
 import { beginPending } from "../ui-motion.js";
 import { $, escapeHtml, state } from "./context.js";
 import { loadPermissionProfiles } from "./models.js";
-import { renderSideFiles, setMobileSidebarOpen } from "./panels.js";
-import { folderOptions, syncGroupControl } from "./team-groups.js";
+import { renderSideFiles, setSidebarOpen } from "./panels.js";
+import { folderOptions, setTeamWorkspaceMenuOpen, syncGroupControl } from "./team-groups.js";
 import { listWorkspaces, rememberedThreadId, renderRemovedWorkspaces, restoreSelectedWorkspace, shortPath, showEmpty, startNewTask } from "./threads.js";
 import { closeComposerAutocomplete, restoreComposerDraft } from "./composer.js";
 
@@ -200,10 +200,10 @@ export function toggleWorkspaceMenu() {
   menu.querySelector('button').focus({preventScroll: true});
 }
 
-$('#workspaceMenu').onkeydown = event => {
+export function workspaceMenuKeydown(event, close) {
   if (event.key === 'Escape' || event.key === 'Tab') {
     if (event.key === 'Escape') event.preventDefault();
-    return closeWorkspaceMenu();
+    return close();
   }
   const options = [...event.currentTarget.querySelectorAll('button')];
   const index = options.indexOf(document.activeElement);
@@ -211,13 +211,15 @@ $('#workspaceMenu').onkeydown = event => {
   if (next === undefined) return;
   event.preventDefault();
   options[(next + options.length) % options.length].focus();
-};
+}
+
+$('#workspaceMenu').onkeydown = event => workspaceMenuKeydown(event, closeWorkspaceMenu);
 
 function openFolderPicker(onShare) {
   closeWorkspaceMenu();
   if (state.config.team) {
-    setMobileSidebarOpen(true);
-    return $('#teamWorkspaceSelect').focus();
+    if ($('#toggleSidebar').getAttribute('aria-expanded') !== 'true') setSidebarOpen(true);
+    return setTeamWorkspaceMenuOpen(true);
   }
   sharingSelection = typeof onShare === 'function' ? onShare : null;
   $('#folderTitle').textContent = sharingSelection ? '添加团队工作区' : '选择项目文件夹';

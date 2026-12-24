@@ -17,14 +17,15 @@ function deferred() {
 
 describe("account profile security", () => {
   test("publishes only same-origin display fields", () => {
-    const result = toPublicAccountIdentity({
+    const identity = {
       type: "chatgpt",
       displayName: "Profile Name",
       imageUrl: "https://cdn.auth0.com/avatars/pn.png",
       email: "private@example.com",
       planType: "plus",
       initials: "PN",
-    });
+    };
+    const result = toPublicAccountIdentity(identity);
     assert.deepEqual(result, {
       type: "chatgpt",
       displayName: "Profile Name",
@@ -34,6 +35,10 @@ describe("account profile security", () => {
     });
     assert.ok(!(JSON.stringify(result)).includes("private@example.com"));
     assert.ok(!(JSON.stringify(result)).includes("cdn.auth0.com"));
+    assert.deepEqual(toPublicAccountIdentity(identity, { remote: true }), {
+      type: "chatgpt", remote: true, avatarUrl: "/api/account/avatar",
+    });
+    assert.equal(toPublicAccountIdentity({ ...identity, imageUrl: null }, { remote: true }).avatarUrl, null);
     assert.equal(toPublicAccountIdentity({
       type: "chatgpt",
       displayName: "private@example.com",
@@ -44,7 +49,7 @@ describe("account profile security", () => {
     }).displayName, "Profile");
   });
 
-  test("allows account identity only for direct localhost requests", () => {
+  test("recognizes direct localhost requests for private account details", () => {
     assert.equal(isLocalAccountRequest("127.0.0.1", "127.0.0.1", "same-origin"), true);
     assert.equal(isLocalAccountRequest("::1", "localhost", "none"), true);
     assert.equal(isLocalAccountRequest("::ffff:127.0.0.1", "127.0.0.1"), true);

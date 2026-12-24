@@ -6,6 +6,7 @@ import { beginPending, endPending } from "../ui-motion.js";
 import { $, escapeHtml, state, toast } from "./context.js";
 import { renderChanges } from "./review.js";
 import { closeToolsMenu, toggleAccountMenu } from "./settings.js";
+import { setTeamWorkspaceMenuOpen } from "./team-groups.js";
 import { disposeSideChat, openSideChat } from "./side-chat.js";
 import { shortPath } from "./threads.js";
 import { renderSideTasks } from "./timeline.js";
@@ -502,6 +503,7 @@ function syncSidebar() {
     setSidebarSearchOpen(false);
     toggleAccountMenu(false);
     closeToolsMenu();
+    setTeamWorkspaceMenuOpen(false);
   }
   const panelOpen = document.body.matches('.side-panel-open');
   setOverlayBackgroundInert(overlayPanelsEnabled() && panelOpen);
@@ -640,6 +642,7 @@ export {
   openUtilityPanel,
   renderSideFiles,
   setMobileSidebarOpen,
+  setSidebarOpen,
   setSidePanelOpen,
   setSidePanelView,
   setSidebarSearchOpen,

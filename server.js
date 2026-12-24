@@ -967,16 +967,15 @@ async function handleHttp(req, res) {
     return;
   }
   if (url.pathname === "/api/account" || url.pathname === "/api/account/avatar") {
-    if (!localAccount(req)) {
-      if (url.pathname === "/api/account") {
-        const { account } = await request("account/read", { refreshToken: false }).catch(() => ({}));
-        return sendJson(res, 200, { type: account?.type ?? "unknown", remote: true });
-      }
-      return sendError(res, 403, "Account identity is available only on localhost");
+    if (req.team) {
+      if (url.pathname === "/api/account/avatar") return sendError(res, 403, "团队成员无法查看管理员头像");
+      const { account } = await request("account/read", { refreshToken: false }).catch(() => ({}));
+      return sendJson(res, 200, { type: account?.type ?? "unknown", remote: true });
     }
+    const remote = !localAccount(req);
     try {
-      const account = await accountLoader.get(url.searchParams.get("refresh") === "1");
-      if (url.pathname === "/api/account") return sendJson(res, 200, toPublicAccountIdentity(account));
+      const account = await accountLoader.get(!remote && url.searchParams.get("refresh") === "1");
+      if (url.pathname === "/api/account") return sendJson(res, 200, toPublicAccountIdentity(account, { remote }));
       if (!account.imageUrl) return sendError(res, 404, "No profile avatar");
       const avatar = await fetchProfileAvatar(account.imageUrl);
       res.writeHead(200, {
@@ -989,7 +988,8 @@ async function handleHttp(req, res) {
     } catch (error) {
       console.warn("[codex-webui] account request failed:", error instanceof Error ? error.message : String(error));
       if (url.pathname === "/api/account/avatar") return sendError(res, 502, "Profile avatar unavailable");
-      sendJson(res, 200, toPublicAccountIdentity(await resolveAccountIdentity({ account: null, requiresOpenaiAuth: true })));
+      const fallback = await resolveAccountIdentity({ account: null, requiresOpenaiAuth: true });
+      sendJson(res, 200, toPublicAccountIdentity(fallback, { remote }));
     }
     return;
   }

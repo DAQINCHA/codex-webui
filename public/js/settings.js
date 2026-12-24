@@ -114,22 +114,25 @@ function renderAccountUsage(usage, detail) {
 
 function renderAccount(account) {
   state.account = account;
-  const available = account?.type === 'chatgpt' && !account.remote;
+  const available = !state.config.team && account?.type === 'chatgpt';
   const button = $('#accountButton');
   button.hidden = !available;
+  $('#accountLogout').hidden = !available || !!account.remote;
   syncPermissionControl();
   if (!available) {
     toggleAccountMenu(false);
     return;
   }
-  const name = account.displayName === 'Profile' ? 'Codex 账号' : account.displayName?.trim() || 'Codex';
+  const displayName = account.remote || account.displayName === 'Profile' ? '' : account.displayName?.trim();
+  const name = displayName || (account.remote ? '管理员' : 'Codex 账号');
   $('#accountMenuName').textContent = name;
-  $('#accountMenuSubtitle').textContent = account.planType || 'Codex 账号';
+  $('#accountMenuSubtitle').textContent = account.planType || 'ChatGPT 账号';
   button.title = name;
   const avatars = [$('#accountMenuAvatar'), $('#accountAvatar')];
   for (const avatar of avatars) {
     avatar.classList.add('account-initials');
-    avatar.textContent = account.initials || name.slice(0,1);
+    if (displayName && account.initials) avatar.textContent = account.initials;
+    else avatar.innerHTML = codexIconSvg('user');
   }
   if (!account.avatarUrl?.startsWith('/api/account/avatar')) return;
   const image = new Image();
@@ -234,6 +237,14 @@ export function closeToolsMenu() {
   $('#toolsButton').setAttribute('aria-expanded', 'false');
 }
 
+export function dismissMenuOutside(button, menu, close) {
+  function dismiss(event) {
+    if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) close();
+  }
+  document.addEventListener('click', dismiss, true);
+  document.addEventListener('focusin', dismiss);
+}
+
 export function initToolsMenu() {
   const button = $('#toolsButton'), menu = $('#toolsMenu');
   for (const picker of menu.querySelectorAll('.tool-picker')) initToolPicker(picker);
@@ -247,11 +258,7 @@ export function initToolsMenu() {
     loadAccountUsage();
     loadArchiveCount();
   };
-  function dismissOutside(event) {
-    if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) closeToolsMenu();
-  }
-  document.addEventListener('click', dismissOutside, true);
-  document.addEventListener('focusin', dismissOutside);
+  dismissMenuOutside(button, menu, closeToolsMenu);
   // 先把焦点交回三横线，弹窗关闭后就能回到可见的入口。
   menu.addEventListener('click', event => {
     if (event.target.closest('[aria-haspopup="dialog"]')) {

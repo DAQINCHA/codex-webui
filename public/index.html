@@ -87,12 +87,6 @@ __STARTUP__
       <button type="button" id="searchMore" hidden>加载更多</button>
     </section>
     <div class="sidebar-top">
-      <div id="teamWorkspace" hidden>
-        <span id="teamWorkspaceName"></span>
-        <select id="teamWorkspaceSelect" aria-label="切换团队工作区"></select>
-        <span class="icon-slot" data-icon="chevronDown"></span>
-        <span class="team-caption" title="同一工作区的团队成员可查看和编辑全部对话">团队空间</span>
-      </div>
       <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
       <button class="sidebar-row new-task" id="newGroup" hidden><span class="icon-slot" data-icon="folderOpen"></span><span>新建文件夹</span></button>
     </div>
@@ -102,10 +96,10 @@ __STARTUP__
     </div>
     <div class="sidebar-footer">
       <div class="account-menu" id="accountMenu" hidden>
-        <div class="account-menu-identity"><span class="account-menu-avatar account-initials" id="accountMenuAvatar">?</span><span><strong id="accountMenuName">Codex</strong><small id="accountMenuSubtitle"></small></span></div>
+        <div class="account-menu-identity"><span class="account-avatar account-menu-avatar account-initials" id="accountMenuAvatar">?</span><span><strong id="accountMenuName">Codex</strong><small id="accountMenuSubtitle"></small></span></div>
         <div class="account-menu-separator"></div>
         <div class="account-menu-status"><span class="status-dot" id="statusDot"></span><span id="statusText">正在连接</span></div>
-        <button type="button" class="account-menu-row" id="accountLogout"><span class="icon-slot" data-icon="logOut"></span><span>退出登录</span></button>
+        <button type="button" class="account-menu-row" id="accountLogout" hidden><span class="icon-slot" data-icon="logOut"></span><span>退出登录</span></button>
       </div>
       <div class="sidebar-footer-row">
         <button type="button" class="sidebar-tool" id="toolsButton" aria-label="工具与设置" title="工具与设置" aria-expanded="false" aria-controls="toolsMenu">
@@ -159,6 +153,10 @@ __STARTUP__
           </button>
           <div id="sidebarUsageDetails" aria-live="polite"></div>
         </div>
+        <button type="button" id="teamWorkspace" aria-haspopup="menu" aria-expanded="false" aria-controls="teamWorkspaceMenu" title="同一工作区的团队成员可查看和编辑全部对话" hidden>
+          团队空间<span class="icon-slot" data-icon="chevronDown"></span>
+        </button>
+        <div class="account-menu tools-menu" id="teamWorkspaceMenu" role="menu" aria-label="切换团队工作区" hidden></div>
         <button class="account-button" id="accountButton" type="button" aria-expanded="false" aria-controls="accountMenu" aria-label="账号信息" title="账号信息" hidden>
           <span class="account-avatar account-initials" id="accountAvatar"></span>
         </button>

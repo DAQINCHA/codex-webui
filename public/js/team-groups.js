@@ -6,7 +6,8 @@ import { rpc } from './bridge.js';
 import { renderThreads, showEmpty } from './threads.js';
 import { showSidebarMenu } from './versions.js';
 import { editLabel } from './team-settings.js';
-import { closeWorkspaceMenu } from './workspace.js';
+import { dismissMenuOutside } from './settings.js';
+import { closeWorkspaceMenu, workspaceMenuKeydown } from './workspace.js';
 
 const defaultKey = workspaceKey('codex-webui-default-group');
 const ungrouped = {id:'', name:'未分组'};
@@ -84,12 +85,13 @@ export function groupMenu(group, trigger) {
   });
 }
 
-function choices(list, current, select) {
+function choices(list, current, select, items = [...groups(), ungrouped]) {
   list.replaceChildren();
-  for (const {id, name} of [...groups(), ungrouped]) {
+  for (const {id, name} of items) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.role = 'menuitemradio';
+    button.value = id;
+    button.setAttribute('role', 'menuitemradio');
     button.setAttribute('aria-checked', String(current === id));
     button.innerHTML = codexIcon(id ? 'folderOpen' : 'messageSquare') + '<span></span>' +
       (current === id ? codexIcon('check') : '');
@@ -131,6 +133,16 @@ export function syncGroupControl() {
   if (!$('#workspaceMenu').hidden) folderOptions();
 }
 
+export function setTeamWorkspaceMenuOpen(open) {
+  const button = $('#teamWorkspace'), menu = $('#teamWorkspaceMenu');
+  if (!open && menu.hidden) return;
+  const restoreFocus = menu.contains(document.activeElement);
+  menu.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('[aria-checked=true]')?.focus();
+  else if (restoreFocus) button.focus({preventScroll:true});
+}
+
 export function updateTeamWorkspaces({workspaces, defaultId}) {
   const current = workspaces.find(row => row.id === config.workspaceId);
   if (!current) {
@@ -138,11 +150,17 @@ export function updateTeamWorkspaces({workspaces, defaultId}) {
     return;
   }
   config.workspaces = workspaces;
-  const select = $('#teamWorkspaceSelect');
-  select.replaceChildren(...workspaces.map(row => new Option(row.name, row.id)));
-  select.value = current.id;
-  select.hidden = workspaces.length < 2;
-  $('#teamWorkspaceName').textContent = current.name;
+  $('#teamWorkspace').setAttribute('aria-label', '团队空间，当前工作区为' + current.name);
+  const menu = $('#teamWorkspaceMenu');
+  const focused = menu.contains(document.activeElement) && document.activeElement.value;
+  choices(menu, current.id, id => {
+    setTeamWorkspaceMenuOpen(false);
+    if (id !== current.id) location.assign('/?workspace=' + encodeURIComponent(id));
+  }, workspaces);
+  if (focused) {
+    const target = [...menu.children].find(row => row.value === focused);
+    (target || menu.querySelector('[aria-checked=true]')).focus();
+  }
   if (state.workspaceContext) {
     state.workspaceContext.project = current.name;
     $('#projectName').textContent = current.name;
@@ -157,9 +175,16 @@ export function initTeamGroups() {
   $('#workspaceOptions').setAttribute('aria-label', '已有文件夹');
   $('#chooseNewWorkspace').innerHTML = codexIcon('plus') + '新建文件夹';
   $('#chooseNewWorkspace').setAttribute('aria-controls', 'labelDialog');
-  $('#teamWorkspaceSelect').onchange = event => {
-    location.assign('/?workspace=' + event.target.value);
+  const button = $('#teamWorkspace'), menu = $('#teamWorkspaceMenu');
+  const close = () => setTeamWorkspaceMenuOpen(false);
+  button.onclick = () => setTeamWorkspaceMenuOpen(menu.hidden);
+  button.onkeydown = event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    setTeamWorkspaceMenuOpen(true);
   };
+  menu.onkeydown = event => workspaceMenuKeydown(event, close);
+  dismissMenuOutside(button, menu, close);
   if (config.workspaceId) history.replaceState(null, '', '/?workspace=' + config.workspaceId);
   updateTeamWorkspaces(config);
   initDrag();

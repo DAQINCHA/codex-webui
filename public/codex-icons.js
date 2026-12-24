@@ -11,6 +11,7 @@ export const codexIconNodes = {
   sparkles: '<path d="M10 3.5c1.2 6.5 2 7.3 8.5 8.5-6.5 1.2-7.3 2-8.5 8.5C8.8 14 8 13.2 1.5 12 8 10.8 8.8 10 10 3.5Z"/><path d="M19 2v5m-2.5-2.5h5M19 17v4m-2-2h4"/>',
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
   copy: '<rect width="13" height="13" x="8" y="8" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   command: '<path d="M18 9a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3Z"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',

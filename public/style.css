@@ -943,12 +943,15 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 .account-menu-identity{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:9px;padding:7px}
 .account-menu-identity>.account-menu-avatar{width:30px;height:30px;min-width:30px}
 .account-menu-identity>.account-menu-avatar img{width:30px;height:30px}
+.account-avatar.account-initials:has(svg) { background:var(--app-border-default); color:var(--app-text-secondary) }
+.account-avatar>svg { width:72%; height:72% }
 .account-menu-identity>span:last-child{min-width:0;display:flex;flex-direction:column}
 .account-menu-identity strong,.account-menu-identity small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-menu-identity strong{font-size:12px;font-weight:560;color:var(--app-text)}
 .account-menu-identity small{font-size:10px;color:var(--app-text-tertiary)}
 .account-menu-separator{height:1px;margin:4px 2px;background:var(--app-border-default)}
 .account-menu-row{width:100%;height:32px;display:flex;align-items:center;gap:9px;padding:0 8px;border-radius:7px;color:var(--app-text-secondary);font-size:12px;text-align:left}
+.account-menu-row[hidden] { display:none }
 .account-menu-row:hover{background:var(--app-hover);color:var(--app-text)}
 .account-menu-row .icon-slot,.account-menu-row .icon-slot svg{width:15px;height:15px;min-width:15px}
 .account-menu-status{height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--app-text-tertiary);font-size:10px}
@@ -956,11 +959,11 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
   z-index:46; bottom:48px; max-width:300px;
   --row-height:36px;
 }
-.tools-menu .tool-row {
+.tools-menu :is(.tool-row,[role=menuitemradio]) {
   display:flex; align-items:center; gap:9px; width:100%; min-height:var(--row-height);
   padding:0 9px; border-radius:7px; color:var(--app-text); text-align:left;
 }
-.tools-menu .tool-row .icon-slot { color:var(--app-text-secondary) }
+.tools-menu :is(.tool-row,[role=menuitemradio]) .icon-slot { color:var(--app-text-secondary) }
 .tool-value { margin-left:auto; color:var(--app-text-secondary); font-size:12px; font-variant-numeric:tabular-nums }
 .tool-value + .icon-slot { margin-left:-6px }
 .tool-value + .icon-slot svg { width:13px; height:13px }
@@ -1480,25 +1483,27 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 }
 
 /* Sharing uses the same sidebar, menus and dialog surfaces in both themes. */
-#manageTeam[hidden], #newGroup[hidden], #projectlessOption[hidden],
-#teamWorkspaceSelect[hidden] + .icon-slot { display:none }
+#manageTeam[hidden], #newGroup[hidden], #projectlessOption[hidden] { display:none }
 #teamNotice:not([hidden]) {
   position:fixed; inset:0; z-index:1001; display:grid; place-items:center; padding:24px;
   color:var(--app-text-secondary); background:var(--app-main); text-align:center; line-height:1.65
 }
 #teamWorkspace:not([hidden]) {
-  position:relative; display:flex; align-items:center; gap:6px; min-height:36px;
-  padding:0 8px; border-radius:10px; font-size:15px; font-weight:600
+  display:flex; align-items:center; gap:4px; height:var(--tool-size); margin-right:auto;
+  padding:0 8px; border-radius:10px; font-size:13px; font-weight:500; white-space:nowrap
 }
-#teamWorkspaceName { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#teamWorkspace .icon-slot, #teamWorkspace .icon-slot svg { width:14px; height:14px; min-width:14px }
-#teamWorkspaceSelect {
-  position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font:16px var(--ui)
+#teamWorkspace .icon-slot { flex:none; width:14px; min-width:14px; color:var(--app-text-secondary) }
+#teamWorkspace .icon-slot svg { width:14px; height:14px }
+#teamWorkspace[aria-expanded=false] .icon-slot { transform:rotate(180deg) }
+#teamWorkspaceMenu {
+  max-height:min(420px,calc(100dvh - var(--phone-header,46px) - var(--bottom-safe,0px) - 58px));
+  overflow-y:auto; overscroll-behavior:contain
 }
-#teamWorkspace:has(select:not([hidden])):hover { background:var(--app-hover) }
-#teamWorkspace:focus-within, #newGroup:focus-visible { outline:2px solid var(--app-link); outline-offset:-2px }
-.team-caption { margin-left:auto; flex:none; font-size:11px; font-weight:400; color:var(--app-text-tertiary) }
-.sidebar-top:has(#teamWorkspace:not([hidden])) { gap:2px }
+#teamWorkspaceMenu button { padding-block:6px; line-height:1.4 }
+#teamWorkspaceMenu button>span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere }
+#teamWorkspaceMenu [aria-checked=true] { font-weight:550 }
+#newGroup:focus-visible { outline:2px solid var(--app-link); outline-offset:-2px }
+.sidebar-top:has(#newGroup:not([hidden])) { gap:2px }
 .group-star, .group-star svg { width:13px; height:13px; min-width:13px; color:var(--app-text-tertiary) }
 #groupDown svg { transform:rotate(180deg) }
 #threadList .team-draggable { -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; cursor:grab }
@@ -1539,7 +1544,8 @@ a.attachment-file:hover, .attachment-card button:hover { background:var(--surfac
 #moveTargets button .icon-slot:last-child { margin-left:auto }
 #moveToNew { margin-top:6px }
 @media (max-width:720px), (pointer:coarse) {
-  #teamWorkspace:not([hidden]), #newGroup, :is(#teamDialog,#labelDialog,#moveDialog) button { min-height:44px }
+  #teamWorkspaceMenu { --row-height:44px }
+  #newGroup, :is(#teamDialog,#labelDialog,#moveDialog) button { min-height:44px }
   #teamAddresses input { font-size:16px }
   .team-address { grid-template-columns:minmax(0,1fr) auto; gap:0 4px }
   .team-address>span { grid-column:1/-1 }

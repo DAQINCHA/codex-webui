@@ -138,7 +138,7 @@ Direct `localhost` access remains available without the password screen. LAN req
 
 Team access starts disabled. In **工具与设置 → 团队管理**, add a team workspace, choose a separate team password and enable access. Copy the team's LAN or Tailscale address listed there. Both ports use the same configured network interfaces and source restrictions. Changing the team password signs out all team members.
 
-The sidebar shows the workspace name or a selector when multiple workspaces are available. Each tab selects its own workspace. Team members in the same workspace share conversations, folders, pins, archives and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its team tasks and clears pending turns. Adding the same path again restores the organization.
+Click **团队空间** next to the menu icon at the bottom of the sidebar to see the workspaces the admin has shared. The list opens even with a single workspace. A checkmark identifies the current workspace. Each tab selects its own workspace. Team members in the same workspace share conversations, folders, pins, archives and uploads. Drag a conversation or use its menu to move it. Deleting a folder preserves its conversations. Removing a workspace requests cancellation of its team tasks and clears pending turns. Adding the same path again restores the organization.
 
 Team members in every workspace can view and use all of the admin's templates and custom commands. Only the admin can create, edit or delete templates in the WebUI. Open team tabs receive changes automatically.
 
@@ -193,7 +193,7 @@ Codex WebUI can approve command execution and file changes on your machine. Trea
 - Filesystem browsing canonicalizes paths and rejects symlinks that escape the configured workspace roots.
 - Review Undo/Reapply uses server-owned app-server diffs, rejects client-supplied `cwd`/diff data, symbolic-link patches, and sensitive targets such as `.git`, `.env`, and `node_modules`.
 - Read approval prompts before allowing commands.
-- Account identity combines app-server `account/read` data with Codex's authenticated profile endpoint. It is available only through direct localhost access; authenticated remote clients receive only the account type and filtered quota windows. Email and raw avatar URLs are not exposed, avatars use a same-origin allowlisted proxy, and `auth.json` tokens remain server-only.
+- Admins can see the ChatGPT avatar on localhost and from any authorized network. Team clients cannot access the avatar. The display name and plan require direct localhost access. The server proxies avatars from approved hosts and keeps email, upstream image URLs and `auth.json` tokens private.
 - Never paste credentials into issues, screenshots, or public logs.
 
 See [SECURITY.md](./SECURITY.md) for the reporting policy.
