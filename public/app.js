@@ -143,7 +143,7 @@ $('#folderPathInput').onkeydown = e => {
 };
 $('#folderUp').onclick = () => loadFolders(folderBrowse.parent);
 $('#folderHome').onclick = () => loadFolders(state.config.home);
-$('#folderRoot').onclick = () => loadFolders('/');
+$('#folderMounts').onclick = event => loadFolders(event.currentTarget.value);
 $('#folderFavorite').onclick = toggleFolderFavorite;
 $('#folderConfirm').onclick = useSelectedFolder;
 $('#closeImageViewer').onclick = closeImageViewer;

@@ -133,7 +133,8 @@ async function loadFolders(path = folderBrowse.path) {
   selectFolder(null);
   up.disabled = true;
   $('#folderHome').removeAttribute('aria-current');
-  $('#folderRoot').removeAttribute('aria-current');
+  const mounts = $('#folderMounts');
+  mounts.removeAttribute('aria-current');
   list.innerHTML = '<div class="list-state inline-pending">正在加载文件夹…</div>';
   try {
     const data = await folderListing(path);
@@ -145,7 +146,7 @@ async function loadFolders(path = folderBrowse.path) {
     up.disabled = data.path === '/';
     up.title = up.disabled ? '已到系统根目录' : '上一级文件夹';
     if (data.path === state.config.home) $('#folderHome').setAttribute('aria-current', 'location');
-    if (data.path === '/') $('#folderRoot').setAttribute('aria-current', 'location');
+    if (data.path === mounts.value) mounts.setAttribute('aria-current', 'location');
     list.innerHTML = data.navigationOnly ? '<div class="folder-note">仅显示可访问的路径，请继续选择子目录。</div>' : '';
     for (const folder of data.folders) {
       const b = document.createElement('button');
