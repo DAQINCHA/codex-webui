@@ -9,10 +9,13 @@ const modelPreferences = createModelPreferences(localStorage, () => toast('浏�
 const modelThreadId = () => state.active?.id ?? rememberedThreadId;
 const permissionProfileRequestGate = createLatestRequestGate();
 let permissionProfilesCwd;
-const reasoningLabels = {none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最大', ultra: '超高'};
+const reasoningLabels = {none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', ultra: '极限', persistent: '持续'};
+const reasoningDetails = {ultra: '子代理', persistent: '最长 24 小时'};
 
-function reasoningLabel(value) {
-  return reasoningLabels[value] || String(value || '中')
+function reasoningLabel(value, compact = false) {
+  const label = reasoningLabels[value] || String(value || '中');
+  const detail = reasoningDetails[value];
+  return !compact && detail ? `${label}（${detail}）` : label
 }
 
 function modelDisplay(model, stripPrefix = false) {
@@ -32,7 +35,8 @@ function renderModels(options) {
   select.replaceChildren();
   for (const value of efforts) {
     const option = document.createElement('option');
-    option.value = option.textContent = value;
+    option.value = value;
+    option.textContent = reasoningLabel(value);
     option.selected = value === effort;
     select.append(option);
   }
@@ -59,7 +63,7 @@ function syncModelLabel() {
   const model = selectedModel();
   const compact = document.documentElement.classList.contains('mobile-device');
   $('#modelLabel').textContent = modelDisplay(model, compact);
-  $('#effortLabel').textContent = reasoningLabel($('#effortSelect').value)
+  $('#effortLabel').textContent = reasoningLabel($('#effortSelect').value, true)
 }
 
 window.addEventListener('codex-webui:layout-change', () => {
@@ -114,7 +118,7 @@ function renderModelMenuMain() {
     button.className = 'model-effort-row';
     button.dataset.value = option.value;
     button.setAttribute('aria-checked', String(option.selected));
-    button.innerHTML = `<span>${escapeHtml(reasoningLabel(option.value))}</span><span class="model-check">${option.selected ? codexIcon('check') : ''}</span>`;
+    button.innerHTML = `<span>${escapeHtml(option.textContent)}</span><span class="model-check">${option.selected ? codexIcon('check') : ''}</span>`;
     button.onclick = () => chooseEffort(option.value);
     list.append(button)
   }
@@ -143,7 +147,7 @@ function chooseEffort(value) {
   const effort = $('#effortSelect');
   if (![...effort.options].some(option => option.value === value)) return;
   effort.value = value;
-  $('#effortLabel').textContent = reasoningLabel(value);
+  syncModelLabel();
   closeModelMenu();
   toast(`思考强度：${reasoningLabel(value)}`);
   saveThreadModel(modelThreadId(), {manual: true});
