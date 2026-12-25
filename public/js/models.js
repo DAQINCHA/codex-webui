@@ -9,7 +9,7 @@ const modelPreferences = createModelPreferences(localStorage, () => toast('浏�
 const modelThreadId = () => state.active?.id ?? rememberedThreadId;
 const permissionProfileRequestGate = createLatestRequestGate();
 let permissionProfilesCwd;
-const reasoningLabels = {none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', ultra: '极限', persistent: '持续'};
+const reasoningLabels = {none: '无', minimal: '最低', low: '低', medium: '中', high: '高', xhigh: '极高', max: '最高', ultra: '协作', persistent: '持续'};
 const reasoningDetails = {ultra: '自动调度子代理', persistent: '长时间自主执行'};
 
 function reasoningLabel(value, compact = false) {
