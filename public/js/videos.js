@@ -41,6 +41,72 @@ function createPlayer(file) {
   return player;
 }
 
+function bindVideoDownload(link, file) {
+  const iphoneApp = /\biPhone\b/i.test(navigator.userAgent) &&
+    (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+  if (!iphoneApp) {
+    link.href = file.download;
+    link.download = file.name;
+    return;
+  }
+
+  // A download link can leave a Home Screen app stuck in the iOS file viewer.
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = link.className;
+  if (link.id) button.id = link.id;
+  button.textContent = '下载';
+  link.replaceWith(button);
+
+  const controller = new AbortController();
+  const fallback = window.isSecureContext
+    ? '无法分享这个视频，请在 Safari 中打开同一会话下载。'
+    : '系统分享需要 HTTPS，请在 Safari 中打开同一会话下载。';
+  let prepared, expiry;
+  function reset() {
+    clearTimeout(expiry);
+    prepared = null;
+    button.textContent = '下载';
+  }
+  button.onclick = async () => {
+    if (!navigator.share || !navigator.canShare) return alert(fallback);
+    const firstTap = !prepared;
+    let needsTap = false;
+    button.disabled = true;
+    clearTimeout(expiry);
+    try {
+      if (firstTap) {
+        button.textContent = '下载中…';
+        const response = await fetch(file.src, {signal:controller.signal});
+        if (response.status !== 200) throw new Error('Video unavailable');
+        const blob = await response.blob();
+        if (!button.isConnected || controller.signal.aborted) return;
+        if (!blob.size || !blob.type.startsWith('video/')) throw new Error('Invalid video');
+        prepared = {files:[new File([blob], file.name, {type:blob.type})]};
+        if (!navigator.canShare(prepared)) return alert(fallback);
+        needsTap = navigator.userActivation?.isActive === false;
+      }
+      if (!needsTap) await navigator.share(prepared);
+    } catch (error) {
+      if (error.name === 'AbortError' || !button.isConnected) return;
+      if (firstTap && prepared && error.name === 'NotAllowedError') needsTap = true;
+      else alert(prepared ? fallback : '视频下载失败，请重试。');
+    } finally {
+      button.disabled = false;
+      // A slow fetch can outlast the tap. Reuse the file on the next tap.
+      if (needsTap) {
+        button.textContent = '点此分享';
+        expiry = setTimeout(reset, 120000);
+      } else reset();
+    }
+  };
+  return () => {
+    controller.abort();
+    reset();
+    button.replaceWith(link);
+  };
+}
+
 // Move the same player into the viewer and back to keep the playhead,
 // playback speed and volume. Closing the viewer always stops the sound.
 function expandVideo(file, inline) {
@@ -49,12 +115,12 @@ function expandVideo(file, inline) {
   const download = dialog.querySelector('a');
   dialog.querySelector('strong').textContent = file.name;
   dialog.querySelector('#videoViewerPath').textContent = file.path;
-  download.href = file.download;
-  download.download = file.name;
+  const releaseDownload = bindVideoDownload(download, file);
   const player = inline?.querySelector('video') || createPlayer(file);
   stage.replaceChildren(player);
   dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
   dialog.onclose = () => {
+    releaseDownload?.();
     player.pause();
     if (inline?.isConnected && !player.error) {
       inline.replaceChildren(player);
@@ -100,8 +166,7 @@ function videoCard(file) {
   name.title = file.path;
   card.querySelector('small').textContent = fileSize(file.size);
   card.querySelector('figcaption button').onclick = () => expandVideo(file, stage);
-  download.href = file.download;
-  download.download = file.name;
+  bindVideoDownload(download, file);
   return card;
 }
 
