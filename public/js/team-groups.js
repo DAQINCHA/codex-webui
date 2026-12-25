@@ -21,12 +21,21 @@ export function currentFolder() {
   return state.active ? groupFor(state.active) : find(state.newGroupId ?? defaultId()) || ungrouped;
 }
 
+// 本机默认只在侧栏提前。拖动和上移、下移都跳过它，保留团队的共享顺序。
+function sidebarFolders() {
+  const preferred = find(defaultId());
+  const movable = preferred ? groups().filter(group => group !== preferred) : groups();
+  return {preferred, movable};
+}
+
 export function teamGroups(ordered, pins) {
   const result = new Map();
-  const add = (key, name, id) => result.set(key, {key, name, id, threads:[]});
-  if (ordered.some(row => pins.has(row.id))) add('__pinned__', '置顶');
-  for (const group of groups()) add(groupKey(group.id), group.name, group.id);
-  if (groups().length || ordered.some(row => !pins.has(row.id))) add('__tasks__', '未分组', '');
+  const {preferred, movable} = sidebarFolders();
+  const add = (key, {name, id}, flags) => result.set(key, {key, name, id, threads:[], ...flags});
+  if (ordered.some(row => pins.has(row.id))) add('__pinned__', {name:'置顶'});
+  if (preferred) add(groupKey(preferred.id), preferred, {isDefault:true});
+  for (const group of movable) add(groupKey(group.id), group, {canReorder:movable.length > 1});
+  if (groups().length || ordered.some(row => !pins.has(row.id))) add('__tasks__', ungrouped);
   for (const row of ordered) {
     const key = pins.has(row.id) ? '__pinned__' : groupKey(groupFor(row).id);
     result.get(key).threads.push(row);
@@ -58,11 +67,12 @@ async function change(params) {
 }
 
 export function groupMenu(group, trigger) {
-  const {id, name} = group, current = id === defaultId();
-  const index = groups().findIndex(row => row.id === id);
+  const {preferred, movable} = sidebarFolders();
+  const {id, name} = group, current = id === preferred?.id;
+  const index = movable.findIndex(row => row.id === id);
   $('#defaultGroupLabel').textContent = current ? '取消本机默认' : '设为本机默认';
   $('#groupUp').hidden = index < 1;
-  $('#groupDown').hidden = index === groups().length - 1;
+  $('#groupDown').hidden = index < 0 || index === movable.length - 1;
   showSidebarMenu(trigger, action => {
     if (action === 'defaultGroup') {
       if (current) localStorage.removeItem(defaultKey);
@@ -76,7 +86,7 @@ export function groupMenu(group, trigger) {
         change({action:'group/delete', id});
       }
     } else {
-      const rows = groups();
+      const {movable: rows} = sidebarFolders();
       const currentIndex = rows.findIndex(row => row.id === id);
       const target = rows[currentIndex + (action === 'groupDown' ? 1 : -1)];
       const params = teamGroupReorder(rows, id, target?.id);
@@ -169,6 +179,9 @@ export function updateTeamWorkspaces({workspaces, defaultId}) {
 }
 
 export function initTeamGroups() {
+  window.addEventListener('storage', event => {
+    if (event.key === defaultKey) renderThreads();
+  });
   $('#teamWorkspace').hidden = $('#newGroup').hidden = $('#moveSession').hidden = false;
   $('#newGroup').onclick = () => createGroup();
   $('#workspaceMenu').setAttribute('aria-label', '对话文件夹');
@@ -211,7 +224,7 @@ function initDrag() {
   function begin() {
     if (!list.contains(press.row)) return cancel();
     // 以眼前的顺序确定前后，避免别人的同步操作在松手时反转插入方向。
-    press.order = groups();
+    press.order = sidebarFolders().movable;
     list.dataset.teamDrag = 'active';
     press.row.classList.add('moving');
     preview = document.createElement('div');

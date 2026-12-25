@@ -585,8 +585,8 @@ function renderThreads() {
     const icon = pinned ? 'pin' : group.key === '__tasks__' ? 'messageSquare' : 'folderOpen';
     heading.innerHTML = `${codexIcon(icon)}<span>${escapeHtml(group.name || sidebarProjectName(group.key))}</span>${codexIcon('chevronRight', 'sidebar-project-chevron')}`;
     if (state.config.team && group.id) {
-      if (state.library.groups.length > 1) heading.classList.add('team-draggable');
-      if (group.id === localStorage.getItem(storageKey('codex-webui-default-group'))) {
+      if (group.canReorder) heading.classList.add('team-draggable');
+      if (group.isDefault) {
         heading.title += ' · 本机默认';
         heading.lastElementChild.insertAdjacentHTML('beforebegin', codexIcon('star', 'group-star'));
       }
