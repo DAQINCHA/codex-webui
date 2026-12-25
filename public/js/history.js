@@ -118,9 +118,9 @@ export async function historyPage(threadId, cursor = null, itemsView = 'full',
   return { turns: page.data.slice().reverse(), nextCursor: page.nextCursor };
 }
 
-async function readOpeningPage(threadId, signal) {
+async function readOpeningPage(threadId, signal, knownMetadata) {
   const [metadata, page] = await Promise.all([
-    rpc('thread/read', {threadId, includeTurns: false}, signal),
+    knownMetadata ?? rpc('thread/read', {threadId, includeTurns: false}, signal),
     historyPage(threadId, null, 'full', {signal}).catch(() => null)
   ]);
   if (signal.aborted) return null;
@@ -315,7 +315,7 @@ export function openBranch(thread) {
   scheduleActiveThreadSync();
 }
 
-async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow} = {}) {
+async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sidebarRow, metadata} = {}) {
   setMobileSidebarOpen(false);
   const listedSummary = state.threads.find(x => x.id === id), summary = listedSummary || fallbackSummary;
   const openingName = summary?.name;
@@ -330,7 +330,7 @@ async function openThread(id, fallbackSummary = null, {scrollToEnd = true, sideb
     // 摘要失败时继续使用完整记录，不让预览阻塞加载。
     void showOpeningMessages(id, root, signal).catch(() => {});
   }
-  const opening = readOpeningPage(id, signal);
+  const opening = readOpeningPage(id, signal, metadata);
   if (!deferred) {
     rememberActiveThread(id);
     if (provisional) {

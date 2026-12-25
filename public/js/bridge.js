@@ -6,7 +6,6 @@ import { filterAppModels } from "../ui-core.js";
 import { beginPending, endPending } from "../ui-motion.js";
 import { $, state, toast } from "./context.js";
 import { onNotification, onServerRequest, resolveServerRequest } from "./events.js";
-import { openThread } from "./history.js";
 import { loadPermissionProfiles, renderModels, syncModelLabel } from "./models.js";
 import { loadAccount } from "./settings.js";
 import {
@@ -15,7 +14,7 @@ import {
   scheduleThreadListRefresh,
   syncTurnWorkingIndicator
 } from "./sync.js";
-import { rememberedThreadId, renderThreads } from "./threads.js";
+import { renderThreads, restoreLastThread } from "./threads.js";
 
 async function postBridge(path, payload, signal) {
   const response = await fetch(apiPath(path), {
@@ -142,7 +141,7 @@ function setStatus(kind, text) {
 async function loadInitial(refreshAccount = false) {
   loadAccount(refreshAccount);
   const permissions = loadPermissionProfiles({refresh: true});
-  const restore = !state.active && rememberedThreadId ? openThread(rememberedThreadId) : null;
+  const restore = restoreLastThread();
   const list = $('#threadList'), modelButton = $('#modelButton');
   const finishList = beginPending(list), finishModels = beginPending(modelButton);
   if (!state.models.length) $('#modelLabel').textContent = '正在加载模型…';

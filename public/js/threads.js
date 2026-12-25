@@ -8,10 +8,10 @@ import { codexIcon } from "../codex-icons.js";
 import { requestWaitingState, waitingStates } from "../codex-surfaces.js";
 import { sidebarThreadView } from "../ui-core.js";
 import { revealScene } from "../ui-motion.js";
-import { $, escapeHtml, formatAge, state, toast } from "./context.js";
+import { $, escapeHtml, formatAge, hasComposerInput, state, toast } from "./context.js";
 import { pendingApprovals, rpc } from "./bridge.js";
 import { beginComposerDraft, closeComposerAutocomplete } from "./composer.js";
-import { deleteThreadDraft } from "./drafts.js";
+import { deleteThreadDraft, hasThreadDraft } from "./drafts.js";
 import { deletePlanAnswers, hasPendingQuestions } from "./questions.js";
 import { clearHistoryControls, openThread, stopHistoryAnchor } from "./history.js";
 import { deleteThreadModel, renderContextUsage } from "./models.js";
@@ -22,8 +22,27 @@ import { renderSideTasks } from "./timeline.js";
 import { refreshComposerPlaceholder, setWorkspace, syncProjectControl } from "./workspace.js";
 
 const ACTIVE_THREAD_STORAGE_KEY = storageKey('codex-webui-active-thread');
+const THREAD_LEFT_AT_KEY = storageKey('codex-webui-thread-left-at');
+const THREAD_RESTORE_MS = 5 * 60_000;
 // 当前标签页的会话和草稿始终一起切换，断线重连时不采用其他窗口的新选择。
 let rememberedThreadId = localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY);
+const leftAt = Number(localStorage.getItem(THREAD_LEFT_AT_KEY));
+let expiredThreadId = null;
+// 仅在新页面启动时判断。超时先按新会话准备输入框和模型，避免把新消息写进旧草稿。
+if (rememberedThreadId && leftAt > 0 && Date.now() - leftAt >= THREAD_RESTORE_MS && !hasThreadDraft(rememberedThreadId)) {
+  expiredThreadId = rememberedThreadId;
+  rememberedThreadId = null;
+}
+
+// 后台页面可能被直接回收。仍在内存时切回来只清掉离开时间，不切换会话。
+function recordThreadVisibility(hidden) {
+  if (!rememberedThreadId || localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) !== rememberedThreadId) return;
+  if (hidden) localStorage.setItem(THREAD_LEFT_AT_KEY, String(Date.now()));
+  else localStorage.removeItem(THREAD_LEFT_AT_KEY);
+}
+document.addEventListener('visibilitychange', () => recordThreadVisibility(document.hidden));
+window.addEventListener('pagehide', () => recordThreadVisibility(true));
+
 const SIDEBAR_PROJECT_EXPANSION_KEY = storageKey('codex-webui-sidebar-project-expansion');
 const REMOVED_WORKSPACES_KEY = 'codex-webui-removed-workspaces';
 let removedWorkspaces = readRemovedWorkspaces();
@@ -61,8 +80,38 @@ function clearConversationRuntime() {
 }
 
 function rememberActiveThread(id) {
+  expiredThreadId = null;
   rememberedThreadId = id;
-  if (id) localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id)); else localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY)
+  if (id) {
+    localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, String(id));
+    recordThreadVisibility(document.hidden);
+  } else {
+    localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY);
+    localStorage.removeItem(THREAD_LEFT_AT_KEY);
+  }
+}
+
+export async function restoreLastThread() {
+  if (state.active) return;
+  if (rememberedThreadId) return openThread(rememberedThreadId);
+  const threadId = expiredThreadId;
+  if (!threadId) return;
+
+  // 超时后只查运行状态。队列和审批也可能正在等用户处理。
+  const metadata = await rpc('thread/read', {threadId, includeTurns: false}).catch(() => null);
+  if (expiredThreadId !== threadId) return;
+  expiredThreadId = null;
+  const thread = metadata?.thread ?? state.threads.find(row => row.id === threadId);
+  const pending = state.queues.has(threadId) ||
+    [...pendingApprovals.values()].some(request => request.params?.threadId === threadId);
+  if (thread?.status?.type === 'active' || pending) {
+    // 等待期间用户可能已开始输入，或从搜索结果打开另一条会话。
+    if (hasComposerInput() || state.newGroupId !== undefined || $('#conversation').getAttribute('aria-busy') === 'true') return;
+    return openThread(threadId, null, {metadata});
+  } else if (thread && localStorage.getItem(ACTIVE_THREAD_STORAGE_KEY) === threadId &&
+      Number(localStorage.getItem(THREAD_LEFT_AT_KEY)) === leftAt) {
+    rememberActiveThread(null);
+  }
 }
 
 function startNewTask({cwd, groupId} = {}) {

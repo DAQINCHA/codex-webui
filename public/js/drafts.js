@@ -75,6 +75,11 @@ function parseDraft(value) {
   };
 }
 
+export function hasThreadDraft(threadId) {
+  const {text, mentions} = parseDraft(read(threadKey(threadId)));
+  return Boolean(text || mentions.length);
+}
+
 export function restoreDraft(threadId, cwd) {
   flush();
   activeKey = threadId ? threadKey(threadId) : prefix + (cwd ? 'workspace:' + cwd : 'projectless');
