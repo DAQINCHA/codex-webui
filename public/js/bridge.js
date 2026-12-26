@@ -105,6 +105,10 @@ function handle(message) {
     $('#cliVersion').textContent = version;
     $('#cliVersionInfo').hidden = !version;
     $('.sidebar-product').title = version ? `Codex CLI ${version}` : '';
+    const badge = $('#cliVersionBadge');
+    badge.hidden = !version || !document.documentElement.classList.contains('mac-shell');
+    badge.textContent = version ? `CLI ${version}` : '';
+    badge.title = `复制 Codex CLI 版本号 ${version}`;
     if (message.status === 'disconnected') reconcileApprovals([]);
     if (message.status === 'connected') {
       const shouldLoad = !state.connected;

@@ -100,6 +100,11 @@ initMessageRail();
 initToolsMenu();
 $('#mobileNew').onclick = () => startNewTask();
 $('#regenerateTitle').onclick = regenerateTitle;
+// 壳在导航开始前就注册了这个通道，窗口脚本要等页面载入后才注入。
+if (window.webkit?.messageHandlers?.shellLayout) {
+  document.documentElement.classList.add('mac-shell');
+  $('#sidebar').prepend($('.sidebar-product'));
+}
 // The installed Mac shell measures all topbar buttons on resize and sidebar
 // transitions, but doesn't observe changes to the title text itself.
 const titleLayout = new ResizeObserver(() => {

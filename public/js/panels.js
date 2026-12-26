@@ -19,7 +19,7 @@ function overlayPanelsEnabled() {
 }
 
 const panelSizes = {
-  left: {initial:275, min:220},
+  left: {initial:260, min:220},
   right: {initial:340, min:280}
 };
 const panelResizers = document.querySelectorAll('[data-resize-panel]');

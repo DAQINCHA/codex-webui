@@ -251,13 +251,16 @@ export function initToolsMenu() {
     loadArchiveCount();
   };
   dismissMenuOutside(button, menu, closeToolsMenu);
-  $('#copyCliVersion').onclick = async () => {
+  $('#copyCliVersion').onclick = $('#cliVersionBadge').onclick = async event => {
     const version = $('#cliVersion').textContent;
     if (!version) return;
-    closeToolsMenu();
-    button.focus({preventScroll:true});
+    const fromMenu = menu.contains(event.currentTarget);
+    if (fromMenu) {
+      closeToolsMenu();
+      button.focus({preventScroll:true});
+    }
     try {
-      await copyText(version, button);
+      await copyText(version, fromMenu ? button : event.currentTarget);
       toast('版本号已复制');
     } catch {
       toast('复制失败，版本号为 ' + version);

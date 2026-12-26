@@ -31,7 +31,8 @@
   function report() {
     pending = 0;
     const row = bar.getBoundingClientRect();
-    const icon = document.querySelector('#newTask .icon-slot')?.getBoundingClientRect();
+    // 新对话内容会随按钮宽度居中，改用第二行的品牌图标作为左对齐基准。
+    const icon = document.querySelector('#sidebar #sidebarCodexMark, #newTask .icon-slot')?.getBoundingClientRect();
     const sidebar = document.getElementById('sidebar')?.getBoundingClientRect();
     // 以侧栏自身为参照，开合过渡中的 translateX 不改变左边距。
     const left = icon?.width && sidebar?.width ? icon.left - sidebar.left : null;
