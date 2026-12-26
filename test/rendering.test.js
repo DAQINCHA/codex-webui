@@ -57,12 +57,22 @@ test("撤回时保留新草稿，跨窗口从完整消息还原图片、文件�
 });
 
 describe("assistant Markdown rendering", () => {
-  test("renders headings, lists and fenced code blocks", () => {
+  test("renders headings, lists and copyable highlighted code blocks", () => {
+    const codeText = html => html.match(/<code class="language-[^"]+">([\s\S]*?)<\/code>/)[1]
+      .replace(/<span class="syntax-\w+">|<\/span>/g, "");
     const html = renderAssistantMarkdown("## Result\n\n- one\n- two\n\n```ts\nconst x = 1 < 2;\n```");
     assert.ok(html.includes("<h2>Result</h2>"));
     assert.ok(html.includes("<li>one</li>"));
+    assert.match(html, /<button class="code-copy"[^>]*aria-label="复制代码"/);
+    assert.ok(html.includes('<span class="syntax-keyword">const</span>'));
     assert.ok(html.includes('class="language-ts"'));
-    assert.ok(html.includes("const x = 1 &lt; 2;"));
+    assert.equal(codeText(html), "const x = 1 &lt; 2;");
+
+    const shell = renderAssistantMarkdown('```\n(\n  set -e\n  export PATH="$HOME/.local/bin:$PATH"\n)\n```');
+    assert.ok(shell.includes('class="language-shell"'));
+    assert.ok(shell.includes('<span class="syntax-command">set</span>'));
+    assert.ok(shell.includes('<span class="syntax-variable">$HOME</span>'));
+    assert.equal(codeText(shell), '(\n  set -e\n  export PATH=&quot;$HOME/.local/bin:$PATH&quot;\n)');
   });
 
   test("preserves inline and display formulas as text", () => {

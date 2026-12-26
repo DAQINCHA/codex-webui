@@ -16,17 +16,36 @@ function highlighted(text, query) {
   return fragment;
 }
 
+// 代码高亮把一行拆成多个文字节点。按原文查找，再把起止位置映射回页面。
+function matchRange(root, needle) {
+  const text = root.textContent;
+  const start = text.toLowerCase().indexOf(needle), end = start + needle.length;
+  if (start < 0 || end > text.length) return;
+  const range = new Range();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let offset = 0;
+  for (let node = root.nodeType === Node.TEXT_NODE ? root : walker.nextNode(); node; node = walker.nextNode()) {
+    const next = offset + node.length;
+    if (start >= offset && start < next) range.setStart(node, start - offset);
+    if (end <= next) {
+      range.setEnd(node, end - offset);
+      return range;
+    }
+    offset = next;
+  }
+}
+
 export function revealMatch(scroller, message, query) {
   const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
   const needle = query.toLowerCase();
-  let range;
+  let range, lastCode;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const offset = node.data.toLowerCase().indexOf(needle);
-    if (offset < 0 || offset + query.length > node.length) continue;
-    const candidate = new Range();
-    candidate.setStart(node, offset);
-    candidate.setEnd(node, offset + query.length);
-    if (candidate.getClientRects().length) {
+    if (node.parentElement.closest('.code-toolbar')) continue;
+    const code = node.parentElement.closest('pre code');
+    if (code && lastCode === code) continue;
+    lastCode = code;
+    const candidate = matchRange(code || node, needle);
+    if (candidate?.getClientRects().length) {
       range = candidate;
       break;
     }

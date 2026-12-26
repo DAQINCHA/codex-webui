@@ -5,6 +5,7 @@ import { initTeamGroups } from "./js/team-groups.js";
 import { initShortcuts } from "./js/shortcuts.js";
 import { openArchives } from "./js/archives.js";
 import { initThreadSearch } from "./js/thread-search.js";
+import { copyMessageText } from "./js/user-message.js";
 import {
   activeThreadSyncTimer,
   scheduleActiveThreadSync,
@@ -233,6 +234,12 @@ $('#toggleSidePanel').onclick = () => setSidePanelOpen($('#sidePanel').hidden);
 $('#closeSidePanel').onclick = () => setSidePanelOpen(false);
 document.addEventListener('click', event => {
   const target = event.target instanceof Element ? event.target : null;
+  const copy = target?.closest('button.code-copy');
+  if (copy) {
+    const code = copy.closest('.code-block').querySelector('pre code');
+    void copyMessageText(copy, code.textContent);
+    return;
+  }
   const video = target?.closest('a[data-video-src]');
   if (video && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();

@@ -1,3 +1,6 @@
+import { codexIcon } from "./codex-icons.js";
+import { detectCodeLanguage, highlightCode } from "./js/code-highlight.js";
+
 const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const ESC_RE = /[&<>"']/;
 const ESC_G_RE = /[&<>"']/g;
@@ -84,7 +87,14 @@ function inlineText(raw, { link, citation, breaks }) {
 }
 
 function codeBlock(code, lang) {
-  return '<pre><code class="language-' + escapeHtml(lang || 'text') + '">' + escapeHtml(code) + '</code></pre>';
+  const language = lang || detectCodeLanguage(code);
+  const label = escapeHtml(language || '代码');
+  return '<div class="code-block">' +
+    `<div class="code-toolbar" data-language="${label}">` +
+    '<button class="code-copy" type="button" title="复制代码" aria-label="复制代码">' +
+    codexIcon('copy') + '<span aria-live="polite">复制</span></button></div>' +
+    `<pre><code class="language-${escapeHtml(language || 'text')}">` +
+    highlightCode(code, language, escapeHtml) + '</code></pre></div>';
 }
 
 const indentOf = (line) => { const m = line.match(/^[ \t]*/); return m ? m[0].replace(/\t/g, "  ").length : 0; };
