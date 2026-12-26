@@ -101,9 +101,10 @@ function handle(message) {
     return;
   }
   if (message.type === 'bridge/status') {
-    const version = $('#cliVersion');
-    version.textContent = message.cliVersion ? `CLI ${message.cliVersion}` : '';
-    version.title = version.textContent;
+    const version = message.cliVersion || '';
+    $('#cliVersion').textContent = version;
+    $('#cliVersionInfo').hidden = !version;
+    $('.sidebar-product').title = version ? `Codex CLI ${version}` : '';
     if (message.status === 'disconnected') reconcileApprovals([]);
     if (message.status === 'connected') {
       const shouldLoad = !state.connected;

@@ -1,7 +1,7 @@
 import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { toast } from "./context.js";
 
-async function copyText(text, button) {
+export async function copyText(text, button) {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   // 局域网 HTTP 页面可能没有 Clipboard API。
   const focused = document.activeElement;

@@ -3,7 +3,8 @@ import { codexIcon, codexIconSvg } from "../codex-icons.js";
 import { accountPlanLabel, themeButtonState, themes } from "../i18n.js";
 import { createLatestRequestGate } from "../ui-core.js";
 import { rpc } from "./bridge.js";
-import { $, state } from "./context.js";
+import { $, state, toast } from "./context.js";
+import { copyText } from "./user-message.js";
 import { syncPermissionControl } from "./models.js";
 
 const accountRequestGate = createLatestRequestGate();
@@ -250,7 +251,19 @@ export function initToolsMenu() {
     loadArchiveCount();
   };
   dismissMenuOutside(button, menu, closeToolsMenu);
-  // 先把焦点交回三横线，弹窗关闭后就能回到可见的入口。
+  $('#copyCliVersion').onclick = async () => {
+    const version = $('#cliVersion').textContent;
+    if (!version) return;
+    closeToolsMenu();
+    button.focus({preventScroll:true});
+    try {
+      await copyText(version, button);
+      toast('版本号已复制');
+    } catch {
+      toast('复制失败，版本号为 ' + version);
+    }
+  };
+  // 先把焦点交回工具按钮，弹窗关闭后就能回到可见的入口。
   menu.addEventListener('click', event => {
     if (event.target.closest('[aria-haspopup="dialog"]')) {
       closeToolsMenu();

@@ -55,6 +55,10 @@ __STARTUP__
 <div id="app" class="app-shell">
   <header class="topbar">
     <div class="window-brand">
+      <div class="sidebar-product">
+        <span id="sidebarCodexMark" aria-hidden="true"></span>
+        <strong>Codex</strong>
+      </div>
       <button class="sidebar-toolbar-button" id="sidebarSearchButton" type="button" title="搜索" aria-label="搜索对话" aria-expanded="false" aria-controls="sidebarSearchPanel"><span class="icon-slot" data-icon="search"></span></button>
       <button class="icon-button" id="toggleSidebar" type="button" title="切换左侧栏" aria-label="切换左侧栏" aria-expanded="false" aria-controls="sidebar"><span class="icon-slot" data-icon="panelLeft"></span></button>
     </div>
@@ -72,11 +76,6 @@ __STARTUP__
 
   <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
   <aside class="sidebar" id="sidebar">
-    <div class="sidebar-product">
-      <span id="sidebarCodexMark" aria-hidden="true"></span>
-      <strong>Codex</strong>
-      <span id="cliVersion"></span>
-    </div>
     <div class="sidebar-search-panel" id="sidebarSearchPanel" hidden>
       <label class="sidebar-search-field"><span class="icon-slot" data-icon="search"></span><input id="threadSearch" type="search" maxlength="256" autocomplete="off" placeholder="搜标题、正文和归档" aria-label="搜索历史对话和归档" aria-controls="threadSearchResults"></label>
       <button class="sidebar-search-close" id="sidebarSearchClose" type="button" title="关闭搜索" aria-label="关闭搜索"><span class="icon-slot" data-icon="x"></span></button>
@@ -87,7 +86,7 @@ __STARTUP__
       <button type="button" id="searchMore" hidden>加载更多</button>
     </section>
     <div class="sidebar-top">
-      <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="plus"></span><span>新对话</span><kbd>⌘K</kbd></button>
+      <button class="sidebar-row new-task" id="newTask" aria-keyshortcuts="Meta+K Control+K"><span class="icon-slot" data-icon="newChat"></span><span>新对话</span><kbd>⌘K</kbd></button>
       <button class="sidebar-row new-task" id="newGroup" hidden><span class="icon-slot" data-icon="folderOpen"></span><span>新建文件夹</span></button>
     </div>
     <div class="sidebar-scroll">
@@ -152,6 +151,12 @@ __STARTUP__
             <span class="tool-value">详情</span><span class="icon-slot" data-icon="chevronRight"></span>
           </button>
           <div id="sidebarUsageDetails" aria-live="polite"></div>
+          <div id="cliVersionInfo" hidden>
+            <div class="account-menu-separator"></div>
+            <button type="button" class="tool-row tool-version" id="copyCliVersion" title="复制版本号">
+              Codex CLI<span id="cliVersion"></span>
+            </button>
+          </div>
         </div>
         <button type="button" id="teamWorkspace" aria-haspopup="menu" aria-expanded="false" aria-controls="teamWorkspaceMenu" title="同一工作区的团队成员可查看和编辑全部对话" hidden>
           团队空间<span class="icon-slot" data-icon="chevronDown"></span>
